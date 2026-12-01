@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frontline V2 Intel Away and Settings Mockups</title>
+<style>
+:root{--bg:#eef1ee;--fg:#15201a;--muted:#566960;--card:#fff;--line:#d2dbd5;--accent:#1d6b47;--accent-fg:#fff;
+--g0:#0a100d;--g1:#111a16;--g2:#192520;--gl:#2a3b32;--gt:#e8f1ec;--gd:#8ea599;--gold:#f2b83b;--blue:#4aa8ff;--red:#ff5d4f;--grn:#55e08c;--steel:#9db3c4;--amber:#ffa43a;
+--f:'Barlow Semi Condensed','Segoe UI',system-ui,sans-serif;--m:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0a100d;--fg:#e4ede7;--muted:#8da297;--card:#121b16;--line:#24332b;--accent:#5fcf8f;--accent-fg:#06130c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 var(--f);padding:20px 16px 48px}
+.wrap{max-width:1100px;margin:auto}
+h1{font-size:30px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.02em}
+.lede{color:var(--muted);margin:0 0 14px;max-width:60ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;font:600 15px var(--f);text-transform:uppercase;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;border-radius:6px;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stage{display:flex;flex-wrap:wrap;gap:24px 32px;justify-content:center;align-items:flex-start}
+.notes{flex:1 1 280px;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.notes h2{margin:0 0 6px;font-size:22px;text-transform:uppercase}
+.notes p{color:var(--muted);margin:0 0 8px}.notes ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.q{margin-top:28px}.q h2{text-transform:uppercase}
+.fig figcaption{font:12px var(--m);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 4px}
+.fig{margin:0}
+.phone{position:relative;width:360px;height:740px;border-radius:34px;overflow:hidden;background:var(--g0);color:var(--gt);font-size:13px;box-shadow:0 0 0 9px #161e1a,0 0 0 10px #34453c,0 16px 36px rgba(0,0,0,.35);user-select:none}
+.phone *{box-sizing:border-box}
+.sys{position:absolute;top:0;left:0;right:0;height:26px;display:flex;justify-content:space-between;padding:6px 20px;font:11px var(--m);color:var(--gd);z-index:30}
+.bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;z-index:20}
+.top{top:30px}.bot{bottom:10px}
+.chip{background:rgba(10,16,13,.82);border:1px solid var(--gl);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.2}
+.chip b{display:block;font-size:13px}
+.btn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;border:1px solid var(--gl);background:rgba(25,37,32,.92);border-radius:8px;font:600 14px var(--f);text-transform:uppercase;color:var(--gt)}
+.btn.go{background:var(--grn);color:#06130c;border-color:var(--grn)}.btn.red{background:var(--red);color:#1a0604;border-color:var(--red)}.btn.gold{background:var(--gold);color:#1a1200;border-color:var(--gold)}
+.sv{position:absolute;inset:0;width:100%;height:100%}
+.mini{position:absolute;left:8px;top:72px;width:84px;height:84px;border:1px solid var(--gl);border-radius:6px;background:#0d1511;z-index:20;overflow:hidden}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:rgba(14,22,18,.96);border-top:1px solid var(--gl);border-radius:16px 16px 0 0;padding:12px;z-index:20}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bar2{height:6px;border-radius:3px;background:#22302a;overflow:hidden}.bar2 i{display:block;height:100%}
+.mut{color:var(--gd)}.mono{font-family:var(--m)}
+table.t{width:100%;border-collapse:collapse;font-size:12px}table.t td,table.t th{padding:5px 4px;border-bottom:1px solid var(--gl);text-align:left}table.t th{color:var(--gd);font-weight:500}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;font:11px var(--m);border:1px solid var(--gl)}
+.sc{overflow-y:auto;position:absolute;inset:26px 0 0 0;padding:10px 12px 24px;scrollbar-width:none}
+@keyframes pulse{50%{opacity:.35}}.pl{animation:pulse 1.2s infinite}
+@keyframes fire{0%{stroke-dashoffset:40}100%{stroke-dashoffset:0}}.tr{stroke-dasharray:6 34;animation:fire 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.pl,.tr{animation:none}}
+</style></head><body><div class="wrap">
+<h1>Frontline V2 · Intel, Away mode, settings</h1>
+<p class="lede">Design exploration only, no game code. Phone-sized (360×740). Tap a tab. Intel feed, Away mode alerts and summary, settings.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<main id="main"></main>
+</div>
+<style>.pill{display:inline-block;padding:2px 8px;border-radius:10px;font:11px var(--m);background:#22302a}.card{background:#15201b;border:1px solid var(--gl);border-radius:10px;padding:9px;margin-bottom:8px}.h{font-size:16px;font-weight:700}.btn.s{min-height:38px;font-size:11px;padding:0 2px}.g{color:var(--grn)}.r{color:var(--red)}.a{color:var(--amber)}</style>
+<script>
+const $=s=>document.querySelector(s);
+const ph=i=>`<div class="phone"><div class="sys"><span>9:41</span><span>5G 84%</span></div>${i}</div>`;
+const fig=(c,i)=>`<figure class="fig"><figcaption>${c}</figcaption>${i}</figure>`;
+const notes=(h,p,li)=>`<div class="notes"><h2>${h}</h2><p>${p}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+const bar=(v,c)=>`<div class="bar2"><i style="width:${v*100}%;background:${c||'var(--grn)'}"></i></div>`;
+const tabs=(a,n)=>`<div style="display:flex;gap:4px;margin:8px 0;overflow:hidden">${a.map((t,i)=>`<div class="btn s" style="flex:none;padding:0 9px;min-height:34px;${i==n?'background:var(--gold);color:#1a1200':''}">${t}</div>`).join('')}</div>`;
+const nav=a=>`<div class="bar bot">${['Map','Forces','Diplo','Intel','Cities'].map(t=>`<div class="btn s" style="${t===a?'background:var(--grn);color:#06130c':''}">${t}</div>`).join('')}</div>`;
+const tog=(on)=>`<span style="display:inline-block;width:38px;height:22px;border-radius:11px;background:${on?'var(--grn)':'#33423a'};position:relative"><i style="position:absolute;top:3px;${on?'right':'left'}:3px;width:16px;height:16px;border-radius:8px;background:#fff"></i></span>`;
+const srow=(t,d,on)=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--gl)"><div><b>${t}</b>${d?`<div class="mut" style="font-size:12px">${d}</div>`:''}</div>${tog(on)}</div>`;
+
+function intel(){const F=[['r','Border build-up','Oklahoma moved 3 battalions to 40 km from Gainesville','12 min ago','Intent: Medium → High'],['a','Contact','Unknown air track over Raton pass, 900 m','31 min ago','Radar Amarillo'],['g','Deterred Oklahoma','Your 6 visible battalions near Gainesville','2 h ago','Ledger +1 · streak 14 d'],['b','Spy report','Agent Moss: Kansas is stockpiling fuel at Wichita','3 h ago','Penetrate · Cover 54'],['a','Supply','Depot Amarillo fuel below 30%','4 h ago','Convoy ETA 2 h 10m']];
+const c={r:'var(--red)',a:'var(--amber)',g:'var(--grn)',b:'var(--blue)'};
+return fig('Intel feed',ph(`<div class="sc"><div class="row"><span class="h">Intel</span><span class="pill">3 new</span></div>${tabs(['All','Threats','Contacts','Spies','Ledger'],0)}
+${F.map(f=>`<div class="card" style="border-left:4px solid ${c[f[0]]}"><div class="row"><b>${f[1]}</b><span class="mut" style="font-size:11px">${f[3]}</span></div><div style="font-size:13px;margin:3px 0">${f[2]}</div><div class="row"><span class="mut mono" style="font-size:11px">${f[4]}</span><span class="mut">Show on map ›</span></div></div>`).join('')}
+<div class="card"><div class="row"><b>Deterrence ledger</b><span class="g mono">14 day streak</span></div><div class="mut" style="font-size:12px">23 attacks considered and called off this game.</div></div></div>`+nav('Intel')))}
+
+function notif(){const N=[['Frontline · Border alert','Oklahoma is massing near Gainesville. Estimated contact in about 5 hours. Tap to review your orders.','now','#ff5d4f'],['Frontline · Supply','Depot Amarillo runs out of fuel in 2 hours at the current pace.','20 min ago','#ffa43a'],['Frontline · Deterred','Kansas considered attacking and called it off.','1 h ago','#55e08c']];
+return fig('Away mode phone alerts (lookahead)',ph(`<div style="position:absolute;inset:0;background:linear-gradient(#1b2740,#0d1522)"></div><div style="position:absolute;top:50px;left:0;right:0;text-align:center"><div style="font-size:54px;font-weight:300">9:41</div><div class="mut">Tuesday, December 1</div></div>
+<div style="position:absolute;top:170px;left:10px;right:10px;display:grid;gap:8px">${N.map(n=>`<div style="background:#ffffff1c;border-radius:16px;padding:10px 12px;border-left:4px solid ${n[3]}"><div class="row"><b style="font-size:12px">${n[0]}</b><span class="mut" style="font-size:11px">${n[2]}</span></div><div style="font-size:13px;margin-top:3px">${n[1]}</div></div>`).join('')}</div>`))}
+
+function away(){return fig('While you were away: summary',ph(`<div class="sc"><div class="row"><span class="h">While you were away</span></div><div class="mut" style="margin:2px 0 8px">9 h 12 m of game time · standing orders only · 12 h cap</div>
+<div class="card" style="border-color:var(--grn)"><b>Overall: quiet night</b><div class="mut" style="font-size:12px">No attacks on you. 1 border scare, 1 deterrence.</div></div>
+<div class="card"><b>What happened</b><table class="t" style="margin-top:4px"><tr><td>02:10</td><td>Oklahoma massed troops near Gainesville</td></tr><tr><td>02:40</td><td>Your Hold posture and parade held them off</td></tr><tr><td>05:30</td><td>Convoy refuelled Amarillo depot</td></tr><tr><td>07:15</td><td>Louisiana accepted your trade pact</td></tr></table></div>
+<div class="card"><b>While away, your orders did</b><table class="t" style="margin-top:4px"><tr><td>2nd Armour</td><td class="g">held, no losses</td></tr><tr><td>Fire support</td><td class="g">dug in</td></tr><tr><td>Economy</td><td class="g">+$ 2,870</td></tr></table></div>
+<div class="card"><b>Needs your attention</b><div class="mut" style="font-size:12px;margin:3px 0">Depot Amarillo fuel is low. Intent from Oklahoma is High.</div><div class="row"><div class="btn s">Review</div><div class="btn s go">Continue</div></div></div></div>`))}
+
+function settings(){return fig('Settings',ph(`<div class="sc"><div class="row"><span class="h">Settings</span></div>
+<div class="card" style="margin-top:8px"><b>Display</b><div class="row" style="margin-top:6px"><div class="btn s">Light</div><div class="btn s">Dark</div><div class="btn s" style="background:var(--gold);color:#1a1200">Auto</div></div></div>
+<div class="card"><b>Clock</b>${srow('Live: world runs while closed','Away mode, max 12 h, standing orders only',true)}${srow('Auto-drop to 1:1 on contact','',true)}</div>
+<div class="card"><b>Alerts</b>${srow('Border build-ups','Lookahead phone alerts',true)}${srow('Attacks on my cities','',true)}${srow('Supply low','',true)}${srow('Quiet hours 23:00 to 07:00','Only attacks break through',true)}</div>
+<div class="card"><b>Saves</b><div class="row" style="margin-top:6px"><div class="btn s">Slots</div><div class="btn s">Export</div><div class="btn s">Restore backup</div></div><div class="mut" style="font-size:12px;margin-top:4px">A backup is made before each new version first loads a save.</div></div>
+<div class="card"><b>Updates</b><div class="row"><span class="mut">Version 2.0.3 · up to date</span><div class="btn s" style="flex:none;width:110px">Check now</div></div><div class="mut" style="font-size:12px;margin-top:4px">Signed updates; a failed boot rolls back.</div></div>
+<div class="card"><b>About</b><div class="mut" style="font-size:12px">No ads, no purchases, ever. Original art and names.</div></div></div>`))}
+
+function viewIntel(){return `<section class="stage">${intel()}${notif()}${away()}${notes('Intel and Away mode','One feed with filters, plus the Away mode phone experience.',['Feed items link to the map and show the source (radar, spy, contact).','Phone alerts use lookahead: they warn hours before contact, not after.','Away summary says what your standing orders did, with a Needs attention card.','Quiet hours let only attacks through.'])}</section>`}
+function viewSet(){return `<section class="stage">${settings()}${notes('Settings','Small, with the safety promises visible.',['Theme: Light, Dark, Auto.','Clock mode and auto-drop to 1:1 on contact.','Alert types and quiet hours.','Saves: slots, export, restore backup.','Updates: signed, rollback on failed boot.'])}</section>`}
+const VIEWS={'Intel feed':viewIntel,'Settings':viewSet};
+const names=Object.keys(VIEWS);
+function show(n){$('#main').innerHTML=VIEWS[n]();document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.textContent===n));try{location.hash=encodeURIComponent(n)}catch(e){}}
+$('#tabs').innerHTML=names.map(n=>`<button role="tab">${n}</button>`).join('');
+$('#tabs').onclick=e=>{if(e.target.tagName==='BUTTON')show(e.target.textContent)};
+show(names.find(n=>n===decodeURIComponent(location.hash.slice(1)))||names[0]);
+</script></body></html>
