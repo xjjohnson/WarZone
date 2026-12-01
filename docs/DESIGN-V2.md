@@ -1113,6 +1113,7 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 21. *Decided (2026-12-01):* aircraft may fly over any terrain at their ordered altitude; ships may move only on water (water mask in the map pack, `sea.bin.gz`); the starting speed is 1:1 with the speed buttons; the satellite view stays stylised.
 22. *Decided (2026-12-01):* in the battle view (style A) NATO-style counters are the default zoom level; zoomed in far enough (including in the last-stand view) the counters give way to the individual units drawn as figures. The build has three zoom bands: map symbols, counters with echelon marks, individual unit figures.
 23. *Decided (2026-12-01):* on the HUD the lower speed buttons (1:1, 4:1, 15:1) stay visible and the high ones (60:1, 240:1, Skip) are tucked behind one button to save room. The city base needs a better-looking art pass than the placeholder blocks; it follows once the mockup screens are finished.
+24. *Decided (2026-12-01):* the city compound art direction is **base art style A, clean modern low-poly** (mockup `docs/mockups/frontline-v2-start-mockups.html`, Base art tab), replacing the placeholder blocks.
 
 ## 24. Changes to CLAUDE.md
 

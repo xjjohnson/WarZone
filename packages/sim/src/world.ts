@@ -3,6 +3,7 @@ import type { Command, Snapshot } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
 import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
 import type { Place } from './places.js';
+import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, type Contact } from './sense.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
@@ -11,6 +12,7 @@ import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked
 export const TICK_SECONDS = 6;
 /** Demo unit speed in map units per game second (placeholder until real movement lands in Phase 2). */
 const SPEED = 0.01;
+const MODE_INDEX: Record<string, number> = { observe: 0, penetrate: 1, sabotage: 2, subvert: 3, steal: 4 };
 const CAP = 4096;
 
 /**
@@ -67,6 +69,8 @@ export interface World {
   places: Map<number, Place>;
   /** Recent battle events for the report (derived, newest last, not saved). */
   reports: BattleEvent[];
+  /** Spies (design 6.3): agents, nation Counterintel, caught-agent incidents and the next agent id. Saved. */
+  agents: Agent[]; counterintel: Map<number, number>; incidents: Incident[]; nextAgent: number;
   queue: Command[];
 }
 
@@ -78,7 +82,7 @@ export function createWorld(seed: number): World {
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
     alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
-    depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(), reports: [],
+    depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(), reports: [], agents: [], counterintel: new Map(), incidents: [], nextAgent: 1,
   };
 }
 
@@ -126,6 +130,12 @@ export function step(w: World): void {
       w.x[i] = w.tx[i] = sx; w.y[i] = w.ty[i] = sy; w.owner[i] = c.owner; w.kind[i] = c.kind ?? 0; if (w.kind[i] === MISSILE) w.str[i] = MISSILE_STRENGTH;
     } else if (c.type === 'claim' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.places.has(c.node)) {
       w.places.set(c.node, { owner: c.owner, first: c.owner, integrity: 100, occ: 0, empty: 0 });
+    } else if (c.type === 'agent' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && c.owner !== c.target) {
+      w.agents.push({ id: w.nextAgent++, owner: c.owner, target: c.target, node: c.node, mode: c.mode, cover: Math.max(0, Math.min(100, c.cover)) });
+    } else if (c.type === 'recall') {
+      w.agents = w.agents.filter((a) => a.id !== c.agent);
+    } else if (c.type === 'counterintel') {
+      w.counterintel.set(c.nation, Math.max(0, Math.min(100, c.value)));
     } else if (c.type === 'sail' && c.unit >= 0 && c.unit < w.count && isShip(w.kind[c.unit] as number)) {
       const u = c.unit, sea = w.nav?.sea;
       if (!sea) { w.tx[u] = c.x; w.ty[u] = c.y; w.seaPath.delete(u); }
@@ -181,6 +191,7 @@ export function step(w: World): void {
   workTick(w);
   if (w.tick % SUPPLY_EVERY === 0) supplyTick(w);
   detonate(w);
+  spiesTick(w);
   if (w.tick % ENGAGE_EVERY === 0) engage(w);
   if (w.tick % SENSE_EVERY === 0) sense(w);
   w.tick++;
@@ -220,6 +231,7 @@ export function hashWorld(w: World): string {
   h = fnv1a(Uint8Array.from(w.kind.subarray(0, w.count)), h);
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
   { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
+  { const a: number[] = [w.nextAgent]; for (const g of w.agents) a.push(g.id, g.owner, g.target, g.node, g.cover, (MODE_INDEX[g.mode] ?? 0)); for (const [n, v] of [...w.counterintel].sort((x, y) => x[0] - y[0])) a.push(-n - 1, v); a.push(w.incidents.length); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   h = fnv1a(new Uint8Array(Int32Array.from([w.startDay, ...w.depots.flat(), -7, ...[...w.opened].sort((a, b) => a - b)]).buffer), h);
   if (w.blown.size) h = fnv1a(new Uint8Array(Int32Array.from([...w.blown].sort((a, b) => a - b)).buffer), h);
   for (const [o, book] of w.contacts) { const a: number[] = [o]; for (const c of book.values()) a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level, c.cat, c.kind, c.owner); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
