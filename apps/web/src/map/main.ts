@@ -7,6 +7,7 @@ import { paintRelief } from './terrain.js';
 import { findRoute, type Route } from './route.js';
 
 // The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => { const urls = [location.href, ...performance.getEntriesByType('resource').map((r) => r.name)]; reg.active?.postMessage({ cache: urls }); }).catch(() => {});
 // When offline, a copy of the OSM pack saved earlier still counts.
 const OSM = './packs/pilot-osm/';
 const PACK = (await fetch(OSM + 'pack.json', { method: 'HEAD' }).then((r) => r.ok, () => false)) || (await hasSaved(OSM)) ? OSM : './packs/pilot/';
@@ -25,7 +26,8 @@ const g: Graph = decodeGraph(gbytes);
 const adj = buildAdjacency(g);
 const loadMs = Math.round(performance.now() - t0);
 const tbytes = gunzipSync(pack.terrainGz);
-const relief = paintRelief(man.terrain, new Uint16Array(tbytes.buffer, tbytes.byteOffset, man.terrain.w * man.terrain.h));
+const elev = new Uint16Array(tbytes.buffer, tbytes.byteOffset, man.terrain.w * man.terrain.h);
+const relief = paintRelief(man.terrain, elev), reliefSat = paintRelief(man.terrain, elev, 'sat');
 $('attr').textContent = man.attribution;
 $('stats').textContent = `${PACK.includes('osm') ? 'OpenStreetMap data' : 'Prototype data'}: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms${pack.fromCache ? ' (saved on this device)' : ''}`;
 
@@ -67,6 +69,9 @@ function eachVisible(cls: number, fn: (e: number) => void): void {
   }
 }
 const onScreen = (e: number): boolean => X(eb[e * 4 + 2] as number) > -10 && X(eb[e * 4] as number) < W + 10 && Y(eb[e * 4 + 1] as number) > -10 && Y(eb[e * 4 + 3] as number) < H + 10;
+// tunnels and long bridges, drawn over the roads when zoomed in (a pass, tunnel or bridge decides where armies can go)
+const tunnels: number[] = [], bridges: number[] = [];
+for (let e = 0; e < g.header.edges; e++) { const f = g.edgeFlags[e] as number; if (f & EDGE_FLAG.tunnel) tunnels.push(e); else if (f & EDGE_FLAG.bridge && (g.edgeLen[e] as number) >= 250) bridges.push(e); }
 // places (everything that is not a plain junction), sorted once by population for label priority
 const placeOrder = [...Array(g.header.nodes).keys()].filter((i) => g.nodeKind[i] !== NODE_KIND.junction).sort((a, b) => (g.nodePop[b] as number) - (g.nodePop[a] as number));
 
@@ -94,7 +99,7 @@ const Y = (y: number): number => H / 2 - (y - cam.cy) * cam.scale;
 const zoomF = (): number => cam.scale / coverScale;
 
 // ---------- state ----------
-let view: 'terrain' | 'dash' = 'terrain';
+let view: 'terrain' | 'sat' | 'dash' = 'terrain';
 let routeMode = false, routeFrom = -1, route: Route | null = null;
 let selNode = -1, selEdge = -1;
 let dirty = true;
@@ -114,7 +119,7 @@ function draw(): void {
   const m = man.terrain;
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.globalAlpha = view === 'dash' ? 0.28 : 1;
-  ctx.drawImage(relief, X(m.x0), Y(m.y1), m.w * m.cell * cam.scale, m.h * m.cell * cam.scale);
+  ctx.drawImage(view === 'sat' ? reliefSat : relief, X(m.x0), Y(m.y1), m.w * m.cell * cam.scale, m.h * m.cell * cam.scale);
   ctx.globalAlpha = 1;
   // borders
   ctx.strokeStyle = view === 'dash' ? (dark ? '#6f89a8' : '#44607f') : '#33271c'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 3]);
@@ -131,6 +136,12 @@ function draw(): void {
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  if (z >= 1.5) {
+    const trace = (list: number[]): void => { for (const e of list) { if (!onScreen(e)) continue; for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } } };
+    ctx.lineCap = 'butt'; ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 5; ctx.setLineDash([5, 3]); ctx.beginPath(); trace(tunnels); ctx.stroke();
+    if (z >= 3) { ctx.strokeStyle = '#f4f1e8'; ctx.lineWidth = 6; ctx.setLineDash([]); ctx.beginPath(); trace(bridges); ctx.stroke(); ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
   if (route) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 5; ctx.beginPath(); for (const e of route.edges) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); }
   // state names
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -253,7 +264,7 @@ function showRoute(a: number, b: number): void {
 }
 
 // ---------- toolbar ----------
-document.querySelectorAll<HTMLButtonElement>('#views button[data-v]').forEach((b) => b.addEventListener('click', () => { if (b.disabled) return; view = b.dataset['v'] as 'terrain' | 'dash'; document.querySelectorAll('#views button').forEach((x) => x.classList.toggle('on', x === b)); dirty = true; }));
+document.querySelectorAll<HTMLButtonElement>('#views button[data-v]').forEach((b) => b.addEventListener('click', () => { if (b.disabled) return; view = b.dataset['v'] as 'terrain' | 'sat' | 'dash'; document.querySelectorAll('#views button').forEach((x) => x.classList.toggle('on', x === b)); dirty = true; }));
 $('route').addEventListener('click', () => { routeMode = !routeMode; $('route').classList.toggle('on', routeMode); routeFrom = -1; route = null; if (routeMode) showCard('<h3>Route</h3><span class="k">Tap two places to see the road distance and drive time.</span>'); else $('card').hidden = true; dirty = true; });
 $('fit').addEventListener('click', () => { fit(); dirty = true; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { dirty = true; });
