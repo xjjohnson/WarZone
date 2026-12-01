@@ -6,6 +6,7 @@ import type { Place } from './places.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
+import { envAt } from './env.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
 
 /** Game seconds per sim tick (design section 4). */
@@ -92,6 +93,13 @@ export function createWorld(seed: number): World {
   };
 }
 
+/** The graph node closest to a point (a linear scan: only used when a unit leaves or rejoins the roads). */
+function nearestNode(nav: Nav, x: number, y: number): number {
+  let best = 0, bd = Infinity;
+  for (let k = 0; k < nav.nodeX.length; k++) { const dx = (nav.nodeX[k] as number) - x, dy = (nav.nodeY[k] as number) - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = k; } }
+  return best;
+}
+
 export function attachNav(w: World, nav: Nav): void { w.nav = nav; w.dayKey = -1; rebuildBlocked(w); }
 
 function plan(w: World, u: number, from: number): void {
@@ -159,12 +167,12 @@ export function step(w: World): void {
       // leave the road where the unit stands and head straight for the point across country
       const u = c.unit;
       if ((w.node[u] as number) >= 0) { const p = unitPos(w, u); w.x[u] = p[0]; w.y[u] = p[1]; w.node[u] = -1; w.routes[u] = null; w.dest[u] = -1; w.blocked[u] = 0; }
-      w.xc[u] = 1; w.tx[u] = c.x; w.ty[u] = c.y;
+      w.xc[u] = 1; w.tx[u] = c.x; w.ty[u] = c.y; w.dest[u] = -1;
     } else if (c.type === 'stop' && c.unit >= 0 && c.unit < w.count) {
       // a road unit finishes the segment it is on; everything else halts where it is
       const u = c.unit, r = w.routes[u];
       if ((w.node[u] as number) >= 0) { if (r) { const next = r.nodes[(w.leg[u] as number) + 1]; if (next !== undefined) { r.nodes.length = (w.leg[u] as number) + 2; r.edges.length = (w.leg[u] as number) + 1; w.dest[u] = next; } } }
-      else { w.tx[u] = w.x[u] as number; w.ty[u] = w.y[u] as number; w.seaPath.delete(u); }
+      else { w.tx[u] = w.x[u] as number; w.ty[u] = w.y[u] as number; w.seaPath.delete(u); if (w.xc[u]) w.dest[u] = -1; }
     } else if (c.type === 'move' && c.unit >= 0 && c.unit < w.count) {
       w.tx[c.unit] = c.x; w.ty[c.unit] = c.y;
     } else if (c.type === 'spawnAt' && w.nav && w.count < CAP && c.node >= 0 && c.node < w.nav.nodeX.length) {
@@ -173,6 +181,10 @@ export function step(w: World): void {
     } else if (c.type === 'moveTo' && w.nav && c.unit >= 0 && c.unit < w.count && (w.node[c.unit] as number) >= 0) {
       const at = w.routes[c.unit] ? (w.routes[c.unit] as { nodes: number[] }).nodes[w.leg[c.unit] as number] as number : w.node[c.unit] as number;
       w.dest[c.unit] = c.node; plan(w, c.unit, at);
+    } else if (c.type === 'moveTo' && w.nav && c.unit >= 0 && c.unit < w.count && w.xc[c.unit] && c.node >= 0 && c.node < w.nav.nodeX.length) {
+      // an off-road unit first drives across country to the nearest road junction, then takes the roads
+      const u = c.unit, j = nearestNode(w.nav, w.x[u] as number, w.y[u] as number);
+      w.tx[u] = w.nav.nodeX[j] as number; w.ty[u] = w.nav.nodeY[j] as number; w.dest[u] = c.node;
     } else if (c.type === 'blow' && w.nav && c.edge >= 0 && c.edge < w.nav.edgeA.length) {
       w.blown.add(c.edge); rebuildBlocked(w);
     } else if (c.type === 'depot' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.depots.some((d) => d[0] === c.owner && d[1] === c.node)) {
@@ -201,8 +213,12 @@ export function step(w: World): void {
     const len = Math.hypot(dx, dy);
     // aircraft, and ships on a map without a water mask, move straight at their own speed
     const d = isAir(w.kind[i] as number) || isShip(w.kind[i] as number) ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS
-      : w.xc[i] ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * OFFROAD_K * TICK_SECONDS : d0;
-    if (len <= d) { w.x[i] = w.tx[i] as number; w.y[i] = w.ty[i] as number; }
+      : w.xc[i] ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * OFFROAD_K * envAt(w, i).speed * TICK_SECONDS : d0;
+    if (len <= d) {
+      w.x[i] = w.tx[i] as number; w.y[i] = w.ty[i] as number;
+      // back on the road network: continue to the destination by road
+      if (w.xc[i] && (w.dest[i] as number) >= 0 && w.nav) { const j = nearestNode(w.nav, w.x[i] as number, w.y[i] as number); w.xc[i] = 0; w.node[i] = j; plan(w, i, j); }
+    }
     else { w.x[i] = (w.x[i] as number) + (dx / len) * d; w.y[i] = (w.y[i] as number) + (dy / len) * d; }
   }
   seasonUpdate(w);
@@ -272,7 +288,8 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     pos: Float32Array.from({ length: n * 2 }, (_, k) => (k % 2 ? w.y : w.x)[ids[k >> 1] as number] as number),
     owner: Int32Array.from(pick(w.owner)), kind: Uint8Array.from(pick(w.kind)), dest: Int32Array.from(pick(w.dest)), node: Int32Array.from(pick(w.node)),
     state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] || ((isAir(w.kind[i] as number) || isShip(w.kind[i] as number) || w.xc[i]) && (w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i])) ? 1 : 0)),
-    sight: Float32Array.from(ids, (i) => (KINDS[w.kind[i] as number]?.sight ?? 0) * (w.routes[i] ? 1 : 0.6)),
+    sight: Float32Array.from(ids, (i) => (KINDS[w.kind[i] as number]?.sight ?? 0) * (w.routes[i] ? 1 : 0.6) * envAt(w, i).lift),
+    env: Uint8Array.from(ids, (i) => envAt(w, i).cls), lift: Float32Array.from(ids, (i) => envAt(w, i).lift),
     str: Float32Array.from(ids, (i) => w.str[i] as number), mor: Float32Array.from(ids, (i) => w.mor[i] as number), dug: Float32Array.from(ids, (i) => dugIn(w, i)),
     reports: w.reports.filter((r) => viewer < 0 || r.owner === viewer || ((w.contacts.get(viewer)?.get(r.unit)?.level ?? 0) >= IDENTIFIED)).slice(-40).map((r) => ({ ...r, mods: { ...r.mods } })),
     fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), work: Int32Array.from(ids, (i) => w.workEdge[i] as number), alt: Float32Array.from(ids, (i) => w.alt[i] as number),

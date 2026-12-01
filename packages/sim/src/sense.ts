@@ -1,5 +1,6 @@
 import { KINDS, CATS, AIR_RADAR, isAir } from './nav.js';
 import type { World } from './world.js';
+import { envAt } from './env.js';
 
 /** Identification levels (design 6.1): a blip, a category, the exact type. */
 export const DETECTED = 1, CLASSIFIED = 2, IDENTIFIED = 3;
@@ -51,14 +52,14 @@ export function sense(w: World): void {
     if (!ok || ok.sight <= 0 || (w.str[o] as number) <= 0) continue;
     const ox = w.x[o] as number, oy = w.y[o] as number, owner = w.owner[o] as number;
     const cx = Math.floor(ox / CELL), cy = Math.floor(oy / CELL);
-    const reach = Math.ceil(ok.sight / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number);
+    const lift = envAt(w, o).lift, reach = Math.ceil((ok.sight * lift) / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number);
     for (let gx = -reach; gx <= reach; gx++) for (let gy = -reach; gy <= reach; gy++) for (const t of grid.get(key(cx + gx, cy + gy)) ?? []) {
       const to = w.owner[t] as number;
       if (to === owner || (w.str[t] as number) <= 0) continue;
       const tk = KINDS[w.kind[t] as number];
       if (!tk || (airOnly && !isAir(w.kind[t] as number))) continue;
       const tn0 = w.node[t] as number, hide = !w.routes[t] && tn0 >= 0 && w.nav?.rugged ? 1 - CANYON_HIDE * w.nav.rugged(tn0) : 1;
-      const sig = (w.routes[t] || isAir(w.kind[t] as number) ? 1 : STILL_SIGNATURE) * hide, range = ok.sight * sig, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
+      const sig = (w.routes[t] || isAir(w.kind[t] as number) ? 1 : STILL_SIGNATURE) * hide, range = ok.sight * sig * lift, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
       if (d > range) continue;
       // a sensor standing on a site with a horizon table cannot see over a ridge (design 6.3)
       if (w.nav?.los && w.nav.nodeElev && d > 1000) {

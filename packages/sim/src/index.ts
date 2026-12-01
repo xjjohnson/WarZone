@@ -7,6 +7,7 @@ export type { Contact } from './sense.js';
 export { KINDS, CATS, AIR, isAir, groundNear, MISSILE, GROUND_RADAR, AWACS, TRANSPORT_HELI, FIGHTER, BOMBER, SAM, PATROL_BOAT, DESTROYER, SUBMARINE, isShip, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
 export type { Nav, SeaNav } from './nav.js';
 export type { World } from './world.js';
+export { ENV_NAMES, ENV_RELIEF, envClass, envAt, XC_VEHICLE, XC_FOOT, LIFT_PER_M, LIFT_MAX } from './env.js';
 export { newClock, ticksDue } from './clock.js';
 export type { Clock } from './clock.js';
 export { SAVE_V, MIGRATE, toSave, fromSave, saveWhy, encodeSave, decodeSave } from './save.js';
