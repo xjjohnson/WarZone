@@ -12,10 +12,11 @@ export interface PackManifest {
   graph: { file: string; nodes: number; edges: number; checksum: string };
   overlay: string;
   attribution: string;
+  horizon?: { file: string; az: number };
   [k: string]: unknown;
 }
 
-export interface LoadedPack { manifest: PackManifest; graph: Uint8Array; terrainGz: Uint8Array; overlay: unknown; fromCache: boolean; bytes: number }
+export interface LoadedPack { manifest: PackManifest; graph: Uint8Array; terrainGz: Uint8Array; overlay: unknown; horizon?: Uint8Array; fromCache: boolean; bytes: number }
 
 export type Progress = (done: number, total: number, what: string) => void;
 
@@ -78,7 +79,16 @@ export async function loadPack(base: string, progress: Progress = () => {}): Pro
     got[i] = bytes; done += bytes.length; total += bytes.length;
     await cache?.put(k, new Response(bytes as BlobPart));
   }
-  return { manifest: m, graph: maybeGunzip(got[0] as Uint8Array), terrainGz: got[1] as Uint8Array, overlay: JSON.parse(new TextDecoder().decode(got[2])), fromCache, bytes: done };
+  // horizon tables are optional: a pack without them (or a failed download) just means no terrain masking
+  let horizon: Uint8Array | undefined;
+  if (m.horizon) {
+    const k = key(m.horizon.file) + tag, hit = await cache?.match(k);
+    try {
+      if (hit) horizon = maybeGunzip(new Uint8Array(await hit.arrayBuffer()));
+      else { const b = await download(key(m.horizon.file), () => {}); await cache?.put(k, new Response(b as BlobPart)); horizon = maybeGunzip(b); fromCache = false; }
+    } catch { /* no horizon data */ }
+  }
+  return { manifest: m, horizon, graph: maybeGunzip(got[0] as Uint8Array), terrainGz: got[1] as Uint8Array, overlay: JSON.parse(new TextDecoder().decode(got[2])), fromCache, bytes: done };
 }
 
 /** Remove cached copies of packs whose checksum is no longer current (keeps storage small after an update). */

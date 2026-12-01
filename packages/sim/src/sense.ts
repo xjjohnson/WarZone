@@ -26,6 +26,8 @@ export const SENSE_EVERY = 5;
 export const FORGET_TICKS = 7200;
 /** A unit standing still shows less of itself (design 6.4). */
 export const STILL_SIGNATURE = 0.6;
+/** A unit counts as standing on a site (and uses its horizon table) within this many metres of the node. */
+export const SITE_M = 1500;
 
 export function contactsOf(w: World, owner: number): Map<number, Contact> {
   let m = w.contacts.get(owner);
@@ -54,6 +56,12 @@ export function sense(w: World): void {
       if (!tk) continue;
       const sig = w.routes[t] ? 1 : STILL_SIGNATURE, range = ok.sight * sig, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
       if (d > range) continue;
+      // a sensor standing on a site with a horizon table cannot see over a ridge (design 6.3)
+      if (w.nav?.los && w.nav.nodeElev && d > 1000) {
+        const on = w.node[o] as number, tn = w.node[t] as number;
+        if (on >= 0 && tn >= 0 && Math.hypot(ox - (w.nav.nodeX[on] as number), oy - (w.nav.nodeY[on] as number)) < SITE_M &&
+          !w.nav.los(on, (w.x[t] as number) - ox, (w.y[t] as number) - oy, (w.nav.nodeElev[tn] as number) - (w.nav.nodeElev[on] as number))) continue;
+      }
       const level = d <= 0.5 * range ? IDENTIFIED : d <= 0.8 * range ? CLASSIFIED : DETECTED;
       // a decoy passes for the real thing until a recon unit gets close; only then does Identified tell the truth
       const exposed = tk.decoy && level === IDENTIFIED && ok.cat === 'recon' && d <= 0.35 * range;

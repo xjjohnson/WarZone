@@ -7,6 +7,8 @@ export interface Nav {
   edgeFlags?: Uint8Array; nodeElev?: Int16Array;
   /** Neighbour lists (CSR), built by the host. */
   adj: { start: Uint32Array; edge: Uint32Array };
+  /** Optional terrain mask (design 6.3): can a sensor on site `node` see a point (dx, dy) metres away that stands `heightAbove` metres above the site? */
+  los?(node: number, dx: number, dy: number, heightAbove: number): boolean;
   route(from: number, to: number, blocked: ReadonlySet<number>): { nodes: number[]; edges: number[] } | null;
 }
 

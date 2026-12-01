@@ -47,7 +47,7 @@ export interface Snapshot {
 export type ToWorker =
   | { kind: 'init'; seed: number; saved?: Uint8Array }
   | { kind: 'command'; command: Command }
-  | { kind: 'graph'; bytes: Uint8Array } // the map pack's graph; the worker decodes it and attaches the road network
+  | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array } // the map pack's graph; the worker decodes it and attaches the road network
   | { kind: 'viewer'; nation: number } // whose view of the world to publish; -1 shows every unit (debug)
   | { kind: 'speed'; ratio: number } // 0 = paused; 1 = true real time
   | { kind: 'save' };
