@@ -99,6 +99,7 @@ Reference pace at 1:1: a main battle tank (35 to 40 km/h on roads) takes about 3
 - **Fallback:** a periodic background job (WorkManager style) that runs short macro-ticks about every 15 minutes, used only if lookahead proves unreliable on some devices.
 - **Web:** a browser cannot run in the background, so alerts show on return.
 - Settings: which triggers notify, quiet hours, per-trigger switches. Android has limits on pending alarms (a few hundred), so notifications are batched by priority. Alerts never include real-money prompts or marketing.
+- **Decided (Justin, 2026-12-01):** notify on all event types, each one editable (on or off) in settings; alerts are on by default in the Android app.
 
 Determinism: the sim uses a seeded PRNG whose state is saved, never `Math.random`, and iterates in stable order, so a seed plus the same inputs reproduces a game exactly. This makes bugs reproducible and AI soak tests meaningful. It is not a multiplayer promise.
 
@@ -253,6 +254,8 @@ Stat columns:
 - **T:** tech tier 1 to 5.
 
 ### 8.1 Ground, support and special
+
+**Armies and transfers (Justin, 2026-12-01).** Units are grouped into armies (a group, or a company moving as one). Units can transfer between armies individually or as a company, at the same node, with a short regroup delay. Groups can also be split and merged.
 
 | ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -456,6 +459,8 @@ No premium currency and no purchases with real money.
 ### 11.4 Production
 
 Units are built at cities that have the right structure. A production order consumes Industry points over time plus money, manpower and materiel up front. Units can be upgraded in place (refit) at a discount. Cities under siege cannot produce.
+
+**Real hours, per-factory queues (Justin, 2026-12-01).** At 1:1 production takes real hours (see the duration targets in section 4). Each factory (structure) has its own queue, so a city with several factories builds in parallel. The speed controls and Skip to next event exist to compress the waiting.
 
 ## 12. Nations, personalities and the deterrence model
 
@@ -681,6 +686,8 @@ This is a design input only. The build plan is unchanged: these controls inform 
 
 A short guided scenario in the pilot region teaches observe, assess, posture and signal, with the first neighbour tuned to test deterrence in about 20 real minutes. Every system has a one-tap "why" help card.
 
+**Decided (Justin, 2026-12-01):** the tutorial is guided but skippable. AI neighbours start neutral, with personalities that shift over time with events and how you act.
+
 ### 16.6 Accessibility and feel
 
 Haptics for critical alerts, reduced-motion setting, text sizes, 1x and 2x map icon scale, a "calm mode" with auto-pause at every critical alert. Sound comes later and is a separate project.
@@ -871,7 +878,7 @@ Three independent update channels, all driven from one signed manifest.
 - **AI soak:** headless runs for 100 game days over several seeds and personality mixes. Invariants: no exceptions, no NaN, wars start and end, some nations die and some are restored, no permanent freeze, the strategic layer's CPU share stays within budget.
 - **Deterrence test (key acceptance test):** with a seeded Opportunist neighbour, a player who keeps visible strength above a threshold near the border is attacked in under 10% of runs, and a player with the same strength hidden is attacked in at least 50%. The numbers are tuned, but the direction is enforced as a regression test.
 - **UI smoke:** Playwright (the pre-installed Chromium) runs through every panel at 390 px, takes screenshots in both themes, and checks no horizontal scroll.
-- **Performance budgets** (mid-range Android, for example a Pixel 6a class device): 60 fps pan with 2,000 markers, sim tick under 5 ms at Full level, cold start under 3 s, memory under 300 MB, bundle under 1.5 MB gzipped excluding packs, APK under 40 MB excluding packs.
+- **Test device and budgets.** Justin's phone is a Samsung Galaxy S24 Ultra (Android, high end), used as the primary benchmark device. The low-end budget below stays, because the game must not become high-end only. **Performance budgets** (mid-range Android, for example a Pixel 6a class device): 60 fps pan with 2,000 markers, sim tick under 5 ms at Full level, cold start under 3 s, memory under 300 MB, bundle under 1.5 MB gzipped excluding packs, APK under 40 MB excluding packs.
 - **Save safety:** every release runs a migration test from the previous release's saves.
 
 ## 21. Roadmap: phases and thread-sized chunks
