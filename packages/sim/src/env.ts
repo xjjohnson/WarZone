@@ -1,6 +1,6 @@
 // Environment effects (design 5.2): open plains are fast going across country and mountains are slow; a unit standing
 // well above the land around it sees farther. Built on the pack's elevation grid through Nav.terrain.
-import { isAir, MISSILE } from './nav.js';
+import { isAir, MISSILE, SPECIAL_FORCES } from './nav.js';
 import type { World } from './world.js';
 
 /** Terrain classes by roughness (highest minus lowest ground within about 9 km). Index 0 means no terrain data. */
@@ -22,6 +22,6 @@ export function envAt(w: World, i: number): Env {
   const t = nav.terrain(w.x[i] as number, w.y[i] as number);
   if (!t) return NONE;
   const node = w.node[i] as number, elev = node >= 0 && nav.nodeElev && !w.routes[i] ? (nav.nodeElev[node] as number) : t.elev;
-  const cls = envClass(t.relief), speed = (k === FOOT ? XC_FOOT : XC_VEHICLE)[cls] as number;
+  const cls = envClass(t.relief), speed = (k === FOOT || k === SPECIAL_FORCES ? XC_FOOT : XC_VEHICLE)[cls] as number;
   return { cls, speed, lift: 1 + Math.max(0, Math.min(LIFT_MAX, (elev - t.around) * LIFT_PER_M)) };
 }

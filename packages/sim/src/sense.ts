@@ -1,6 +1,7 @@
 import { KINDS, CATS, AIR_RADAR, isAir } from './nav.js';
 import type { World } from './world.js';
 import { envAt } from './env.js';
+import { STEALTH, stealthReach, awarenessTick } from './awareness.js';
 
 /** Identification levels (design 6.1): a blip, a category, the exact type. */
 export const DETECTED = 1, CLASSIFIED = 2, IDENTIFIED = 3;
@@ -59,7 +60,9 @@ export function sense(w: World): void {
       const tk = KINDS[w.kind[t] as number];
       if (!tk || (airOnly && !isAir(w.kind[t] as number))) continue;
       const tn0 = w.node[t] as number, hide = !w.routes[t] && tn0 >= 0 && w.nav?.rugged ? 1 - CANYON_HIDE * w.nav.rugged(tn0) : 1;
-      const sig = (w.routes[t] || isAir(w.kind[t] as number) ? 1 : STILL_SIGNATURE) * hide, range = ok.sight * sig * lift, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
+      // a stealth unit is found only by a detector close by (design 6.1a), whatever the observer's sight
+      const stealth = STEALTH.has(w.kind[t] as number), sig = (w.routes[t] || isAir(w.kind[t] as number) ? 1 : STILL_SIGNATURE) * hide;
+      const range = stealth ? Math.min(stealthReach(w.kind[o] as number, w.kind[t] as number), ok.sight * lift) : ok.sight * sig * lift, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
       if (d > range) continue;
       // a sensor standing on a site with a horizon table cannot see over a ridge (design 6.3)
       if (w.nav?.los && w.nav.nodeElev && d > 1000) {
@@ -81,5 +84,6 @@ export function sense(w: World): void {
       else book.set(t, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level: lv, cat, kind, owner: own });
     }
   }
+  awarenessTick(w);
   for (const book of w.contacts.values()) for (const [u, c] of book) if (w.tick - c.t > FORGET_TICKS) book.delete(u);
 }

@@ -1,8 +1,8 @@
 import '../style.css';
 import './map.css';
-import { decodeGraph, buildAdjacency, findRoute, reachFrom, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -100,6 +100,7 @@ const zoomF = (): number => cam.scale / coverScale;
 
 // ---------- state ----------
 let view: 'terrain' | 'sat' | 'dash' = 'terrain';
+const homeSet = new Set<number>();
 let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60, sideSel = 0, god = false, showSupply = false;
 let supplyKey = '', supplyEdges: number[] = [];
 let routeMode = false, routeFrom = -1, route: Route | null = null;
@@ -260,6 +261,8 @@ function showCard(html: string, unit = -1, acts = ''): void {
   cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div><div class="acts">${acts}</div>`; c.hidden = false;
 }
 $('card').addEventListener('click', (e) => {
+  const rp = (e.target as HTMLElement).closest<HTMLElement>('[data-rep]');
+  if (rp && snap) { const [st, dv] = (rp.dataset['rep'] as string).split(':').map(Number) as [number, number]; post({ kind: 'command', command: { type: 'reputation', nation: 0, state: st, value: Math.max(0, Math.min(100, repFor(snap, st) + dv)) } }); setTimeout(() => intelCard(st), 400); dirty = true; return; }
   const bd = (e.target as HTMLElement).closest<HTMLElement>('[data-board]'); if (bd) { post({ kind: 'command', command: { type: 'board', unit: selUnit, carrier: Number(bd.dataset['board']) } }); toast('Boarding: the transport waits while units load.'); return; }
   if ((e.target as HTMLElement).closest('[data-unload]')) { post({ kind: 'command', command: { type: 'unload', unit: selUnit } }); toast('Unloading: the units step off when it is done.'); return; }
   if ((e.target as HTMLElement).closest('[data-xc]')) { xcMode = !xcMode; const i = snap ? snap.id.indexOf(selUnit) : -1; if (i >= 0) unitCard(i); return; }
@@ -308,7 +311,7 @@ function startSim(): void {
   sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb, terrain: { grid: tg, w: tm.w, h: tm.h, cell: tm.cell, x0: tm.x0, y1: tm.y1, offset: tm.offset } } satisfies ToWorker, [copy.buffer, tg.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : [])]);
   post({ kind: 'speed', ratio: simRatio });
 }
-const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W', 'C'];
+const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W', 'C', 'K', 'N'];
 let fogLayer: HTMLCanvasElement | null = null;
 /** Dim everything the player's units cannot currently see, with a hole around each unit's sight radius. */
 function drawFog(s: Snapshot): void {
@@ -324,7 +327,12 @@ function drawFog(s: Snapshot): void {
     gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     f.fillStyle = gr; f.beginPath(); f.arc(x, y, r, 0, 7); f.fill();
   }
+  // home awareness: a held state is clear where the locals tell you everything, hazy where they tell you less, grey where they tell you little
+  const img = intelImage(s);
+  if (img && sg) { f.setTransform(dpr, 0, 0, dpr, 0, 0); f.imageSmoothingEnabled = true; f.drawImage(img, X(sg.x0), Y(sg.y0 + sg.h * sg.cell), sg.w * sg.cell * cam.scale, sg.h * sg.cell * cam.scale); }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fogLayer, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // held states where the locals hide things are washed grey, hazy ones lightly
+  if (img && sg && tintImg) { ctx.imageSmoothingEnabled = true; ctx.drawImage(tintImg, X(sg.x0), Y(sg.y0 + sg.h * sg.cell), sg.w * sg.cell * cam.scale, sg.h * sg.cell * cam.scale); }
 }
 const ageText = (s: number): string => (s < 90 ? 'now' : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
 function drawUnits(): void {
@@ -385,6 +393,42 @@ function markerLayout(s: Snapshot): Float32Array {
   return out;
 }
 
+/** State cells for home awareness, built once the graph is loaded. */
+const sg: StateGrid | null = makeStateGrid(g.nodeX, g.nodeY, g.nodeState);
+let intelKey = '', intelImg: HTMLCanvasElement | null = null, tintImg: HTMLCanvasElement | null = null, intelMode = false;
+const repFor = (s: Snapshot, st: number): number => s.rep.find((r) => r[0] === st)?.[1] ?? (s.held.includes(st) ? REP_HOME : REP_ABROAD);
+/** Intel quality of a state for the viewer: 2 clear, 1 hazy, 0 grey (or abroad, where it stays fogged). */
+const clarity = (s: Snapshot, st: number): number => (!s.held.includes(st) ? 0 : repFor(s, st) >= REP_CLEAR ? 2 : repFor(s, st) >= REP_HAZY ? 1 : 0);
+/** One pixel per state cell: how much of the fog to lift there (row 0 is the top of the map). */
+function intelImage(s: Snapshot): HTMLCanvasElement | null {
+  if (!sg || !s.held.length) return null;
+  const key = `${s.held.join(',')}|${s.rep.join(';')}`;
+  if (key === intelKey && intelImg) return intelImg;
+  intelKey = key; intelImg = intelImg ?? document.createElement('canvas'); intelImg.width = sg.w; intelImg.height = sg.h;
+  tintImg = tintImg ?? document.createElement('canvas'); tintImg.width = sg.w; tintImg.height = sg.h;
+  const c = intelImg.getContext('2d') as CanvasRenderingContext2D, d = c.createImageData(sg.w, sg.h), lift = [0, 170, 255];
+  const tc = tintImg.getContext('2d') as CanvasRenderingContext2D, td = tc.createImageData(sg.w, sg.h), grey = [110, 45, 0];
+  for (let j = 0; j < sg.h; j++) for (let i = 0; i < sg.w; i++) {
+    const st = sg.grid[j * sg.w + i] as number; if (st === NO_STATE || !s.held.includes(st)) continue;
+    const cl = clarity(s, st), p = ((sg.h - 1 - j) * sg.w + i) * 4; d.data[p + 3] = lift[cl] as number;
+    td.data[p] = td.data[p + 1] = td.data[p + 2] = 150; td.data[p + 3] = grey[cl] as number;
+  }
+  c.putImageData(d, 0, 0); tc.putImageData(td, 0, 0); return intelImg;
+}
+/** The intel card of a state: reputation, what it costs in visibility, and what raises it. */
+function intelCard(st: number): void {
+  if (!snap || st === NO_STATE) return;
+  const name = g.header.states[st] ?? '?', mine = snap.held.includes(st), r = repFor(snap, st), cl = clarity(snap, st);
+  const h = hideThreshold(r), slip = h < 1 ? 'Nothing slips by: every unit and group is reported.' : `Groups smaller than ${h.toFixed(1)} slip by unreported (a foot patrol is 1, a truck column 3, an armoured column 5; units within 3 km count together)${h >= 5 ? ', so even a lone armoured column can move unseen' : ', but armour is always reported'}.`;
+  const detail = r >= REP_IDENTIFY ? 'Reports give the exact unit type and position.' : r >= REP_CLASSIFY ? 'Reports give only the kind of unit and a position to the nearest 2 km.' : 'Reports are rumours: blips up to 6 km off, every 10 minutes at best.';
+  const what = mine ? `${cl === 2 ? 'Clear.' : cl === 1 ? 'Hazy.' : 'Grey: the locals are hiding what goes on.'} ${slip} ${detail} Your own units and sensors still see normally.`
+    : r >= REP_LOCAL_INTEL ? `Not yours, but the locals like you: they report blips of enemy movement. ${slip}` : 'Not yours: you see only what your own units, sensors and spies see. Scout it.';
+  const next = mine ? (cl === 2 ? 'Keep it: reputation falls with fighting in its towns and with damage left unrepaired.' : `Raise it to ${cl === 1 ? REP_CLEAR : REP_HAZY} for ${cl === 1 ? 'clear' : 'hazy'} intel.`) : `Locals report blips at ${REP_LOCAL_INTEL} or more.`;
+  showCard(`<h3>${name} intel</h3><table>${row('Held by you', mine ? 'Yes' : 'No')}${row('Locals\u2019 reputation of you', `${r} / 100`)}</table><span class="k">${what} ${next}</span>
+    <h4>What raises reputation here</h4><ul class="k"><li>Keep fighting out of its towns, and protect civilians</li><li>Garrison its cities and keep supply flowing</li><li>Rebuild damaged places</li><li>Keep taxes moderate</li></ul><span class="k">These levers arrive with cities and the economy; until then the demo buttons set it.</span>`, -1,
+    `<button class="blow" data-rep="${st}:-10">Locals -10</button> <button class="blow" data-rep="${st}:10">Locals +10</button>`);
+}
+
 /** Snapshot indices of the units aboard the carrier with this id. */
 function aboardOf(s: Snapshot, id: number): number[] { const out: number[] = []; for (let i = 0; i < s.count; i++) if (s.carrier[i] === id) out.push(i); return out; }
 /** Transport rows and buttons for a unit card: what a carrier holds, or the nearest own transport this unit can board. */
@@ -443,6 +487,7 @@ function unitCard(i: number): void {
   showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn);
 }
 function unitTap(sx: number, sy: number, node: number): void {
+  if (intelMode && sg) { intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
   const at = snap ? markerLayout(snap) : null;
   // the nearest marker within reach wins, so a tap in a crowd picks the one under the finger
   let hit = -1, hd = 24;
@@ -478,6 +523,8 @@ function unitTap(sx: number, sy: number, node: number): void {
   if (kindSel === KINDS.length) { post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">Units within 250 km of it by open road are supplied. Turn on Supply to see the reach.</span>'); return; }
   if (isAir(kindSel) || isShip(kindSel)) post({ kind: 'command', command: { type: 'spawn', owner: sideSel, x: g.nodeX[node] as number, y: g.nodeY[node] as number, kind: kindSel } });
   else post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
+  // demo: each side holds the state of the first place it puts a unit in
+  { const st = g.nodeState[node] as number; if (st !== NO_STATE && !homeSet.has(sideSel)) { homeSet.add(sideSel); post({ kind: 'command', command: { type: 'hold', owner: sideSel, state: st, held: true } }); toast(`${sideSel ? 'The enemy holds' : 'You hold'} ${g.header.states[st]}: ${sideSel ? 'it sees' : 'you see'} every unit there. Tap Intel to check.`); } }
   showCard(`<h3>${KINDS[kindSel]?.name} placed${sideSel ? ' (enemy)' : ''}</h3><span class="k">${sideSel && !god ? 'Enemy units are hidden by fog: turn on All to see and order them, or find them with your own units. ' : ''}Tap a unit, then tap a destination.</span>`);
 }
 $('units').addEventListener('click', () => {
@@ -497,8 +544,9 @@ const setSpeed = (b: HTMLElement): void => {
 };
 document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => setSpeed(b)));
 moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
-$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Depot'][kindSel] as string; });
+$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
+$('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard('<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Tap an area to see why and what would improve it. Tap Intel again to go back to orders.</span>'); else $('card').hidden = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
 $('god').addEventListener('click', () => { god = !god; $('god').classList.toggle('on', god); post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; });
 

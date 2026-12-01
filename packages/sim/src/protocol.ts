@@ -31,6 +31,10 @@ export type Command =
   | { type: 'board'; unit: number; carrier: number }
   /** A transport lets every unit aboard off where it stands, after its unloading time. */
   | { type: 'unload'; unit: number }
+  /** A nation holds (or no longer holds) a state: it sees every non-stealth enemy unit there (design 6.1a). */
+  | { type: 'hold'; owner: number; state: number; held: boolean }
+  /** Set the locals' reputation (0 to 100) of a nation in a state; it sets how much they tell it. */
+  | { type: 'reputation'; nation: number; state: number; value: number }
   | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 
 import type { Contact } from './sense.js';
@@ -62,6 +66,8 @@ export interface Snapshot {
   env: Uint8Array; lift: Float32Array;
   /** Transport: the carrier id of a unit aboard (-1 none), seconds a carrier still needs to load or unload, 1 while unloading. */
   carrier: Int32Array; busy: Float32Array; unloading: Uint8Array;
+  /** States the viewer holds, and the reputation values set for it as [state, value] (unset states use the defaults). */
+  held: number[]; rep: [number, number][];
   /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
   reports: BattleEvent[];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
