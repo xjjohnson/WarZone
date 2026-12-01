@@ -390,7 +390,17 @@ $('units').addEventListener('click', () => {
   else { $('card').hidden = true; selUnit = -1; }
   dirty = true;
 });
-document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => { simRatio = Number(b.dataset['r']); post({ kind: 'speed', ratio: simRatio }); document.querySelectorAll('#sim button[data-r]').forEach((x) => x.classList.toggle('on', x === b)); }));
+const speedMenu = $('speedmenu'), moreBtn = $('more');
+const setSpeed = (b: HTMLElement): void => {
+  simRatio = Number(b.dataset['r']); post({ kind: 'speed', ratio: simRatio });
+  const inMenu = speedMenu.contains(b);
+  document.querySelectorAll('#sim > button[data-r]').forEach((x) => x.classList.toggle('on', x === b));
+  moreBtn.classList.toggle('on', inMenu);
+  moreBtn.textContent = inMenu ? `${b.textContent} \u25be` : 'More \u25be';
+  speedMenu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false');
+};
+document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => setSpeed(b)));
+moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
 $('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });

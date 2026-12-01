@@ -28,6 +28,10 @@
 #sim { position: absolute; left: 8px; top: 62px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 100px); }
 #sim[hidden] { display: none; }
 #sim button { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; min-height: 36px; font: inherit; font-size: .8rem; color: inherit; }
+#speedmenu { position: absolute; top: 40px; left: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; z-index: 5; }
+#speedmenu[hidden] { display: none; }
+#speedmenu button { min-width: 88px; text-align: left; }
+#sim { position: absolute; }
 #sim button.on { background: #b0302a; color: #fff; border-color: #b0302a; }
 #sim #clk { background: #000a; color: #fff; border-radius: 8px; padding: 6px 9px; font-size: .8rem; font-variant-numeric: tabular-nums; }
 #card .blow { margin-top: 6px; padding: 8px 12px; border-radius: 8px; border: 1px solid #b0302a; background: none; color: #b0302a; font: inherit; }
