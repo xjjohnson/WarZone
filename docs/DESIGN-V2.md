@@ -360,6 +360,8 @@ Node capture, damage and rebuild are in section 10.
 
 ## 10. Cities, damage and rebuilding
 
+City importance has three tiers (capital, major city, town) set out in section 16.7. Base-level combat (the last stand inside a compound) is also in 16.7 and chunk 4B.7; this section covers what happens to the node after it.
+
 - Each city node has **Population**, **Integrity** (0 to 100) and **Output** (cash, manpower, production, supply capacity, research), and Output scales with Integrity.
 - Damage is the sum of fire in and around the node: artillery, bombs, missiles and shell hits scaled by building density. A short skirmish at the edge does little; a week-long siege leaves a ruin.
 - A node under siege cannot train, build or repair, as in V1.
@@ -629,7 +631,22 @@ Added after Justin's reference screenshots of a walled-base game (2026-12-01). T
 
 **Entering and leaving.** Tap an owned city on the world map and press Enter, or zoom into it until the map cross-fades to the compound. A Back button and a swipe down return to the map at the same spot. Units trained in the compound drill inside and can be deployed: pressing Deploy sends them out of the gate and onto the world map as an army.
 
-**Camera and look.** A fixed tilted camera (about 50 degrees, a gentle perspective feel) over a tile grid, with a fenced and walled perimeter, corner watchtowers and a gate. Pan and pinch-zoom within limits. Stylised, bright, readable at phone size, in a modern military theme (see section 1.1): concrete, canvas, steel, radar dishes, hangars, with a fenced perimeter and watchtowers instead of a stone wall. Light and dark themes map to day and night lighting.
+**City tiers (Justin, 2026-12-01).** Not every node gets a compound.
+- **Capital:** the most important city and the one that can do the most. Largest compound (24x24 at full base level), the only place for national-level structures (strategic command, the national research university, embassy for diplomacy, strategic missile silo, the nuclear programme, intelligence agency), the highest caps on military structures, and a bonus to every nation-wide system (research, income, command range). It has the strongest home garrison and defence bonus. Losing it is a serious blow (see below) but never a game-over.
+- **Major cities:** the big cities (roughly the top two or three by population in each state) are buildable. Each has its own compound with a mid-size grid and most military and economic structures, up to a level cap below the capital's.
+- **Towns:** smaller towns have no compound. They are **bought or built up through simple menus**: a town card offers Purchase (when the town is independent or for sale, priced by population, Integrity and strategic value), then a short list of upgrades (garrison, depot, radar post, small factory, port, airstrip) with levels. A town can be promoted to a major city by growing its population and base level, which unlocks a compound.
+- Capital and major-city status is shown on the world map by the nameplate.
+
+**Last stand: base-level combat.** Defence is meant to happen on the map first, and the city is the last stand.
+- Armies fight on the map around the node as normal. Garrison, fortifications and air defence in the compound contribute from the start through the node's defence values and area fire.
+- **Breach:** when an attacker has broken or bypassed the map defenders and holds the node, the fight moves into the compound. A banner says "Base under assault". Attacking units enter through the gate or the weakest part of the perimeter, and the city view shows the fight with figures, fire and damage.
+- **Assault phases:** perimeter (fences, towers, bunkers), outer ring (supply and industry), inner ring (barracks, motor pool, hangar), command post. Structures act as defences: bunkers and towers shoot, anti-air hits aircraft, the garrison and any units inside defend with their stats. Each phase is auto-resolved with the same engagement rules (section 9), with terrain replaced by compound cover and fortification levels.
+- **Hands-on in a last stand:** the player can step in and issue a few limited orders (commit the reserve, train and deploy emergency units from the barracks, trigger demolition, evacuate staff, call for relief). Everything else is automatic. Entering the view does not slow the fight.
+- **Capture:** the base falls when the command post is taken or the garrison is destroyed. Structures drop a level as in V1, some are destroyed outright by the fighting, and the node enters Occupation (section 10). A capital falling triggers a national shock: morale and income drop, national structures are lost or seized, the player may relocate the capital to another major city at a cost, and unrest or breakaway states may follow. The game goes on.
+- **Strikes without a ground assault:** artillery, bombs and missiles can damage compound structures from range using area damage (4B.1), which is what makes dispersal and air defence worth the space.
+- The AI assaults and defends compounds with the same rules, and weighs a city's structures and the capital's value in its gain and cost terms (section 12.4).
+
+**Camera and look.** A fixed tilted camera (about 50 degrees, a gentle perspective feel) over a tile grid, with a fenced and walled perimeter, corner watchtowers and a gate. Pan and pinch-zoom within limits. Slightly stylised, readable at phone size, in a modern military theme (see section 1.1; art style decided by Justin's delegation on 2026-12-01): concrete, canvas, steel, radar dishes, hangars, with a fenced perimeter and watchtowers instead of a stone wall. Light and dark themes map to day and night lighting.
 
 **Interaction (matches the references).**
 - **Place:** Build opens a catalogue sheet; choosing a structure puts a ghost on the grid with a green or red footprint, a bobbing arrow, and a hexagonal confirm and cancel pair beside it. Drag the ghost to move it before confirming. Edit mode lets you pick up and move built structures (small cost and time).
@@ -869,6 +886,9 @@ Acceptance: the perf gate in 17.5a is met on the target phone; placing and movin
 **4B.3 City interaction layer.** Catalogue sheet, name banner and radial menu (Info, Upgrade, context action), collect bubbles, construction scaffolds and timers, training sheet using the unit roster and queue, city switcher strip, power number and resource bar, enter and exit transitions from the world map, Deploy through the gate.
 Acceptance: from the map, a new player can enter a city, place a barracks, train two units and deploy them in at most 10 taps and under 60 seconds; every radial action opens the right sheet; transitions hold 60 fps; Playwright screenshots in both themes with no horizontal scroll.
 
+**4B.7 Base assault (last stand).** Breach trigger from the map fight, compound combat phases with structures as defences, limited hands-on orders, capture rules, capital shock and relocation, AI assault and defence of compounds, tier rules (capital, major city, town menus and purchase).
+Acceptance: an attacker that wins the map fight triggers a breach and the assault phases resolve in scenario tests; bunkers, towers and anti-air measurably change outcomes; capturing a capital applies the documented shock and the game continues; the player can relocate the capital; town purchase and upgrade menus work without a compound; the AI takes and defends compounds in soak runs.
+
 **4B.4 Living city.** Ambient actors (workers, drilling troops by garrison count, vehicles, aircraft taxiing, radar, smoke, guards), construction effects, day and night from the game clock, damage and ruin states from Integrity, reconstruction work, gate animation, intel peek of an enemy compound at the right identification level.
 Acceptance: actor counts follow the sim state (garrison, queue, Integrity) in tests; a bombed city visibly shows damage that heals as Integrity recovers; peeking never shows more than the viewer's identification level; frame budget holds with 150 actors.
 
@@ -944,6 +964,7 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 | Pacing | days of play can feel empty | auto-slow on events, time controls, milestones, short session design, balance pass |
 | Scope | very large | strict phase gates, vertical slice at M2, every chunk shippable |
 | Art volume and consistency | the city view and animated armies need a lot of art, which I cannot produce alone at production quality | engine built on procedural placeholders first, data-driven atlas manifest, CC0 libraries or a commissioned artist, art packs delivered over the air, decision at open question 15 |
+| Last-stand complexity | compound combat is a second battle layer on top of the map | reuse the same engagement rules, auto-resolve with a few hands-on orders, own chunk 4B.7 after combat and compounds exist |
 | Reference-game similarity | Justin's references are a commercial game | take interaction and feel only; original art, names and layouts; licence ledger for every asset |
 | Sensitive subject | real places and war | abstract presentation, no gore, civilian damage framed as infrastructure and consequence |
 | Save migration across the rebuild | V1 saves cannot carry over | V1 stays at `/classic/` and in the existing APK flow until retired, with a note in What's new |
@@ -965,7 +986,7 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 13. **iOS.** Keep the door open only, or plan an iOS build after Android?
 14. **Account and cloud save.** Local saves only for V2.0, or add an export and import file for backups and moving between devices?
 
-15. **Art direction for the city and units.** The references are bright and cartoonish and the setting is now modern military. Do you want a stylised, bright low-poly look, or something more realistic? And are CC0 asset packs acceptable as a base, or do you plan to commission art?
+15. **Art sourcing.** The style is decided (slightly stylised modern military, readable on a phone). Are CC0 asset packs acceptable as a base, or do you plan to commission art or supply references?
 16. **Collecting.** Should resource structures need manual collection taps (as in the references), always collect automatically, or collect manually until an upgrade automates it (the current plan)?
 17. **Placement depth.** Are the light placement rules (adjacency bonuses, chain explosions, area damage) the right amount, or should the grid be purely cosmetic?
 18. **One structure of each kind or several?** The plan is single instances with levels plus a few capped multi-instance types, which suits a phone. Do you want more building variety per city?
