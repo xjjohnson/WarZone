@@ -9,7 +9,7 @@ import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEve
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
 import { envAt } from './env.js';
 import { aboard, board, boardWhy, carrierWhy, startUnload, transportTick } from './transport.js';
-import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
+import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, partsSpeed, SUPPLY_EVERY, ENGINEER, FALLBACK_DEFAULT, CARGO_MAX, DEPOT_START, DEPOT_MAX, POINTS_PER_M } from './supply.js';
 
 /** Game seconds per sim tick (design section 4). */
 export const TICK_SECONDS = 6;
@@ -53,6 +53,10 @@ export interface World {
   /** Supply (design 2.3): fuel and supply stock per unit (percent), engineer work, depots as [owner, node], season state. */
   fuel: Float32Array;
   sup: Float32Array;
+  /** Logistics (design 6.0d): Ammo and Parts per unit in percent (`sup` is Rations), truck load in points, fall-back threshold in percent (0 off) and whether the unit already fell back. Saved. */
+  ammo: Float32Array; parts: Float32Array; cargo: Float32Array; fallback: Uint8Array; fellBack: Uint8Array;
+  /** Stock of each depot (same order as `depots`): fuel, ammo, parts, rations in points. Saved. Derived: road reach of each depot. */
+  depotStock: number[][]; reach: Map<number, number>[];
   /** Aircraft altitude in metres above sea level (0 for ground units). Saved. */
   alt: Float32Array;
   /** Combat (design 3.1): strength and morale 0 to 100, ticks standing still (for entrenching). Saved. */
@@ -96,7 +100,7 @@ export function createWorld(seed: number): World {
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
-    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), held: new Map(), rep: new Map(), funds: new Map(), carrier: new Int32Array(CAP).fill(-1), busy: new Int32Array(CAP), unloading: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
+    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), held: new Map(), rep: new Map(), funds: new Map(), carrier: new Int32Array(CAP).fill(-1), busy: new Int32Array(CAP), unloading: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), ammo: new Float32Array(CAP).fill(100), parts: new Float32Array(CAP).fill(100), cargo: new Float32Array(CAP), fallback: new Uint8Array(CAP).fill(FALLBACK_DEFAULT), fellBack: new Uint8Array(CAP), depotStock: [], reach: [], workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
     depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(), reports: [], agents: [], counterintel: new Map(), incidents: [], nextAgent: 1,
   };
 }
@@ -129,7 +133,7 @@ function drive(w: World, u: number, dt: number): void {
     if (e === undefined) { w.routes[u] = null; w.dest[u] = -1; w.node[u] = r.nodes[r.nodes.length - 1] as number; return; }
     if (w.blockedAll.has(e)) { plan(w, u, r.nodes[leg] as number); continue; }
     if ((w.fuel[u] as number) <= 0) return; // out of fuel: stalled until supply reaches it
-    const v = edgeSpeedMs(nav, e, w.kind[u] as number), left = (nav.edgeLen[e] as number) - (w.along[u] as number), need = left / v;
+    const v = edgeSpeedMs(nav, e, w.kind[u] as number) * partsSpeed(w.parts[u] as number), left = (nav.edgeLen[e] as number) - (w.along[u] as number), need = left / v;
     const burn = burnPerM(w.kind[u] as number, nav.edgeUp[e] as number, nav.edgeLen[e] as number);
     // run out of fuel part-way along the edge when the tank cannot cover what remains of the step
     const reach = burn > 0 ? Math.max(0, w.fuel[u] as number) / burn : Infinity;
@@ -147,6 +151,13 @@ export function step(w: World): void {
     // a unit aboard a transport takes no orders of its own until it is unloaded
     if ('unit' in c && c.unit >= 0 && c.unit < w.count && aboard(w, c.unit)) continue;
     if (c.type === 'hold') { const s = w.held.get(c.owner) ?? new Set<number>(); if (c.held) { s.add(c.state); claimState(w, c.owner, c.state); } else s.delete(c.state); w.held.set(c.owner, s); continue; }
+    if (c.type === 'restock') {
+      // buy stock for a depot with the treasury (until the economy brings production and convoys from cities)
+      const i = w.depots.findIndex((d) => d[0] === c.owner && d[1] === c.node), cost = Math.max(0, c.millions), have = w.funds.get(c.owner) ?? 0;
+      if (i >= 0 && cost > 0 && have >= cost) { const s = w.depotStock[i] as number[]; for (let k = 0; k < 4; k++) s[k] = Math.min(DEPOT_MAX, (s[k] as number) + cost * POINTS_PER_M); w.funds.set(c.owner, have - cost); }
+      continue;
+    }
+    if (c.type === 'fallback') { if (c.unit >= 0 && c.unit < w.count) { w.fallback[c.unit] = Math.max(0, Math.min(90, Math.round(c.percent))); w.fellBack[c.unit] = 0; } continue; }
     if (c.type === 'buy') { if (!buyWhy(w, c.owner, c.node)) buy(w, c.owner, c.node); continue; }
     if (c.type === 'cede') { cede(w, c.owner, c.node, c.to); continue; }
     if (c.type === 'funds') { w.funds.set(c.owner, Math.max(0, c.value)); continue; }
@@ -159,7 +170,7 @@ export function step(w: World): void {
       let sx = c.x, sy = c.y;
       if (isShip(c.kind ?? 0) && w.nav?.sea) { const q = w.nav.sea.isWater(c.x, c.y) ? ([c.x, c.y] as [number, number]) : w.nav.sea.nearest(c.x, c.y, PORT_REACH_M); if (!q) continue; [sx, sy] = q; }
       const i = w.count++;
-      w.x[i] = w.tx[i] = sx; w.y[i] = w.ty[i] = sy; w.owner[i] = c.owner; w.kind[i] = c.kind ?? 0; if (w.kind[i] === MISSILE) w.str[i] = MISSILE_STRENGTH;
+      w.x[i] = w.tx[i] = sx; w.y[i] = w.ty[i] = sy; w.owner[i] = c.owner; w.kind[i] = c.kind ?? 0; if (w.kind[i] === MISSILE) w.str[i] = MISSILE_STRENGTH; if (w.kind[i] === 0) w.cargo[i] = CARGO_MAX;
     } else if (c.type === 'claim' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.places.has(c.node)) {
       w.places.set(c.node, { owner: c.owner, first: c.owner, integrity: 100, occ: 0, empty: 0 });
     } else if (c.type === 'agent' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && c.owner !== c.target) {
@@ -195,10 +206,10 @@ export function step(w: World): void {
       w.tx[c.unit] = c.x; w.ty[c.unit] = c.y;
     } else if (c.type === 'spawnAt' && w.nav && w.count < CAP && c.node >= 0 && c.node < w.nav.nodeX.length) {
       const i = w.count++;
-      w.node[i] = c.node; w.kind[i] = c.kind; w.owner[i] = c.owner; w.x[i] = w.tx[i] = w.nav.nodeX[c.node] as number; w.y[i] = w.ty[i] = w.nav.nodeY[c.node] as number;
+      w.node[i] = c.node; w.kind[i] = c.kind; w.owner[i] = c.owner; if (c.kind === 0) w.cargo[i] = CARGO_MAX; w.x[i] = w.tx[i] = w.nav.nodeX[c.node] as number; w.y[i] = w.ty[i] = w.nav.nodeY[c.node] as number;
     } else if (c.type === 'moveTo' && w.nav && c.unit >= 0 && c.unit < w.count && (w.node[c.unit] as number) >= 0) {
       const at = w.routes[c.unit] ? (w.routes[c.unit] as { nodes: number[] }).nodes[w.leg[c.unit] as number] as number : w.node[c.unit] as number;
-      w.dest[c.unit] = c.node; plan(w, c.unit, at);
+      w.dest[c.unit] = c.node; plan(w, c.unit, at); w.fellBack[c.unit] = 0;
     } else if (c.type === 'moveTo' && w.nav && c.unit >= 0 && c.unit < w.count && w.xc[c.unit] && c.node >= 0 && c.node < w.nav.nodeX.length) {
       // an off-road unit first drives across country to the nearest road junction, then takes the roads
       const u = c.unit, j = nearestNode(w.nav, w.x[u] as number, w.y[u] as number);
@@ -206,7 +217,7 @@ export function step(w: World): void {
     } else if (c.type === 'blow' && w.nav && c.edge >= 0 && c.edge < w.nav.edgeA.length) {
       w.blown.add(c.edge); rebuildBlocked(w);
     } else if (c.type === 'depot' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.depots.some((d) => d[0] === c.owner && d[1] === c.node)) {
-      w.depots.push([c.owner, c.node]); w.supplyDirty = true;
+      w.depots.push([c.owner, c.node]); w.depotStock.push([DEPOT_START, DEPOT_START, DEPOT_START, DEPOT_START]); w.supplyDirty = true;
     } else if (c.type === 'work' && w.nav && c.unit >= 0 && c.unit < w.count && w.kind[c.unit] === ENGINEER && (w.node[c.unit] as number) >= 0 && c.edge >= 0 && c.edge < w.nav.edgeA.length && (w.blown.has(c.edge) || w.blockedAll.has(c.edge))) {
       const u = c.unit, at = w.routes[u] ? (w.routes[u] as { nodes: number[] }).nodes[w.leg[u] as number] as number : w.node[u] as number;
       w.workEdge[u] = c.edge; w.workLeft[u] = workTime(w, c.edge);
@@ -233,7 +244,7 @@ export function step(w: World): void {
     const len = Math.hypot(dx, dy);
     // aircraft, and ships on a map without a water mask, move straight at their own speed
     const d = isAir(w.kind[i] as number) || isShip(w.kind[i] as number) ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS
-      : w.xc[i] ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * OFFROAD_K * envAt(w, i).speed * TICK_SECONDS : d0;
+      : w.xc[i] ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * OFFROAD_K * envAt(w, i).speed * partsSpeed(w.parts[i] as number) * TICK_SECONDS : d0;
     if (len <= d) {
       w.x[i] = w.tx[i] as number; w.y[i] = w.ty[i] as number;
       // back on the road network: continue to the destination by road
@@ -286,7 +297,7 @@ export function hashWorld(w: World): string {
   h = fnv1a(Uint8Array.from(w.kind.subarray(0, w.count)), h);
   if (w.xc.subarray(0, w.count).some((v) => v)) h = fnv1a(Uint8Array.from(w.xc.subarray(0, w.count)), h);
   if (w.carrier.subarray(0, w.count).some((v) => v >= 0) || w.busy.subarray(0, w.count).some((v) => v)) { h = fnv1a(new Uint8Array(Int32Array.from(w.carrier.subarray(0, w.count)).buffer), h); h = fnv1a(new Uint8Array(Int32Array.from(w.busy.subarray(0, w.count)).buffer), h); h = fnv1a(Uint8Array.from(w.unloading.subarray(0, w.count)), h); }
-  h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
+  h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.ammo.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.parts.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.cargo.buffer, 0, w.count * 4), h); h = fnv1a(Uint8Array.from(w.fallback.subarray(0, w.count)), h); h = fnv1a(Uint8Array.from(w.fellBack.subarray(0, w.count)), h); if (w.depotStock.length) h = fnv1a(new Uint8Array(Int32Array.from(w.depotStock.flat().map((v) => Math.round(v * 100))).buffer), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
   { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) { a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); if (p.rep) for (const [k, v] of Object.entries(p.rep)) a.push(-2, Number(k), Math.round(v * 100)); } for (const [o, v] of [...w.funds].sort((x, y) => x[0] - y[0])) a.push(-3, o, Math.round(v * 100)); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   { const a: number[] = [w.nextAgent]; for (const g of w.agents) a.push(g.id, g.owner, g.target, g.node, g.cover, (MODE_INDEX[g.mode] ?? 0)); for (const [n, v] of [...w.counterintel].sort((x, y) => x[0] - y[0])) a.push(-n - 1, v); a.push(w.incidents.length); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   { const a: number[] = [-9]; for (const [n, s] of [...w.held].sort((x, y) => x[0] - y[0])) a.push(n, ...[...s].sort((x, y) => x - y), -1); for (const [n, m] of [...w.rep].sort((x, y) => x[0] - y[0])) for (const [s, v] of [...m].sort((x, y) => x[0] - y[0])) a.push(n, s, v); if (a.length > 1) h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
@@ -322,8 +333,8 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     env: Uint8Array.from(ids, (i) => envAt(w, i).cls), lift: Float32Array.from(ids, (i) => envAt(w, i).lift),
     str: Float32Array.from(ids, (i) => w.str[i] as number), mor: Float32Array.from(ids, (i) => w.mor[i] as number), dug: Float32Array.from(ids, (i) => dugIn(w, i)),
     reports: w.reports.filter((r) => viewer < 0 || r.owner === viewer || ((w.contacts.get(viewer)?.get(r.unit)?.level ?? 0) >= IDENTIFIED)).slice(-40).map((r) => ({ ...r, mods: { ...r.mods } })),
-    fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), work: Int32Array.from(ids, (i) => w.workEdge[i] as number), alt: Float32Array.from(ids, (i) => w.alt[i] as number),
-    depots: w.depots.filter((d) => viewer < 0 || d[0] === viewer).map((d) => d[1]), closed: [...w.closedNow].filter((e) => !w.opened.has(e)).sort((a, b) => a - b), day: dayOfYear(w),
+    fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), ammo: Float32Array.from(ids, (i) => w.ammo[i] as number), parts: Float32Array.from(ids, (i) => w.parts[i] as number), cargo: Float32Array.from(ids, (i) => w.cargo[i] as number), fallback: Uint8Array.from(ids, (i) => w.fallback[i] as number), fellBack: Uint8Array.from(ids, (i) => w.fellBack[i] as number), work: Int32Array.from(ids, (i) => w.workEdge[i] as number), alt: Float32Array.from(ids, (i) => w.alt[i] as number),
+    depots: w.depots.filter((d) => viewer < 0 || d[0] === viewer).map((d) => d[1]), depotStock: w.depots.flatMap((d, i) => (viewer < 0 || d[0] === viewer ? (w.depotStock[i] as number[]).map((v) => Math.round(v)) : [])), closed: [...w.closedNow].filter((e) => !w.opened.has(e)).sort((a, b) => a - b), day: dayOfYear(w),
     places: placesView(w, viewer < 0 ? 0 : viewer), funds: w.funds.get(viewer < 0 ? 0 : viewer) ?? 0,
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),
     contacts, blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),

@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -276,6 +276,10 @@ $('card').addEventListener('click', (e) => {
     else { const p = placeInfo(snap, n), nation = Number(arg), cur = p ? (nation === 0 ? p.myRep : p.holderRep) : 50; post({ kind: 'command', command: { type: 'placeRep', nation, node: n, value: Math.max(0, Math.min(100, cur + (act === 'up' ? 10 : -10))) } }); }
     dirty = true; return;
   }
+  const fb = (e.target as HTMLElement).closest<HTMLElement>('[data-fallback]');
+  if (fb && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.fallback[i] as number, next = cur === 0 ? 25 : cur === 25 ? 50 : 0; post({ kind: 'command', command: { type: 'fallback', unit: selUnit, percent: next } }); toast(next ? `Falls back to the nearest depot when fuel, ammo or strength drops below ${next} %.` : 'Holds where it is whatever its stocks.'); } return; }
+  const rs = (e.target as HTMLElement).closest<HTMLElement>('[data-restock]');
+  if (rs) { const node = Number(rs.dataset['restock']); post({ kind: 'command', command: { type: 'restock', owner: 0, node, millions: 20 } }); setTimeout(() => depotCard(node), 400); return; }
   const bd = (e.target as HTMLElement).closest<HTMLElement>('[data-board]'); if (bd) { post({ kind: 'command', command: { type: 'board', unit: selUnit, carrier: Number(bd.dataset['board']) } }); toast('Boarding: the transport waits while units load.'); return; }
   if ((e.target as HTMLElement).closest('[data-unload]')) { post({ kind: 'command', command: { type: 'unload', unit: selUnit } }); toast('Unloading: the units step off when it is done.'); return; }
   if ((e.target as HTMLElement).closest('[data-xc]')) { xcMode = !xcMode; const i = snap ? snap.id.indexOf(selUnit) : -1; if (i >= 0) unitCard(i); return; }
@@ -376,7 +380,7 @@ function drawUnits(): void {
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     // a marker pushed aside to keep a crowd tappable keeps a thin line to where the unit really is
     if (x !== x0 || y !== y0) { ctx.strokeStyle = '#fffc'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x0, y0, 2.5, 0, 7); ctx.fill(); }
-    ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selIdx ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 70 || (snap.fuel[i] as number) < 15 ? '#ffb020' : '#fff'; ctx.lineWidth = i === selIdx ? 3.5 : 2.5;
+    ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selIdx ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 25 || (snap.fuel[i] as number) < 15 || (snap.ammo[i] as number) < 25 || (snap.parts[i] as number) < PARTS_LOW ? '#ffb020' : '#fff'; ctx.lineWidth = i === selIdx ? 3.5 : 2.5;
     ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.stroke();
     { const st = snap.str[i] as number; if (st < 99.5) { ctx.strokeStyle = st > 50 ? '#3ccf6e' : st > 25 ? '#f2b631' : '#ef4b3c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + (2 * Math.PI * st) / 100); ctx.stroke(); } }
     if ((snap.mor[i] as number) <= BROKEN) { ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.stroke(); }
@@ -479,6 +483,39 @@ function placeCard(n: number): void {
   showCard(`<h3>${name}</h3><table>${rows}</table><span class="k">${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}</span>`, PLACE_CARD + n, acts);
 }
 
+// ---------- logistics (design 6.0d) ----------
+const STOCK_NAMES = ['Fuel', 'Ammo', 'Parts', 'Rations'];
+const stockOf = (s: Snapshot, i: number, k: number): number => ([s.fuel, s.ammo, s.parts, s.sup][k] as Float32Array)[i] as number;
+function stockRows(s: Snapshot, i: number): string {
+  const k = s.kind[i] as number;
+  let out = '';
+  for (let q = 0; q < 4; q++) if (needs(k, q)) { const v = stockOf(s, i, q), low = q === 1 ? v <= 0 : q === 2 ? v < PARTS_LOW : q === 3 ? v <= 0 : v <= 0; out += row(STOCK_NAMES[q] as string, `${Math.round(v)} %${low ? ' ⚠' : ''}`); }
+  if (k === 0) out += row('Load', `${Math.round(s.cargo[i] as number)} of ${CARGO_MAX} points`);
+  return out;
+}
+/** Why each shortage matters, only for stocks that are short. */
+function stockWhy(s: Snapshot, i: number): string {
+  const k = s.kind[i] as number, w: string[] = [];
+  if (needs(k, 0) && (s.fuel[i] as number) <= 0) w.push('Out of fuel: it cannot move until supply reaches it.');
+  if (needs(k, 1) && (s.ammo[i] as number) <= 0) w.push(`Out of ammo: it hits at ${Math.round(NO_AMMO_ATTACK * 100)} % until rearmed.`);
+  if (needs(k, 2) && (s.parts[i] as number) < PARTS_LOW) w.push(`Worn parts: speed ${Math.round((WORN_SPEED + (1 - WORN_SPEED) * Math.max(0, s.parts[i] as number) / PARTS_LOW) * 100)} %${(s.parts[i] as number) <= 0 ? ', and breakdowns cost strength' : ''}.`);
+  if (needs(k, 3) && (s.sup[i] as number) <= 0) w.push('No rations: morale falls every hour and it fights at half strength.');
+  if (s.fellBack[i]) w.push('Fell back to the nearest depot under its standing order.');
+  if (k === 0) w.push('A truck column hands its load to your units within 3 km, wherever they are, and reloads at a depot.');
+  return w.length ? w.join(' ') + ' ' : `Crews eat ${RATIONS_PER_H} % of their rations an hour; depots within 250 km by road refill everything. `;
+}
+function fallBtn(s: Snapshot, i: number): string {
+  const f = s.fallback[i] as number;
+  return ` <button class="blow" data-fallback="1" title="Standing order: when idle with fuel, ammo or strength below this, head for the nearest depot">Fall back: ${f ? `below ${f} %` : 'off'}</button>`;
+}
+function depotCard(node: number): void {
+  if (!snap) return;
+  const d = snap.depots.indexOf(node); if (d < 0) return;
+  const st = snap.depotStock.slice(d * 4, d * 4 + 4), name = (g.header.names[g.nodeName[node] as number] as string) || 'Depot';
+  showCard(`<h3>Depot: ${name}</h3><table>${STOCK_NAMES.map((n, q) => row(n, `${(st[q] ?? 0).toLocaleString()} points`)).join('')}${row('Your treasury', `$${Math.round(snap.funds).toLocaleString()}M`)}</table><span class="k">A point refills one percent of one unit. Units within 250 km by open road draw from the nearest depot that still has the stock they need; when one runs dry, the next nearest takes over. A depot at a place you hold restocks slowly by itself (national production) up to ${DEPOT_MAX.toLocaleString()}; you can also buy stock now.</span>`, -1,
+    `<button class="blow" data-restock="${node}">Buy ${20 * POINTS_PER_M} of each ($20M)</button>`);
+}
+
 /** Snapshot indices of the units aboard the carrier with this id. */
 function aboardOf(s: Snapshot, id: number): number[] { const out: number[] = []; for (let i = 0; i < s.count; i++) if (s.carrier[i] === id) out.push(i); return out; }
 /** Transport rows and buttons for a unit card: what a carrier holds, or the nearest own transport this unit can board. */
@@ -534,7 +571,7 @@ function unitCard(i: number): void {
   const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
   const xcBtn = canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '';
   const tb = transportBits(snap, i);
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn);
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i));
 }
 function unitTap(sx: number, sy: number, node: number): void {
   if (intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }
@@ -571,7 +608,7 @@ function unitTap(sx: number, sy: number, node: number): void {
     else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row(kind === 2 ? 'Marching time at 1:1' : 'Drive time at 1:1', hmin(secs))}</table><span class="k">${kind === 2 ? 'On foot at about 5 km/h without rest; a truck or helicopter carries foot troops much faster (Board on the unit card). ' : ''}Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
     dirty = true; return;
   }
-  if (kindSel === KINDS.length) { post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">Units within 250 km of it by open road are supplied. Turn on Supply to see the reach.</span>'); return; }
+  if (kindSel === KINDS.length) { if (snap && snap.depots.includes(node)) { depotCard(node); return; } post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">It holds 1,500 points each of fuel, ammo, parts and rations (a point refills one percent of one unit) and refills your units within 250 km by open road, nearest depot first. Truck columns load here and carry supplies to units beyond reach. Tap it again to see its stock.</span>'); return; }
   if (isAir(kindSel) || isShip(kindSel)) post({ kind: 'command', command: { type: 'spawn', owner: sideSel, x: g.nodeX[node] as number, y: g.nodeY[node] as number, kind: kindSel } });
   else post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
   // demo: each side holds the state of the first place it puts a unit in
@@ -606,4 +643,4 @@ document.querySelectorAll<HTMLButtonElement>('#views button[data-v]').forEach((b
 $('route').addEventListener('click', () => { routeMode = !routeMode; $('route').classList.toggle('on', routeMode); routeFrom = -1; route = null; if (routeMode) showCard('<h3>Route</h3><span class="k">Tap two places to see the road distance and drive time.</span>'); else $('card').hidden = true; dirty = true; });
 $('fit').addEventListener('click', () => { fit(); dirty = true; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { dirty = true; });
-(window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; }, get snap() { return snap; }, drawNow: () => { const t = performance.now(); draw(); return performance.now() - t; }, fit, clampCam };
+(window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; }, get snap() { return snap; }, get sg() { return sg; }, drawNow: () => { const t = performance.now(); draw(); return performance.now() - t; }, fit, clampCam };

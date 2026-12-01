@@ -24,8 +24,8 @@ describe('supply', () => {
     run(w, 30 * HOUR); expect(w.sup[0]).toBe(100);
     enqueue(w, { type: 'blow', edge: 1 }); run(w, 11);
     expect(inSupply(w, 0)).toBe(false);
-    run(w, 10 * HOUR); expect(w.sup[0]).toBeLessThan(70);
-    run(w, 30 * HOUR); expect(w.sup[0]).toBe(0);
+    run(w, 10 * HOUR); expect(w.sup[0]).toBeLessThan(85); // rations: about two days carried, eaten at 2 % an hour
+    run(w, 45 * HOUR); expect(w.sup[0]).toBe(0);
     expect(snapshot(w, 0).sup[0]).toBe(0);
   });
 
