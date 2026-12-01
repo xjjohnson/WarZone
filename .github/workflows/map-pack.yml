@@ -25,8 +25,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work filtered
+          # Geofabrik first, then mirrors of the same data. The runner may be blocked from one of them.
+          fetch() {
+            s="$1"
+            for url in \
+              "https://download.geofabrik.de/north-america/us/$s-latest.osm.pbf" \
+              "https://ftp5.gwdg.de/pub/misc/openstreetmap/download.geofabrik.de/north-america/us/$s-latest.osm.pbf" \
+              "https://download.openstreetmap.fr/extracts/north-america/us/${s//-/_}.osm.pbf" \
+              "https://download.openstreetmap.fr/extracts/north-america/us/$s.osm.pbf"; do
+              echo "trying $url"
+              if curl -fL --connect-timeout 20 --retry 2 -o "work/$s.osm.pbf" "$url"; then echo "got $s from $url"; return 0; fi
+            done
+            return 1
+          }
           for s in texas oklahoma new-mexico colorado kansas arkansas louisiana utah wyoming nebraska arizona; do
-            curl -fL --retry 4 -o "work/$s.osm.pbf" "https://download.geofabrik.de/north-america/us/$s-latest.osm.pbf"
+            fetch "$s"
             osmium tags-filter "work/$s.osm.pbf" \
               w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link \
               n/place=city,town,village n/mountain_pass=yes \
