@@ -2,6 +2,8 @@
 
 Status: proposal for review. Written 2026-12-01 from the design interview with Justin. Nothing in this document is built yet. The v1 game described in `CLAUDE.md` keeps running unchanged until V2 replaces it.
 
+Visual mockups of the main screens (capital base, world map in three views, threat meters and diplomacy, forces and spies, last stand, time control) are in `docs/mockups/frontline-v2-mockups.html`; open it in a browser. They are design exploration drawn for review, not game code, and some placeholder text in them (for example example place names in the sample alerts) is illustrative.
+
 Working title: **Frontline** (the V1 name "Frontline USA" stays until a final name is chosen; see open questions).
 
 How to read this: sections 1 to 3 are the vision and the loop, 4 to 15 are the systems, 16 to 19 are interface and technology, 20 to 21 are quality and the build plan, 22 to 24 are risks, open questions and the exact CLAUDE.md changes. Every number in a table is a seed value for tuning, not a final balance.
