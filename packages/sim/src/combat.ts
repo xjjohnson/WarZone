@@ -4,6 +4,7 @@
 import { isAir, isShip, SAM, MISSILE, SPECIAL_FORCES, SENSOR_TEAM } from './nav.js';
 import { contactsOf } from './sense.js';
 import { placesTick } from './places.js';
+import { ammoAttack, AMMO_PER_SWEEP, PARTS_PER_DAMAGE } from './supply.js';
 import type { World } from './world.js';
 
 export const ENGAGE_M = 3000;
@@ -50,7 +51,7 @@ export function engage(w: World): void {
     const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]);
   }
   const loss = new Float32Array(n), mloss = new Float32Array(n), spreadOf = new Float32Array(n);
-  const foes: number[] = [];
+  const foes: number[] = [], fired = new Uint8Array(n);
   for (let e = 0; e < n; e++) {
     const k = w.kind[e] as number;
     if (!fights(k) || !alive(w, e) || (w.carrier[e] as number) >= 0) continue;
@@ -64,7 +65,8 @@ export function engage(w: World): void {
     let dmg = 0, vx = 0, vy = 0;
     for (const u of foes) {
       if (broken(w, u)) continue;
-      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100);
+      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
+      if ((ATK[w.kind[u] as number] as number) > 0) fired[u] = 1;
       const d = Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) || 1; vx += ((w.x[u] as number) - ex) / d; vy += ((w.y[u] as number) - ey) / d;
     }
     const per = dmg / Math.max(1, foes.length) * Math.min(foes.length, 3); // a crowd adds fire but with diminishing returns
@@ -73,6 +75,7 @@ export function engage(w: World): void {
     spreadOf[e] = spread; loss[e] = taken * ENGAGE_EVERY; mloss[e] = taken * ENGAGE_EVERY * MORALE_PER_STR * (1 + 1.5 * spread);
   }
   placesTick(w, loss, ENGAGE_EVERY);
+  for (let i = 0; i < n; i++) { if (fired[i]) w.ammo[i] = Math.max(0, (w.ammo[i] as number) - AMMO_PER_SWEEP); if (loss[i]) w.parts[i] = Math.max(0, (w.parts[i] as number) - (loss[i] as number) * PARTS_PER_DAMAGE); }
   for (let i = 0; i < n; i++) {
     if (loss[i]) {
       const wasOut = broken(w, i) || !alive(w, i);
@@ -85,7 +88,7 @@ export function engage(w: World): void {
         if (w.reports.length > MAX_REPORTS) w.reports.shift();
       }
     }
-    else if (fights(w.kind[i] as number) && (w.mor[i] as number) < 100) w.mor[i] = Math.min(100, (w.mor[i] as number) + 0.02 * ENGAGE_EVERY);
+    else if (fights(w.kind[i] as number) && (w.mor[i] as number) < 100 && (w.sup[i] as number) > 0) w.mor[i] = Math.min(100, (w.mor[i] as number) + 0.02 * ENGAGE_EVERY);
   }
 }
 

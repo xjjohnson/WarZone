@@ -1,15 +1,45 @@
 import type { World } from './world.js';
-import { KINDS } from './nav.js';
+import { KINDS, isAir, isShip } from './nav.js';
 import { TICK_SECONDS } from './world.js';
 
 /** A unit is in supply when a usable road leads to one of its nation's depots within this many kilometres. */
 export const SUPPLY_KM = 250;
 /** Supply bookkeeping runs once a game minute. */
 export const SUPPLY_EVERY = 10;
-/** Stock lost per game hour while out of supply (percent), and gained per game hour while in supply. */
-export const SUPPLY_DECAY_H = 4, SUPPLY_GAIN_H = 12;
-/** Fuel refilled per game minute while in supply (percent). */
-export const REFUEL_PER_MIN = 10;
+/**
+ * Logistics (design 6.0d and 2.3b, Justin 2026-12-01: "if you need ammo or fuel or parts or anything supply wise it
+ * should also work that in"). Every unit carries four stocks in percent: Fuel (burned by driving), Ammo (by firing),
+ * Parts (worn by hours on the move and by damage) and Rations (`sup`, eaten all the time). Depots hold finite stocks
+ * of each, in points (one point refills one percent of one unit), and refill units within road reach; truck columns
+ * carry a load forward to units beyond reach.
+ */
+export const STOCKS = ['fuel', 'ammo', 'parts', 'rations'] as const;
+/** Rations eaten per game hour by every unit, and refilled per game minute in reach of a depot. */
+export const RATIONS_PER_H = 2, SUPPLY_GAIN_H = 12;
+/** Kept for older callers: rations lost per hour out of supply. */
+export const SUPPLY_DECAY_H = RATIONS_PER_H;
+/** Refill per game minute in reach of a depot that has stock (percent). */
+export const REFUEL_PER_MIN = 10, REARM_PER_MIN = 5, REPAIR_PER_MIN = 2;
+/** Parts worn per game hour on the move, by unit category; foot troops wear little. */
+export const PARTS_PER_H: Record<string, number> = { armour: 6, logistics: 3, recon: 4, infantry: 1, naval: 1, air: 2, defence: 2, missile: 0 };
+/** Parts lost per strength point lost in combat. */
+export const PARTS_PER_DAMAGE = 0.5;
+/** Ammo fired per combat sweep (30 game seconds) by a unit that is shooting: a full load lasts about 5.5 hours of steady fire. */
+export const AMMO_PER_SWEEP = 0.15;
+/** With no ammo a unit attacks at this share of its strength (design 2.3b acceptance). */
+export const NO_AMMO_ATTACK = 0.25;
+/** Below this many percent of Parts a unit slows down, to WORN_SPEED at none, and with no Parts it breaks down: strength lost per hour. */
+export const PARTS_LOW = 25, WORN_SPEED = 0.5, BREAKDOWN_PER_H = 1;
+/** With no rations a unit loses this much morale per hour. */
+export const HUNGER_MORALE_PER_H = 3;
+/** A new depot's stock of each kind, its slow restock per game hour when it stands at a place its owner holds, and the most it holds. */
+export const DEPOT_START = 1500, DEPOT_RESTOCK_H = 30, DEPOT_MAX = 5000;
+/** Buying stock: points of each kind per million. */
+export const POINTS_PER_M = 5;
+/** Truck columns carry this many points and hand them out to units within CONVOY_M; they load at a depot within CONVOY_M. */
+export const CARGO_MAX = 300, CONVOY_M = 3000;
+/** Standing fall-back doctrine (design 16.4): an idle unit with Fuel, Ammo or strength under this many percent heads for the nearest depot. */
+export const FALLBACK_DEFAULT = 25;
 /** High passes (summit at or above this many metres) are closed by snow between these days of the year (Nov 15 to May 15). */
 export const PASS_CLOSE_M = 3000, CLOSE_FROM_DOY = 319, CLOSE_TO_DOY = 135;
 /** Engineer work times in game ticks: clear snow from a pass, rebuild a bridge, a tunnel, any other blown road. */
@@ -81,19 +111,117 @@ export function inSupply(w: World, u: number): boolean {
   return !!f && n >= 0 && f.has(n);
 }
 
-/** Once a game minute: rebuild supply reach if roads or depots changed, then refuel and feed or starve the units. */
+/** Road reach of each depot on its own (index into w.depots), rebuilt with the national reach. */
+function rebuildReach(w: World): void {
+  w.supply = new Map(); w.reach = [];
+  for (const o of new Set(w.depots.map((d) => d[0]))) w.supply.set(o, field(w, o));
+  w.depots.forEach((d) => { w.reach.push(fieldFrom(w, d[1])); });
+  w.supplyDirty = false;
+}
+function fieldFrom(w: World, node: number): Map<number, number> {
+  const saved = w.depots; w.depots = [[-1, node]];
+  try { return field(w, -1); } finally { w.depots = saved; }
+}
+
+/** The unit's stock array for one of the four kinds. */
+export const stockArr = (w: World, k: number): Float32Array => [w.fuel, w.ammo, w.parts, w.sup][k] as Float32Array;
+/** Index of the nearest own depot (by road) that reaches the unit and still holds stock of kind k, or -1. */
+export function nearestDepot(w: World, u: number, k = -1): number {
+  const n = w.node[u] as number; if (n < 0) return -1;
+  let best = -1, bd = Infinity;
+  w.depots.forEach((d, i) => {
+    if (d[0] !== w.owner[u]) return;
+    const dist = w.reach[i]?.get(n); if (dist === undefined || dist >= bd) return;
+    if (k >= 0 && ((w.depotStock[i] as number[])[k] as number) <= 0) return;
+    best = i; bd = dist;
+  });
+  return best;
+}
+const RATE = [REFUEL_PER_MIN, REARM_PER_MIN, REPAIR_PER_MIN, SUPPLY_GAIN_H / 60];
+const MINUTE_H = 1 / 60;
+const usesFuel = (kind: number): boolean => isFinite((KINDS[kind] as { rangeKm: number }).rangeKm);
+/** Kinds that carry each stock: fuel for anything with a tank, ammo for anything that shoots, parts for vehicles, rations for crews. */
+export function needs(kind: number, k: number): boolean {
+  if (k === 0) return usesFuel(kind);
+  if (k === 1) return kind !== 4 && kind !== 13; // decoys and missiles carry no reloads
+  if (k === 2) return kind !== 4 && kind !== 13;
+  return kind !== 4 && kind !== 13;
+}
+/** Speed factor from worn parts: 1 down to WORN_SPEED as Parts fall from PARTS_LOW to 0. */
+export const partsSpeed = (parts: number): number => (parts >= PARTS_LOW ? 1 : WORN_SPEED + (1 - WORN_SPEED) * Math.max(0, parts) / PARTS_LOW);
+/** Attack factor from ammunition: full until empty, then NO_AMMO_ATTACK. */
+export const ammoAttack = (ammo: number): number => (ammo > 0 ? 1 : NO_AMMO_ATTACK);
+
+/** Once a game minute: rebuild reach if roads or depots changed, use up stocks, refill from depots and trucks, restock depots, and send worn-out idle units back. */
 export function supplyTick(w: World): void {
-  if (w.supplyDirty) {
-    w.supply = new Map();
-    for (const o of new Set(w.depots.map((d) => d[0]))) w.supply.set(o, field(w, o));
-    w.supplyDirty = false;
-  }
+  if (w.supplyDirty) rebuildReach(w);
+  const nav = w.nav;
+  // depots at a place their owner holds restock slowly (national production stands in until the economy arrives)
+  w.depots.forEach((d, i) => {
+    const p = w.places.get(d[1]); if (!p || p.owner !== d[0]) return;
+    const s = w.depotStock[i] as number[]; for (let k = 0; k < 4; k++) s[k] = Math.min(DEPOT_MAX, (s[k] as number) + DEPOT_RESTOCK_H * MINUTE_H);
+  });
   for (let u = 0; u < w.count; u++) {
-    if ((w.node[u] as number) < 0 || !KINDS[w.kind[u] as number]) continue;
-    if (inSupply(w, u)) {
-      w.fuel[u] = Math.min(100, (w.fuel[u] as number) + REFUEL_PER_MIN);
-      w.sup[u] = Math.min(100, (w.sup[u] as number) + SUPPLY_GAIN_H / 60);
-    } else w.sup[u] = Math.max(0, (w.sup[u] as number) - SUPPLY_DECAY_H / 60);
+    const kind = w.kind[u] as number, spec = KINDS[kind]; if (!spec || (w.str[u] as number) <= 0) continue;
+    // use: everyone eats; vehicles on the move wear their parts
+    if (needs(kind, 3)) w.sup[u] = Math.max(0, (w.sup[u] as number) - RATIONS_PER_H * MINUTE_H);
+    const moving = !!w.routes[u] || ((w.node[u] as number) < 0 && (w.x[u] !== w.tx[u] || w.y[u] !== w.ty[u]));
+    if (moving && (w.carrier[u] as number) < 0) w.parts[u] = Math.max(0, (w.parts[u] as number) - (PARTS_PER_H[spec.cat] ?? 2) * MINUTE_H);
+    if ((w.parts[u] as number) <= 0 && needs(kind, 2) && !isAir(kind)) w.str[u] = Math.max(1, (w.str[u] as number) - BREAKDOWN_PER_H * MINUTE_H);
+    if ((w.sup[u] as number) <= 0 && needs(kind, 3)) w.mor[u] = Math.max(0, (w.mor[u] as number) - HUNGER_MORALE_PER_H * MINUTE_H);
+    if ((w.node[u] as number) < 0 || (w.carrier[u] as number) >= 0) continue;
+    // refill from the nearest depot in reach that still has that stock
+    for (let k = 0; k < 4; k++) {
+      if (!needs(kind, k)) continue;
+      const a = stockArr(w, k), want = Math.min(100 - (a[u] as number), RATE[k] as number); if (want <= 0) continue;
+      const di = nearestDepot(w, u, k); if (di < 0) continue;
+      const s = w.depotStock[di] as number[], got = Math.min(want, s[k] as number);
+      s[k] = (s[k] as number) - got; a[u] = (a[u] as number) + got;
+    }
+  }
+  convoyTick(w);
+  if (nav) fallBack(w);
+}
+
+/** Truck columns load at a depot and hand their load to units of their side close by, wherever they are. */
+function convoyTick(w: World): void {
+  const nav = w.nav;
+  for (let t = 0; t < w.count; t++) {
+    if (w.kind[t] !== 0 || (w.str[t] as number) <= 0) continue;
+    const tx = w.x[t] as number, ty = w.y[t] as number;
+    // load at a depot within reach of the truck's position
+    if (nav && (w.cargo[t] as number) < CARGO_MAX) w.depots.forEach((d, i) => {
+      if (d[0] !== w.owner[t] || Math.hypot((nav.nodeX[d[1]] as number) - tx, (nav.nodeY[d[1]] as number) - ty) > CONVOY_M) return;
+      const s = w.depotStock[i] as number[];
+      for (let k = 0; k < 4 && (w.cargo[t] as number) < CARGO_MAX; k++) { const take = Math.min(s[k] as number, (CARGO_MAX - (w.cargo[t] as number)) / 4, 25); s[k] = (s[k] as number) - take; w.cargo[t] = (w.cargo[t] as number) + take; }
+    });
+    if ((w.cargo[t] as number) <= 0) continue;
+    for (let u = 0; u < w.count; u++) {
+      if (u === t || w.owner[u] !== w.owner[t] || (w.str[u] as number) <= 0 || isAir(w.kind[u] as number) || isShip(w.kind[u] as number)) continue;
+      if (Math.abs((w.x[u] as number) - tx) > CONVOY_M || Math.abs((w.y[u] as number) - ty) > CONVOY_M || Math.hypot((w.x[u] as number) - tx, (w.y[u] as number) - ty) > CONVOY_M) continue;
+      for (let k = 0; k < 4 && (w.cargo[t] as number) > 0; k++) {
+        if (!needs(w.kind[u] as number, k)) continue;
+        const a = stockArr(w, k), give = Math.min(100 - (a[u] as number), RATE[k] as number, w.cargo[t] as number); if (give <= 0) continue;
+        a[u] = (a[u] as number) + give; w.cargo[t] = (w.cargo[t] as number) - give;
+      }
+    }
+  }
+}
+
+/** Standing doctrine: an idle road unit whose Fuel, Ammo or strength is under its threshold drives to the nearest depot that reaches it. */
+function fallBack(w: World): void {
+  const nav = w.nav; if (!nav) return;
+  for (let u = 0; u < w.count; u++) {
+    const thr = w.fallback[u] as number, n = w.node[u] as number;
+    if (!thr || n < 0 || w.routes[u] || (w.str[u] as number) <= 0 || (w.carrier[u] as number) >= 0 || (w.busy[u] as number) > 0) continue;
+    const low = (needs(w.kind[u] as number, 0) && (w.fuel[u] as number) < thr) || (needs(w.kind[u] as number, 1) && (w.ammo[u] as number) < thr) || (w.str[u] as number) < thr;
+    if (!low) { w.fellBack[u] = 0; continue; }
+    if (w.fellBack[u]) continue; // already went back once: wait for orders or a refill
+    const di = nearestDepot(w, u); if (di < 0) continue;
+    const dn = (w.depots[di] as [number, number])[1]; w.fellBack[u] = 1;
+    if (dn === n || Math.hypot((nav.nodeX[dn] as number) - (w.x[u] as number), (nav.nodeY[dn] as number) - (w.y[u] as number)) <= CONVOY_M) continue;
+    const r = nav.route(n, dn, w.blockedAll);
+    if (r) { w.dest[u] = dn; w.routes[u] = r; w.leg[u] = 0; w.along[u] = 0; w.blocked[u] = 0; }
   }
 }
 

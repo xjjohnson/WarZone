@@ -37,6 +37,10 @@ export type Command =
   | { type: 'reputation'; nation: number; state: number; value: number }
   /** Buy a place from its holder (design 6.0c): refused for core cities, without local support, or without the money. */
   | { type: 'buy'; owner: number; node: number }
+  /** Buy stock for one of your depots with the treasury: POINTS_PER_M points of each kind per million. */
+  | { type: 'restock'; owner: number; node: number; millions: number }
+  /** Standing fall-back threshold for a unit in percent (0 off): when idle with Fuel, Ammo or strength below it, it heads for the nearest depot. */
+  | { type: 'fallback'; unit: number; percent: number }
   /** Hand a place you hold to another nation for nothing. */
   | { type: 'cede'; owner: number; node: number; to: number }
   /** Set a nation's treasury in millions (starting money and sandbox tuning until the economy arrives). */
@@ -88,6 +92,10 @@ export interface Snapshot {
   alt: Float32Array;
   /** Depot nodes of the viewer, edges closed by snow right now, and the day of the year (0 to 364). */
   depots: number[]; closed: number[]; day: number;
+  /** Stock of each listed depot, 4 numbers each: fuel, ammo, parts, rations (points). */
+  depotStock: number[];
+  /** Per unit: Ammo and Parts in percent (`sup` is Rations), truck load in points, fall-back threshold (0 off), 1 when it fell back. */
+  ammo: Float32Array; parts: Float32Array; cargo: Float32Array; fallback: Uint8Array; fellBack: Uint8Array;
   /** Edges blown so far. */
   blown: number[];
   hash: string;
