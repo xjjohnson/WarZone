@@ -7,7 +7,7 @@ import type { Contact } from './sense.js';
 import type { Pending } from './comms.js';
 
 /** Current save schema. Bump it when the layout changes and add MIGRATE[old] that upgrades one step. */
-export const SAVE_V = 14;
+export const SAVE_V = 15;
 /** v1 had only free-moving demo units; v2 adds road units and blown edges. */
 export const MIGRATE: Record<number, (s: SaveData) => SaveData> = {
   /** v3 had no supply state; start every unit full and the game date at December 1. */
@@ -16,6 +16,8 @@ export const MIGRATE: Record<number, (s: SaveData) => SaveData> = {
   /** v10 had no home awareness: nobody holds a state yet. */
   /** v12 had one supply value: it becomes Rations, and Ammo and Parts start at the same level; depots start stocked; old units keep no fall-back order. */
   /** v13 had no comms: every unit on Normal, nothing on its way. */
+  /** v14 had no disabled systems. */
+  14: (s) => ({ ...s, v: 15, dis: [] }),
   13: (s) => ({ ...s, v: 14, emit: s.x.map(() => 1), pending: [], outbox: [] }),
   12: (s) => ({ ...s, v: 13, ammo: [...s.sup], parts: [...s.sup], cargo: s.kind.map((k) => (k === 0 ? 300 : 0)), fallback: s.x.map(() => 0), fellBack: s.x.map(() => 0), depotStock: s.depots.map(() => [1500, 1500, 1500, 1500]) }),
   /** v11 had no treasury. */
@@ -52,6 +54,8 @@ export interface SaveData {
   held: [number, number[]][]; rep: [number, [number, number][]][]; funds: [number, number][];
   fuel: number[]; sup: number[]; workEdge: number[]; workLeft: number[];
   ammo: number[]; parts: number[]; cargo: number[]; fallback: number[]; fellBack: number[]; depotStock: number[][];
+  /** Disabled systems as [unit, system, ticks left] for each one out. */
+  dis: [number, number, number][];
   emit: number[]; pending: Pending[]; outbox: [number, Contact[]][];
   depots: [number, number][]; opened: number[]; startDay: number;
   /** Checksum of the map pack the road units were on, so a different map is noticed. */
@@ -62,7 +66,7 @@ const copyPlace = (p: Place): Place => (p.rep ? { ...p, rep: { ...p.rep } } : { 
 
 export function toSave(w: World, build = 'dev'): SaveData {
   const f = (a: Float32Array | Int32Array | Uint8Array): number[] => Array.from(a.subarray(0, w.count));
-  return { v: SAVE_V, build, seed: w.seed, tick: w.tick, rng: w.rng.state(), count: w.count, x: f(w.x), y: f(w.y), tx: f(w.tx), ty: f(w.ty), owner: f(w.owner), kind: f(w.kind), node: f(w.node), dest: f(w.dest), leg: f(w.leg), along: f(w.along), routes: w.routes.slice(0, w.count), blown: [...w.blown].sort((a, b) => a - b), agents: w.agents.map((a) => ({ ...a })), counterintel: [...w.counterintel].sort((a, b) => a[0] - b[0]), incidents: w.incidents.map((i) => ({ ...i })), nextAgent: w.nextAgent, places: [...w.places].sort((a, b) => a[0] - b[0]).map(([n, p]) => [n, copyPlace(p)] as [number, Place]), funds: [...w.funds].sort((a, b) => a[0] - b[0]), alt: f(w.alt), str: f(w.str), mor: f(w.mor), still: f(w.still), xc: f(w.xc), held: [...w.held].sort((a, b) => a[0] - b[0]).map(([n, s]) => [n, [...s].sort((a, b) => a - b)] as [number, number[]]), rep: [...w.rep].sort((a, b) => a[0] - b[0]).map(([n, m]) => [n, [...m].sort((a, b) => a[0] - b[0])] as [number, [number, number][]]), carrier: f(w.carrier), busy: f(w.busy), unloading: f(w.unloading), fuel: f(w.fuel), sup: f(w.sup), ammo: f(w.ammo), parts: f(w.parts), cargo: f(w.cargo), fallback: f(w.fallback), fellBack: f(w.fellBack), emit: f(w.emit), pending: w.pending.map((p) => ({ owner: p.owner, at: p.at, c: { ...p.c } })), outbox: [...w.outbox].map(([u, m]) => [u, [...m.values()].map((c) => ({ ...c }))] as [number, Contact[]]), depotStock: w.depotStock.map((s) => [...s]), workEdge: f(w.workEdge), workLeft: f(w.workLeft), depots: w.depots.map((d) => [d[0], d[1]] as [number, number]), opened: [...w.opened].sort((a, b) => a - b), startDay: w.startDay, contacts: [...w.contacts].map(([o, m]) => [o, [...m.values()]] as [number, Contact[]]) };
+  return { v: SAVE_V, build, seed: w.seed, tick: w.tick, rng: w.rng.state(), count: w.count, x: f(w.x), y: f(w.y), tx: f(w.tx), ty: f(w.ty), owner: f(w.owner), kind: f(w.kind), node: f(w.node), dest: f(w.dest), leg: f(w.leg), along: f(w.along), routes: w.routes.slice(0, w.count), blown: [...w.blown].sort((a, b) => a - b), agents: w.agents.map((a) => ({ ...a })), counterintel: [...w.counterintel].sort((a, b) => a[0] - b[0]), incidents: w.incidents.map((i) => ({ ...i })), nextAgent: w.nextAgent, places: [...w.places].sort((a, b) => a[0] - b[0]).map(([n, p]) => [n, copyPlace(p)] as [number, Place]), funds: [...w.funds].sort((a, b) => a[0] - b[0]), alt: f(w.alt), str: f(w.str), mor: f(w.mor), still: f(w.still), xc: f(w.xc), held: [...w.held].sort((a, b) => a[0] - b[0]).map(([n, s]) => [n, [...s].sort((a, b) => a - b)] as [number, number[]]), rep: [...w.rep].sort((a, b) => a[0] - b[0]).map(([n, m]) => [n, [...m].sort((a, b) => a[0] - b[0])] as [number, [number, number][]]), carrier: f(w.carrier), busy: f(w.busy), unloading: f(w.unloading), fuel: f(w.fuel), sup: f(w.sup), ammo: f(w.ammo), parts: f(w.parts), cargo: f(w.cargo), fallback: f(w.fallback), fellBack: f(w.fellBack), emit: f(w.emit), dis: [...w.dis.subarray(0, w.count * 4)].flatMap((v, k) => (v > 0 ? [[k >> 2, k & 3, v] as [number, number, number]] : [])), pending: w.pending.map((p) => ({ owner: p.owner, at: p.at, c: { ...p.c } })), outbox: [...w.outbox].map(([u, m]) => [u, [...m.values()].map((c) => ({ ...c }))] as [number, Contact[]]), depotStock: w.depotStock.map((s) => [...s]), workEdge: f(w.workEdge), workLeft: f(w.workLeft), depots: w.depots.map((d) => [d[0], d[1]] as [number, number]), opened: [...w.opened].sort((a, b) => a - b), startDay: w.startDay, contacts: [...w.contacts].map(([o, m]) => [o, [...m.values()]] as [number, Contact[]]) };
 }
 
 /** Why a save cannot load, or null. */
@@ -85,7 +89,7 @@ export function fromSave(s: SaveData): World {
   d.routes.forEach((r, i) => { w.routes[i] = r; });
   w.blown = new Set(d.blown);
   w.agents = d.agents.map((a) => ({ ...a })); w.counterintel = new Map(d.counterintel); w.incidents = d.incidents.map((i) => ({ ...i })); w.nextAgent = d.nextAgent;
-  w.places = new Map(d.places.map(([n, p]) => [n, copyPlace(p)] as [number, Place])); w.funds = new Map(d.funds); w.alt.set(d.alt); w.str.set(d.str); w.mor.set(d.mor); w.still.set(d.still); w.xc.set(d.xc); w.held = new Map(d.held.map(([n, s]) => [n, new Set(s)])); w.rep = new Map(d.rep.map(([n, m]) => [n, new Map(m)])); w.carrier.set(d.carrier); w.busy.set(d.busy); w.unloading.set(d.unloading); w.fuel.set(d.fuel); w.sup.set(d.sup); w.ammo.set(d.ammo); w.parts.set(d.parts); w.cargo.set(d.cargo); w.fallback.set(d.fallback); w.fellBack.set(d.fellBack); w.emit.set(d.emit); w.pending = d.pending.map((p) => ({ owner: p.owner, at: p.at, c: { ...p.c } })); w.outbox = new Map(d.outbox.map(([u, cs]) => [u, new Map(cs.map((c) => [c.unit, { ...c }] as [number, Contact]))])); w.depotStock = d.depotStock.map((s) => [...s]); w.workEdge.set(d.workEdge); w.workLeft.set(d.workLeft);
+  w.places = new Map(d.places.map(([n, p]) => [n, copyPlace(p)] as [number, Place])); w.funds = new Map(d.funds); w.alt.set(d.alt); w.str.set(d.str); w.mor.set(d.mor); w.still.set(d.still); w.xc.set(d.xc); w.held = new Map(d.held.map(([n, s]) => [n, new Set(s)])); w.rep = new Map(d.rep.map(([n, m]) => [n, new Map(m)])); w.carrier.set(d.carrier); w.busy.set(d.busy); w.unloading.set(d.unloading); w.fuel.set(d.fuel); w.sup.set(d.sup); w.ammo.set(d.ammo); w.parts.set(d.parts); w.cargo.set(d.cargo); w.fallback.set(d.fallback); w.fellBack.set(d.fellBack); w.emit.set(d.emit); for (const [u, s, v] of d.dis) w.dis[u * 4 + s] = v; w.pending = d.pending.map((p) => ({ owner: p.owner, at: p.at, c: { ...p.c } })); w.outbox = new Map(d.outbox.map(([u, cs]) => [u, new Map(cs.map((c) => [c.unit, { ...c }] as [number, Contact]))])); w.depotStock = d.depotStock.map((s) => [...s]); w.workEdge.set(d.workEdge); w.workLeft.set(d.workLeft);
   w.depots = d.depots.map((x) => [x[0], x[1]] as [number, number]); w.opened = new Set(d.opened); w.startDay = d.startDay;
   w.supplyDirty = true; w.dayKey = -1;
   rebuildBlocked(w);

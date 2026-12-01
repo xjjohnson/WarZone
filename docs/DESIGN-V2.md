@@ -453,6 +453,7 @@ dmg = Atk[class] × strength × dt × Kd × terrain × entrench × supply × mor
 - **Ignoring defences:** artillery, special forces and missiles ignore part of entrenchment and terrain (as `ign` did in V1).
 - **Loss and recovery:** HP falls as strength falls. A fraction of losses are wounded and return at hospitals within a few days; the rest are permanent. Experience grows with surviving fights and lifts damage up to +20%.
 - **Disabled systems (2026-12-01).** A damaging hit has a chance to disable one of Sensors, Weapons, Mobility or Comms for a few game hours, shown as a red icon on the counter and named in the battle report. Repair uses Parts and is faster in a friendly city. Ships and depots can suffer a rare magazine explosion.
+  - **Built (chunk 3.1b, `packages/sim/src/systems.ts`).** Each sweep a unit that lost strength has a 0.3 % chance per point lost (at most 10 %) of losing one working system it has: Sensors (it sees only 1.5 km), Weapons (it does not fire; a SAM stops engaging), Mobility (it cannot move; never for aircraft) or Comms (its radio is out, so it holds its reports as if cut off). The battle report and a toast name the system. Repair takes 3 game hours of work per system, one at a time (Mobility first), twice as fast within 15 km of a place the nation holds, and uses 3 % Parts an hour; with no Parts it stops. The unit card lists each system out with the time left, and the marker gets a red square. The magazine explosion is not built yet. Save version 15.
 
 ### 9.2 Morale and retreat
 

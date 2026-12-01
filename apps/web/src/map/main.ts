@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -321,7 +321,7 @@ function startSim(): void {
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (cardFor >= PLACE_CARD && !$('card').hidden) placeCard(cardFor - PLACE_CARD);
     else if (cardFor >= 0 && !$('card').hidden) { const i = snap.id.indexOf(cardFor); if (i >= 0) unitCard(i); }
-    for (const r of snap.reports) { const key = `${r.tick}:${r.unit}`; if (seenReports.has(key)) continue; seenReports.add(key); if (snap.tick - r.tick < 20) toast(`${r.owner === 0 ? 'Your' : 'Enemy'} ${(KINDS[r.kind]?.name ?? 'unit').toLowerCase()} ${r.reason === 'destroyed' ? 'was destroyed' : r.reason === 'flanked' ? 'was flanked and broke' : r.reason === 'out of supply' ? 'broke, out of supply' : 'broke under fire'}`); }
+    for (const r of snap.reports) { const key = `${r.tick}:${r.unit}`; if (seenReports.has(key)) continue; seenReports.add(key); if (snap.tick - r.tick < 20) toast(`${r.owner === 0 ? 'Your' : 'Enemy'} ${(KINDS[r.kind]?.name ?? 'unit').toLowerCase()} ${r.reason === 'disabled' ? `had its ${(SYSTEM_NAMES[r.system ?? 0] ?? 'system').toLowerCase()} knocked out` : r.reason === 'destroyed' ? 'was destroyed' : r.reason === 'flanked' ? 'was flanked and broke' : r.reason === 'out of supply' ? 'broke, out of supply' : 'broke under fire'}`); }
     const s = snap.seconds, h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     $('clk').textContent = `${dateText(snap.day)} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
   };
@@ -445,6 +445,7 @@ function drawUnits(): void {
     { const st = snap.str[i] as number; if (st < 99.5) { ctx.strokeStyle = st > 50 ? '#3ccf6e' : st > 25 ? '#f2b631' : '#ef4b3c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + (2 * Math.PI * st) / 100); ctx.stroke(); } }
     if ((snap.mor[i] as number) <= BROKEN) { ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.stroke(); }
     ctx.fillStyle = '#fff'; ctx.fillText(KIND_LETTER[snap.kind[i] as number] ?? '?', x, y + 0.5);
+    if ((snap.disabled[i * 4] as number) + (snap.disabled[i * 4 + 1] as number) + (snap.disabled[i * 4 + 2] as number) + (snap.disabled[i * 4 + 3] as number) > 0) { ctx.fillStyle = '#ef4b3c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fillRect(x + 6, y + 6, 7, 7); ctx.strokeRect(x + 6, y + 6, 7, 7); }
     { const l = snap.link[i] as number; if (l >= LINK_CUT) { ctx.fillStyle = l === LINK_JAMMED ? '#ef4b3c' : '#6b7480'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x - 10, y - 10, 4, 0, 7); ctx.fill(); ctx.stroke(); } }
     if (i === selIdx) { const r = linkReach(snap.kind[i] as number, snap.emit[i] as number) * cam.scale; if (r > 0) { ctx.setLineDash([6, 6]); ctx.strokeStyle = snap.kind[i] === EW ? '#ef4b3ccc' : '#7fd1ffcc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x0, y0, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); } }
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
@@ -562,6 +563,7 @@ function commsWhy(s: Snapshot, i: number): string {
   if (l === LINK_CUT) w.push(`Out of reach of any link (your towns and cities within ${PLACE_LINK_M / 1000} km, an HQ within ${HQ_LINK_M / 1000} km, a relay within ${RELAY_LINK_M / 1000} km or an AWACS): what it sees reaches you only when it gets back in reach.`);
   if (l === LINK_JAMMED) w.push(`Jammed by an enemy EW team within ${JAM_M / 1000} km: it holds its reports until the jamming stops or it leaves.`);
   if (l === LINK_SILENT) w.push('Radio silent: it holds its reports until you take it off Silent.');
+  if (l === LINK_DOWN) w.push('Its radio is knocked out: it holds its reports until repaired.');
   if (k === HQ || k === RELAY) w.push(`Links your units within ${linkReach(k, 1) / 1000} km.`);
   if (k === AWACS) w.push(`Links your units within ${AWACS_LINK_M / 1000} km at once and hears enemy radars.`);
   if (k === EW) w.push(s.emit[i] === ACTIVE ? `Jamming enemy links within ${JAM_M / 1000} km; enemy EW can hear it from ${(2 * JAM_M) / 1000} km.` : 'Listening for enemy radars and jammers. Set it to Active to jam.');
@@ -571,6 +573,19 @@ function commsWhy(s: Snapshot, i: number): string {
 function emitBtn(s: Snapshot, i: number): string {
   const e = s.emit[i] as number;
   return ` <button class="blow" data-emit="1" title="Emission posture: Silent hides, Active shows its strength">${POSTURES[e] ?? 'Normal'}</button>`;
+}
+
+// ---------- disabled systems (design 9.1) ----------
+const DAMAGE_WHY = ['Sensors out: it sees only ' + BLIND_M / 1000 + ' km.', 'Weapons out: it cannot fire.', 'Mobility out: it cannot move.', 'Comms out: it cannot report.'];
+function damageRow(s: Snapshot, i: number): string {
+  const out = SYSTEM_NAMES.map((n, k) => [n, s.disabled[i * 4 + k] as number] as const).filter(([, h]) => h > 0);
+  return out.length ? row('Damage', out.map(([n, h]) => `${n} ${hm(h)}`).join(', ')) : '';
+}
+function damageWhy(s: Snapshot, i: number): string {
+  const w = SYSTEM_NAMES.map((_, k) => ((s.disabled[i * 4 + k] as number) > 0 ? DAMAGE_WHY[k] : '')).filter(Boolean);
+  if (!w.length) return '';
+  w.push((s.parts[i] as number) <= 0 ? 'Repairs have stopped: it has no Parts left.' : `Crews repair one system at a time with Parts, ${CITY_REPAIR} times as fast within ${NEAR_PLACE_M / 1000} km of a place you hold.`);
+  return w.join(' ') + ' ';
 }
 
 // ---------- logistics (design 6.0d) ----------
@@ -661,7 +676,7 @@ function unitCard(i: number): void {
   const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
   const xcBtn = canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '';
   const tb = transportBits(snap, i);
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${commsRow(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i) + emitBtn(snap, i));
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i) + emitBtn(snap, i));
 }
 function unitTap(sx: number, sy: number, node: number): void {
   if (intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }

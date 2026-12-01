@@ -102,6 +102,8 @@ export interface Snapshot {
   ammo: Float32Array; parts: Float32Array; cargo: Float32Array; fallback: Uint8Array; fellBack: Uint8Array;
   /** Per unit: emission posture, link state at the last sweep (LINK_NAMES) and how many contacts it holds that have not reached the nation yet. */
   emit: Uint8Array; link: Uint8Array; waiting: Uint16Array;
+  /** Per unit, 4 numbers: game hours of repair left on Sensors, Weapons, Mobility, Comms (0 working). */
+  disabled: Float32Array;
   /** Edges blown so far. */
   blown: number[];
   hash: string;

@@ -1,7 +1,7 @@
 import '../style.css';
 import '../map/map.css';
 import './battle.css';
-import { KINDS, CATS, ENGAGE_M, BROKEN, canManeuver, type Snapshot, type Contact, type FromWorker, type ToWorker, type BattleEvent } from '@frontline/sim';
+import { KINDS, CATS, SYSTEM_NAMES, ENGAGE_M, BROKEN, canManeuver, type Snapshot, type Contact, type FromWorker, type ToWorker, type BattleEvent } from '@frontline/sim';
 import { bandOf, ECHELON, FIGURES, formation, figureCount, type Band } from './units.js';
 
 // Battlefield view (design 16.4, style A): a top-down tactical map. Zoomed out, units are small map symbols; in the
@@ -217,7 +217,7 @@ function banner(s: Snapshot): void {
   const left = s.count - [...Array(s.count).keys()].filter((i) => isOut(i)).length;
   $('objtx').innerHTML = `Clear the ridge to the north<span class="p">Enemy units broken: ${foes} · yours lost: ${own} · ${left} fighting · ${s.contacts.length} contacts</span>`;
 }
-const REASON: Record<BattleEvent['reason'], string> = { destroyed: 'destroyed', morale: 'morale broke', flanked: 'flanked and broke', 'out of supply': 'out of supply' };
+const REASON: Record<BattleEvent['reason'], string> = { destroyed: 'destroyed', morale: 'morale broke', flanked: 'flanked and broke', 'out of supply': 'out of supply', disabled: 'hit' };
 function report(): void {
   const el = $('report');
   if (!el.hidden) { el.hidden = true; return; }
@@ -225,7 +225,7 @@ function report(): void {
   const tot = (o: boolean, k: 'killed' | 'wounded' | 'prisoners'): number => rs.filter((r) => (r.owner === ME) === o).reduce((a, r) => a + r[k], 0);
   el.innerHTML = `<button class="x" aria-label="Close">×</button><h3>Battle report</h3>
   <p class="k">Losses in strength points: yours ${tot(true, 'killed')} killed, ${tot(true, 'wounded')} wounded, ${tot(true, 'prisoners')} taken prisoner. Enemy (as far as you can tell) ${tot(false, 'killed')} killed, ${tot(false, 'wounded')} wounded, ${tot(false, 'prisoners')} prisoners.</p>
-  ${rs.length ? `<table>${[...rs].reverse().map((r) => `<tr><td class="${r.owner === ME ? 'own' : 'foe'}">${r.owner === ME ? nameOf(r.unit) : 'Enemy ' + (KINDS[r.kind]?.name ?? '').toLowerCase()}</td><td>${REASON[r.reason]} at ${Math.floor(r.tick * 6 / 3600)}:${String(Math.floor((r.tick * 6 % 3600) / 60)).padStart(2, '0')}<br><span class="k">dug in x${r.mods.entrench}, frontage x${r.mods.frontage}${r.mods.supply < 1 ? ', out of supply' : ''}</span></td></tr>`).join('')}</table>` : '<p>No unit has broken yet. Units break when morale falls below ' + BROKEN + '%.</p>'}
+  ${rs.length ? `<table>${[...rs].reverse().map((r) => `<tr><td class="${r.owner === ME ? 'own' : 'foe'}">${r.owner === ME ? nameOf(r.unit) : 'Enemy ' + (KINDS[r.kind]?.name ?? '').toLowerCase()}</td><td>${r.reason === 'disabled' ? `${SYSTEM_NAMES[r.system ?? 0] ?? 'A system'} knocked out` : REASON[r.reason]} at ${Math.floor(r.tick * 6 / 3600)}:${String(Math.floor((r.tick * 6 % 3600) / 60)).padStart(2, '0')}<br><span class="k">dug in x${r.mods.entrench}, frontage x${r.mods.frontage}${r.mods.supply < 1 ? ', out of supply' : ''}</span></td></tr>`).join('')}</table>` : '<p>No unit has broken yet. Units break when morale falls below ' + BROKEN + '%.</p>'}
   <p><button id="again">Restart the battle</button></p>`;
   el.hidden = false;
   el.querySelector('.x')?.addEventListener('click', () => { el.hidden = true; });

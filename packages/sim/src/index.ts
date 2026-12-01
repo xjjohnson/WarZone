@@ -21,6 +21,7 @@ export type { Place } from './places.js';
 export { catchChance, spiesTick, MODES, RISK, HOUR_TICKS, OBSERVE_RADIUS_M } from './spies.js';
 export type { Agent, Incident, Mode } from './spies.js';
 export { CARRIERS, BOARD_M, UNLOAD_SNAP_M, AIRFIELD_M, isCarrier, aboard, slotsUsed, boardWhy, carrierWhy } from './transport.js';
-export { HQ, RELAY, EW, SILENT, NORMAL, ACTIVE, POSTURES, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, SILENT_SIGNATURE, ACTIVE_SIGNATURE, WIRED, RECEIVERS, LINK_NOW, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, LINK_NAMES, sightOf, signatureOf, emitReach, linkStates } from './comms.js';
+export { HQ, RELAY, EW, SILENT, NORMAL, ACTIVE, POSTURES, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, SILENT_SIGNATURE, ACTIVE_SIGNATURE, WIRED, RECEIVERS, LINK_NOW, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, LINK_DOWN, LINK_NAMES, sightOf, signatureOf, emitReach, linkStates } from './comms.js';
 export type { Pending } from './comms.js';
+export { SENSORS, WEAPONS, MOBILITY, COMMS, SYSTEM_NAMES, DISABLE_PER_STR, DISABLE_MAX, REPAIR_TICKS, NEAR_PLACE_M, CITY_REPAIR, REPAIR_PARTS_PER_H, BLIND_M, isOut, anyOut, systemsOf, hit, repairTick } from './systems.js';
 export { REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, REP_ALL_SEEN, HIDE_MAX, FORMATION_M, SIZE, hideThreshold, groupSizes, STEALTH, BUMP_M, stealthReach, holds, repOf, stateOf } from './awareness.js';
