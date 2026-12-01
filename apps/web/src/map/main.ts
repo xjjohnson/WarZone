@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -276,6 +276,8 @@ $('card').addEventListener('click', (e) => {
     else { const p = placeInfo(snap, n), nation = Number(arg), cur = p ? (nation === 0 ? p.myRep : p.holderRep) : 50; post({ kind: 'command', command: { type: 'placeRep', nation, node: n, value: Math.max(0, Math.min(100, cur + (act === 'up' ? 10 : -10))) } }); }
     dirty = true; return;
   }
+  const em = (e.target as HTMLElement).closest<HTMLElement>('[data-emit]');
+  if (em && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.emit[i] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; post({ kind: 'command', command: { type: 'emit', unit: selUnit, posture: next } }); toast(POSTURE_TIP[next] as string); } return; }
   const fb = (e.target as HTMLElement).closest<HTMLElement>('[data-fallback]');
   if (fb && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.fallback[i] as number, next = cur === 0 ? 25 : cur === 25 ? 50 : 0; post({ kind: 'command', command: { type: 'fallback', unit: selUnit, percent: next } }); toast(next ? `Falls back to the nearest depot when fuel, ammo or strength drops below ${next} %.` : 'Holds where it is whatever its stocks.'); } return; }
   const rs = (e.target as HTMLElement).closest<HTMLElement>('[data-restock]');
@@ -330,7 +332,7 @@ function startSim(): void {
   sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb, terrain: { grid: tg, w: tm.w, h: tm.h, cell: tm.cell, x0: tm.x0, y1: tm.y1, offset: tm.offset } } satisfies ToWorker, [copy.buffer, tg.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : [])]);
   post({ kind: 'speed', ratio: simRatio });
 }
-const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W', 'C', 'K', 'N'];
+const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W', 'C', 'K', 'N', 'Q', 'Y', 'Z'];
 let fogLayer: HTMLCanvasElement | null = null;
 /** Dim everything the player's units cannot currently see, with a hole around each unit's sight radius. */
 function drawFog(s: Snapshot): void {
@@ -443,6 +445,8 @@ function drawUnits(): void {
     { const st = snap.str[i] as number; if (st < 99.5) { ctx.strokeStyle = st > 50 ? '#3ccf6e' : st > 25 ? '#f2b631' : '#ef4b3c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + (2 * Math.PI * st) / 100); ctx.stroke(); } }
     if ((snap.mor[i] as number) <= BROKEN) { ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.stroke(); }
     ctx.fillStyle = '#fff'; ctx.fillText(KIND_LETTER[snap.kind[i] as number] ?? '?', x, y + 0.5);
+    { const l = snap.link[i] as number; if (l >= LINK_CUT) { ctx.fillStyle = l === LINK_JAMMED ? '#ef4b3c' : '#6b7480'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x - 10, y - 10, 4, 0, 7); ctx.fill(); ctx.stroke(); } }
+    if (i === selIdx) { const r = linkReach(snap.kind[i] as number, snap.emit[i] as number) * cam.scale; if (r > 0) { ctx.setLineDash([6, 6]); ctx.strokeStyle = snap.kind[i] === EW ? '#ef4b3ccc' : '#7fd1ffcc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x0, y0, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); } }
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
     { const n = aboardOf(snap, snap.id[i] as number).length; if (n) { ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(`+${n}`, x + 13, y + 10); ctx.fillText(`+${n}`, x + 13, y + 10); } }
   }
@@ -541,6 +545,34 @@ function placeCard(n: number): void {
   showCard(`<h3>${name}</h3><table>${rows}</table><span class="k">${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}</span>`, PLACE_CARD + n, acts);
 }
 
+// ---------- comms and emission posture (design 6.2, 6.5) ----------
+const POSTURE_TIP = [
+  'Silent: radar off, radio silent and harder to spot. What it sees stays with it until you switch back.',
+  'Normal: radar on, reports through the nearest link.',
+  `Active: radar at full power (${Math.round((ACTIVE_RANGE - 1) * 100)} % farther), but enemy EW teams and AWACS can hear it from twice its range.`,
+];
+const linkReach = (k: number, emit: number): number => (k === HQ ? HQ_LINK_M : k === RELAY ? RELAY_LINK_M : k === AWACS ? AWACS_LINK_M : k === EW && emit === ACTIVE ? JAM_M : 0);
+function commsRow(s: Snapshot, i: number): string {
+  const l = s.link[i] as number, n = s.waiting[i] as number;
+  return row('Comms', `${LINK_NAMES[l] ?? 'Linked'}${n ? `, ${n} report${n > 1 ? 's' : ''} held` : ''}`) + row('Posture', POSTURES[s.emit[i] as number] ?? 'Normal');
+}
+function commsWhy(s: Snapshot, i: number): string {
+  const l = s.link[i] as number, k = s.kind[i] as number, w: string[] = [];
+  if (l === LINK_RELAY) w.push(`Its reports go through an HQ or relay and reach you about ${Math.round((RELAY_DELAY * TICK_SECONDS) / 60)} minutes late.`);
+  if (l === LINK_CUT) w.push(`Out of reach of any link (your towns and cities within ${PLACE_LINK_M / 1000} km, an HQ within ${HQ_LINK_M / 1000} km, a relay within ${RELAY_LINK_M / 1000} km or an AWACS): what it sees reaches you only when it gets back in reach.`);
+  if (l === LINK_JAMMED) w.push(`Jammed by an enemy EW team within ${JAM_M / 1000} km: it holds its reports until the jamming stops or it leaves.`);
+  if (l === LINK_SILENT) w.push('Radio silent: it holds its reports until you take it off Silent.');
+  if (k === HQ || k === RELAY) w.push(`Links your units within ${linkReach(k, 1) / 1000} km.`);
+  if (k === AWACS) w.push(`Links your units within ${AWACS_LINK_M / 1000} km at once and hears enemy radars.`);
+  if (k === EW) w.push(s.emit[i] === ACTIVE ? `Jamming enemy links within ${JAM_M / 1000} km; enemy EW can hear it from ${(2 * JAM_M) / 1000} km.` : 'Listening for enemy radars and jammers. Set it to Active to jam.');
+  if (RADAR.has(k) && s.emit[i] === SILENT) w.push(`Radar off: it sees only ${EYE_M / 1000} km by eye.`);
+  return w.length ? w.join(' ') + ' ' : '';
+}
+function emitBtn(s: Snapshot, i: number): string {
+  const e = s.emit[i] as number;
+  return ` <button class="blow" data-emit="1" title="Emission posture: Silent hides, Active shows its strength">${POSTURES[e] ?? 'Normal'}</button>`;
+}
+
 // ---------- logistics (design 6.0d) ----------
 const STOCK_NAMES = ['Fuel', 'Ammo', 'Parts', 'Rations'];
 const stockOf = (s: Snapshot, i: number, k: number): number => ([s.fuel, s.ammo, s.parts, s.sup][k] as Float32Array)[i] as number;
@@ -629,7 +661,7 @@ function unitCard(i: number): void {
   const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
   const xcBtn = canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '';
   const tb = transportBits(snap, i);
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i));
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${commsRow(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i) + emitBtn(snap, i));
 }
 function unitTap(sx: number, sy: number, node: number): void {
   if (intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }
@@ -690,7 +722,7 @@ const setSpeed = (b: HTMLElement): void => {
 };
 document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => setSpeed(b)));
 moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
-$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'Depot'][kindSel] as string; });
+$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard('<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>'); else $('card').hidden = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });

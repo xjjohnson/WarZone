@@ -2,6 +2,7 @@ import { KINDS, CATS, AIR_RADAR, isAir } from './nav.js';
 import type { World } from './world.js';
 import { envAt } from './env.js';
 import { STEALTH, stealthReach, awarenessTick } from './awareness.js';
+import { linkStates, sightOf, signatureOf, emitReach, merge, hold, RECEIVERS, LINK_NOW, LINK_RELAY, RELAY_DELAY } from './comms.js';
 
 /** Identification levels (design 6.1): a blip, a category, the exact type. */
 export const DETECTED = 1, CLASSIFIED = 2, IDENTIFIED = 3;
@@ -48,12 +49,20 @@ export function sense(w: World): void {
     const k = key(Math.floor((w.x[t] as number) / CELL), Math.floor((w.y[t] as number) / CELL));
     const l = grid.get(k); if (l) l.push(t); else grid.set(k, [t]);
   }
+  const link = linkStates(w); w.link = link;
+  /** A sighting goes to the nation at once, after the relay delay, or into the observer's own picture until it can report. */
+  const report = (o: number, s: Contact): void => {
+    const owner = w.owner[o] as number, l = link[o] as number;
+    if (l === LINK_NOW) merge(contactsOf(w, owner), s, CLASSIFIED, IDENTIFIED);
+    else if (l === LINK_RELAY) w.pending.push({ owner, at: w.tick + RELAY_DELAY, c: s });
+    else hold(w, o, s);
+  };
   for (let o = 0; o < n; o++) {
     const ok = KINDS[w.kind[o] as number];
     if (!ok || ok.sight <= 0 || (w.str[o] as number) <= 0 || (w.carrier[o] as number) >= 0) continue;
     const ox = w.x[o] as number, oy = w.y[o] as number, owner = w.owner[o] as number;
     const cx = Math.floor(ox / CELL), cy = Math.floor(oy / CELL);
-    const lift = envAt(w, o).lift, reach = Math.ceil((ok.sight * lift) / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number);
+    const lift = envAt(w, o).lift, sight = sightOf(w, o), reach = Math.ceil((sight * lift) / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number);
     for (let gx = -reach; gx <= reach; gx++) for (let gy = -reach; gy <= reach; gy++) for (const t of grid.get(key(cx + gx, cy + gy)) ?? []) {
       const to = w.owner[t] as number;
       if (to === owner || (w.str[t] as number) <= 0 || (w.carrier[t] as number) >= 0) continue; // units aboard a transport are hidden inside it
@@ -61,8 +70,8 @@ export function sense(w: World): void {
       if (!tk || (airOnly && !isAir(w.kind[t] as number))) continue;
       const tn0 = w.node[t] as number, hide = !w.routes[t] && tn0 >= 0 && w.nav?.rugged ? 1 - CANYON_HIDE * w.nav.rugged(tn0) : 1;
       // a stealth unit is found only by a detector close by (design 6.1a), whatever the observer's sight
-      const stealth = STEALTH.has(w.kind[t] as number), sig = (w.routes[t] || isAir(w.kind[t] as number) ? 1 : STILL_SIGNATURE) * hide;
-      const range = stealth ? Math.min(stealthReach(w.kind[o] as number, w.kind[t] as number), ok.sight * lift) : ok.sight * sig * lift, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
+      const stealth = STEALTH.has(w.kind[t] as number), sig = (w.routes[t] || isAir(w.kind[t] as number) ? 1 : STILL_SIGNATURE) * hide * signatureOf(w, t);
+      const range = stealth ? Math.min(stealthReach(w.kind[o] as number, w.kind[t] as number), sight * lift) : sight * sig * lift, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
       if (d > range) continue;
       // a sensor standing on a site with a horizon table cannot see over a ridge (design 6.3)
       if (w.nav?.los && w.nav.nodeElev && d > 1000) {
@@ -76,13 +85,32 @@ export function sense(w: World): void {
       const exposed = tk.decoy && level === IDENTIFIED && ok.cat === 'recon' && d <= 0.35 * range;
       const shownKind = tk.decoy && !exposed ? 1 : (w.kind[t] as number);
       const shownCat = CATS.indexOf((KINDS[shownKind] as { cat: (typeof CATS)[number] }).cat);
-      const book = contactsOf(w, owner);
-      const old = book.get(t);
-      const lv = Math.max(level, old?.level ?? 0);
-      const cat = lv >= CLASSIFIED ? shownCat : -1, kind = lv >= IDENTIFIED ? shownKind : -1, own = lv >= IDENTIFIED ? to : -1;
-      if (old) { old.x = w.x[t] as number; old.y = w.y[t] as number; old.t = w.tick; old.level = lv; old.cat = cat; old.kind = kind; old.owner = own; }
-      else book.set(t, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level: lv, cat, kind, owner: own });
+      report(o, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level, cat: shownCat, kind: shownKind, owner: to });
     }
+  }
+  // passive receivers (EW teams, AWACS) hear enemy radars and jammers, at any posture of their own (design 6.2)
+  for (let o = 0; o < n; o++) {
+    if (!RECEIVERS.has(w.kind[o] as number) || (w.str[o] as number) <= 0 || (w.carrier[o] as number) >= 0) continue;
+    const owner = w.owner[o] as number, ox = w.x[o] as number, oy = w.y[o] as number;
+    for (let t = 0; t < n; t++) {
+      if (w.owner[t] === owner) continue;
+      const r = emitReach(w, t);
+      if (r <= 0 || Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy) > r) continue;
+      const k = w.kind[t] as number;
+      report(o, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level: CLASSIFIED, cat: CATS.indexOf((KINDS[k] as { cat: (typeof CATS)[number] }).cat), kind: k, owner: w.owner[t] as number });
+    }
+  }
+  // relayed reports that have arrived, and units back in touch handing over what they held
+  if (w.pending.length) {
+    const due = w.pending.filter((p) => p.at <= w.tick);
+    if (due.length) { w.pending = w.pending.filter((p) => p.at > w.tick); for (const p of due) merge(contactsOf(w, p.owner), p.c, CLASSIFIED, IDENTIFIED); }
+  }
+  for (const [u, box] of [...w.outbox]) {
+    if ((w.str[u] as number) <= 0) { w.outbox.delete(u); continue; } // lost with the unit
+    const l = link[u] as number;
+    if (l !== LINK_NOW && l !== LINK_RELAY) continue;
+    w.outbox.delete(u);
+    for (const c of box.values()) report(u, c);
   }
   awarenessTick(w);
   for (const book of w.contacts.values()) for (const [u, c] of book) if (w.tick - c.t > FORGET_TICKS) book.delete(u);

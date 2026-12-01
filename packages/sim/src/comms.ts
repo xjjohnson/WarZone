@@ -1,0 +1,118 @@
+// Comms reach and emission posture (design 6.2 and 6.5, roadmap chunk 2.2b).
+// What a unit sees reaches its nation's picture only through a link: an owned town or city, an HQ unit, a radio relay
+// or an AWACS. A unit out of reach, jammed or keeping radio silence holds what it saw and reports it when it can.
+import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER } from './nav.js';
+import type { World } from './world.js';
+import type { Contact } from './sense.js';
+
+export const HQ = 19, RELAY = 20, EW = 21;
+/** Emission posture per unit (design 6.2). */
+export const SILENT = 0, NORMAL = 1, ACTIVE = 2;
+export const POSTURES = ['Silent', 'Normal', 'Active'] as const;
+/** Link reach in metres. */
+export const HQ_LINK_M = 60000, RELAY_LINK_M = 40000, AWACS_LINK_M = 250000, PLACE_LINK_M = 30000;
+/** An Active EW team cuts enemy links inside this radius. */
+export const JAM_M = 25000;
+/** Reports passed through an HQ or relay chain arrive this many ticks later (3 game minutes). */
+export const RELAY_DELAY = 30;
+/** A place keeps working as a link while its integrity is at least this. */
+export const PLACE_LINK_INTEGRITY = 25;
+/** Units with a radar: Silent turns it off (eyes only, EYE_M), Active runs it at full power (ACTIVE_RANGE times farther). */
+export const RADAR = new Set<number>([SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER]);
+export const EYE_M = 5000, ACTIVE_RANGE = 1.3;
+/** How visible a unit is by posture: Silent hides, Active shows itself. */
+export const SILENT_SIGNATURE = 0.7, ACTIVE_SIGNATURE = 1.25;
+/** Fixed air defence sites are wired into the national net and report at once. */
+export const WIRED = new Set<number>([SAM, GROUND_RADAR]);
+/** Passive receivers find enemy emitters: a radar on Normal within its range, on Active within twice it, an Active jammer within twice its radius. */
+export const RECEIVERS = new Set<number>([EW, AWACS]);
+
+/** Link state of a unit, shown on its card. */
+export const LINK_NOW = 0, LINK_RELAY = 1, LINK_CUT = 2, LINK_JAMMED = 3, LINK_SILENT = 4;
+export const LINK_NAMES = ['Linked', 'Via HQ or relay', 'Cut off', 'Jammed', 'Radio silent'] as const;
+
+export interface Pending { owner: number; at: number; c: Contact }
+
+const live = (w: World, i: number): boolean => (w.str[i] as number) > 0 && (w.carrier[i] as number) < 0;
+
+/** Sight radius after posture: a radar off on Silent sees only with eyes, on Active it reaches farther. */
+export function sightOf(w: World, i: number): number {
+  const k = w.kind[i] as number, s = KINDS[k]?.sight ?? 0;
+  if (!RADAR.has(k)) return s;
+  const e = w.emit[i] as number;
+  return e === SILENT ? Math.min(s, EYE_M) : e === ACTIVE ? s * ACTIVE_RANGE : s;
+}
+export const signatureOf = (w: World, i: number): number => (w.emit[i] === SILENT ? SILENT_SIGNATURE : w.emit[i] === ACTIVE ? ACTIVE_SIGNATURE : 1);
+export const jamming = (w: World, i: number): boolean => w.kind[i] === EW && w.emit[i] === ACTIVE && live(w, i);
+/** How far a passive receiver can hear this unit (0 when it does not emit). */
+export function emitReach(w: World, i: number): number {
+  if (!live(w, i) || w.emit[i] === SILENT) return 0;
+  if (RADAR.has(w.kind[i] as number)) return sightOf(w, i) * (w.emit[i] === ACTIVE ? 2 : 1);
+  return jamming(w, i) ? 2 * JAM_M : 0;
+}
+
+/** Link sources of each nation as [x, y, radius, tier]; places on a grid since a held state has hundreds of them. */
+interface Net { units: [number, number, number, number][]; cells: Map<number, [number, number][]> }
+const CELL = PLACE_LINK_M, key = (cx: number, cy: number): number => cx * 100003 + cy;
+
+function nets(w: World): Map<number, Net> {
+  const m = new Map<number, Net>();
+  const get = (o: number): Net => { let n = m.get(o); if (!n) { n = { units: [], cells: new Map() }; m.set(o, n); } return n; };
+  for (let i = 0; i < w.count; i++) {
+    if (!live(w, i)) continue;
+    const k = w.kind[i] as number;
+    if (k === HQ) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, HQ_LINK_M, LINK_RELAY]);
+    else if (k === RELAY) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, RELAY_LINK_M, LINK_RELAY]);
+    else if (k === AWACS) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, AWACS_LINK_M, LINK_NOW]);
+  }
+  if (w.nav) for (const [node, p] of w.places) {
+    if (p.owner < 0 || p.integrity < PLACE_LINK_INTEGRITY) continue;
+    const x = w.nav.nodeX[node] as number, y = w.nav.nodeY[node] as number, cells = get(p.owner).cells, k = key(Math.floor(x / CELL), Math.floor(y / CELL));
+    const l = cells.get(k); if (l) l.push([x, y]); else cells.set(k, [[x, y]]);
+  }
+  return m;
+}
+
+/**
+ * Link state of every unit this sweep. A nation with no network at all (no place, HQ, relay or AWACS: a practice
+ * range) reports directly, as before comms existed.
+ */
+export function linkStates(w: World): Uint8Array {
+  const out = new Uint8Array(w.count), net = nets(w), jams: number[] = [];
+  for (let i = 0; i < w.count; i++) if (jamming(w, i)) jams.push(i);
+  for (let i = 0; i < w.count; i++) {
+    const o = w.owner[i] as number, k = w.kind[i] as number, n = net.get(o);
+    if (!n) { out[i] = LINK_NOW; continue; }
+    if (w.emit[i] === SILENT) { out[i] = LINK_SILENT; continue; }
+    if (WIRED.has(k)) { out[i] = LINK_NOW; continue; }
+    const x = w.x[i] as number, y = w.y[i] as number;
+    if (jams.some((j) => w.owner[j] !== o && Math.hypot((w.x[j] as number) - x, (w.y[j] as number) - y) <= JAM_M)) { out[i] = LINK_JAMMED; continue; }
+    let best = k === AWACS ? LINK_NOW : k === HQ || k === RELAY ? LINK_RELAY : LINK_CUT;
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+    for (let gx = -1; gx <= 1 && best !== LINK_NOW; gx++) for (let gy = -1; gy <= 1; gy++) {
+      if ((n.cells.get(key(cx + gx, cy + gy)) ?? []).some((p) => Math.hypot(p[0] - x, p[1] - y) <= PLACE_LINK_M)) { best = LINK_NOW; break; }
+    }
+    for (const s of n.units) if (s[3] < best && Math.hypot(s[0] - x, s[1] - y) <= s[2]) best = s[3];
+    out[i] = best;
+  }
+  return out;
+}
+
+/** Fold one sighting into a nation's picture. The sighting carries what the observer made out (category, kind, owner); the book shows as much as the best level reached. */
+export function merge(book: Map<number, Contact>, s: Contact, CLASSIFIED: number, IDENTIFIED: number): void {
+  const old = book.get(s.unit), lv = Math.max(s.level, old?.level ?? 0);
+  const ids = { level: lv, cat: lv >= CLASSIFIED ? s.cat : -1, kind: lv >= IDENTIFIED ? s.kind : -1, owner: lv >= IDENTIFIED ? s.owner : -1 };
+  if (!old) { book.set(s.unit, { unit: s.unit, x: s.x, y: s.y, t: s.t, ...ids }); return; }
+  if (s.t >= old.t) { old.x = s.x; old.y = s.y; old.t = s.t; }
+  Object.assign(old, ids);
+}
+
+/** Hold a sighting in a cut-off unit's own picture until it can report (latest position, best level). */
+export function hold(w: World, unit: number, s: Contact): void {
+  let box = w.outbox.get(unit);
+  if (!box) { box = new Map(); w.outbox.set(unit, box); }
+  const old = box.get(s.unit);
+  if (!old) { box.set(s.unit, { ...s }); return; }
+  const lv = Math.max(old.level, s.level);
+  if (s.t >= old.t) Object.assign(old, s, { level: lv }); else old.level = lv;
+}
