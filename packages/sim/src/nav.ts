@@ -6,12 +6,18 @@ export interface Nav {
   route(from: number, to: number, blocked: ReadonlySet<number>): { nodes: number[]; edges: number[] } | null;
 }
 
-/** Unit kinds for movement: cruise speed cap in km/h on roads (design section 4). */
+/**
+ * Unit kinds: cruise speed cap in km/h on roads and own sight radius in metres (design sections 4 and 6.2).
+ * `cat` is what an observer learns at Classified level; `decoy` units look like their `cat` until a close recon pass exposes them.
+ */
 export const KINDS = [
-  { name: 'Truck column', kmh: 70 },
-  { name: 'Armoured column', kmh: 40 },
-  { name: 'Foot patrol', kmh: 5 },
+  { name: 'Truck column', kmh: 70, sight: 3000, cat: 'logistics', decoy: false },
+  { name: 'Armoured column', kmh: 40, sight: 4000, cat: 'armour', decoy: false },
+  { name: 'Foot patrol', kmh: 5, sight: 2000, cat: 'infantry', decoy: false },
+  { name: 'Recon vehicle', kmh: 80, sight: 10000, cat: 'recon', decoy: false },
+  { name: 'Decoy column', kmh: 40, sight: 0, cat: 'armour', decoy: true },
 ] as const;
+export const CATS = ['logistics', 'armour', 'infantry', 'recon'] as const;
 
 /** Slowdown on climbs: metres of ascent per km, 0.4% slower per metre, at most 60% (same rule the route tool uses). */
 export function gradeFactor(up: number, len: number): number {

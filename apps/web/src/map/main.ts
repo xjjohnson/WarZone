@@ -100,7 +100,7 @@ const zoomF = (): number => cam.scale / coverScale;
 
 // ---------- state ----------
 let view: 'terrain' | 'sat' | 'dash' = 'terrain';
-let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60;
+let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60, sideSel = 0, god = false;
 let routeMode = false, routeFrom = -1, route: Route | null = null;
 let selNode = -1, selEdge = -1;
 let dirty = true;
@@ -284,48 +284,84 @@ function startSim(): void {
   sim.postMessage({ kind: 'graph', bytes: copy } satisfies ToWorker, [copy.buffer]);
   post({ kind: 'speed', ratio: simRatio });
 }
+const CAT_LETTER = ['L', 'A', 'I', 'R'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D'];
+let fogLayer: HTMLCanvasElement | null = null;
+/** Dim everything the player's units cannot currently see, with a hole around each unit's sight radius. */
+function drawFog(s: Snapshot): void {
+  if (!fogLayer) fogLayer = document.createElement('canvas');
+  if (fogLayer.width !== canvas.width || fogLayer.height !== canvas.height) { fogLayer.width = canvas.width; fogLayer.height = canvas.height; }
+  const f = fogLayer.getContext('2d') as CanvasRenderingContext2D;
+  f.setTransform(dpr, 0, 0, dpr, 0, 0); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, W, H);
+  f.fillStyle = 'rgba(8,14,28,0.5)'; f.fillRect(0, 0, W, H);
+  f.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < s.count; i++) {
+    const r = (s.sight[i] as number) * cam.scale; if (r <= 0) continue;
+    const x = X(s.pos[i * 2] as number), y = Y(s.pos[i * 2 + 1] as number), gr = f.createRadialGradient(x, y, r * 0.7, x, y, r);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    f.fillStyle = gr; f.beginPath(); f.arc(x, y, r, 0, 7); f.fill();
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fogLayer, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+const ageText = (s: number): string => (s < 90 ? 'now' : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
 function drawUnits(): void {
   if (!snap) return;
+  if (!god) drawFog(snap);
   if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
   ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // what the player's sensors know about the enemy: blips, categories, identified units, fading with age
+  for (const c of snap.contacts) {
+    const x = X(c.x), y = Y(c.y); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    const age = snap.seconds - c.t * 6, fresh = age < 90;
+    ctx.globalAlpha = fresh ? 1 : Math.max(0.3, 1 - age / 14400);
+    ctx.fillStyle = c.level >= 3 ? OWNER_COL[c.owner] ?? '#888' : '#7d8794'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash(fresh ? [] : [3, 3]);
+    ctx.beginPath(); if (c.level === 1) { ctx.moveTo(x, y - 9); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 9, y); ctx.closePath(); } else ctx.arc(x, y, 9, 0, 7);
+    ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#fff'; ctx.fillText(c.level === 1 ? '?' : c.level === 2 ? CAT_LETTER[c.cat] ?? '?' : KIND_LETTER[c.kind] ?? '?', x, y + 0.5);
+    if (!fresh) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(ageText(age), x, y + 20); ctx.fillText(ageText(age), x, y + 20); }
+    ctx.globalAlpha = 1;
+  }
+  const selIdx = snap.id.indexOf(selUnit);
   for (let i = 0; i < snap.count; i++) {
     const x = X(snap.pos[i * 2] as number), y = Y(snap.pos[i * 2 + 1] as number);
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
-    ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selUnit ? '#ffd24a' : '#fff'; ctx.lineWidth = i === selUnit ? 3.5 : 2;
+    ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selIdx ? '#ffd24a' : '#fff'; ctx.lineWidth = i === selIdx ? 3.5 : 2;
     ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.fillText(['T', 'A', 'F'][snap.kind[i] as number] ?? '?', x, y + 0.5);
+    ctx.fillStyle = '#fff'; ctx.fillText(KIND_LETTER[snap.kind[i] as number] ?? '?', x, y + 0.5);
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
   }
 }
 const hmin = (s: number): string => hm(s / 3600);
 function unitTap(sx: number, sy: number, node: number): void {
   if (snap) for (let i = 0; i < snap.count; i++) {
-    if (Math.hypot(X(snap.pos[i * 2] as number) - sx, Y(snap.pos[i * 2 + 1] as number) - sy) < 24) { selUnit = i; showCard(`<h3>${KINDS[snap.kind[i] as number]?.name ?? 'Unit'}</h3><span class="k">${snap.state[i] === 2 ? 'No road route to the destination.' : snap.state[i] === 1 ? 'On the move.' : 'Waiting for orders.'} Tap a place or junction to send it there.</span>`); dirty = true; return; }
+    if (Math.hypot(X(snap.pos[i * 2] as number) - sx, Y(snap.pos[i * 2 + 1] as number) - sy) < 24) { selUnit = snap.id[i] as number; showCard(`<h3>${KINDS[snap.kind[i] as number]?.name ?? 'Unit'}</h3><span class="k">${snap.state[i] === 2 ? 'No road route to the destination.' : snap.state[i] === 1 ? 'On the move.' : 'Waiting for orders.'} Tap a place or junction to send it there.</span>`); dirty = true; return; }
   }
-  if (node < 0) { showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Zoom in to place on any junction.</span>'); return; }
-  if (selUnit >= 0 && snap && selUnit < snap.count) {
-    const from = snap.node[selUnit] as number, kind = snap.kind[selUnit] as number;
+  if (node < 0) { showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); return; }
+  const si = snap ? snap.id.indexOf(selUnit) : -1;
+  if (selUnit >= 0 && snap && si >= 0) {
+    const from = snap.node[si] as number, kind = snap.kind[si] as number;
     post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node } });
     const r = from >= 0 ? findRoute(g, adj, from, node, new Set(snap.blown)) : null;
     if (!r) showCard('<h3>No route</h3><span class="k">There is no road path left to that place.</span>');
     else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row('Drive time at 1:1', hmin(secs))}</table><span class="k">Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
     dirty = true; return;
   }
-  post({ kind: 'command', command: { type: 'spawnAt', owner: 0, node, kind: kindSel } });
-  showCard(`<h3>${KINDS[kindSel]?.name} placed</h3><span class="k">Tap it, then tap a destination.</span>`);
+  post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
+  showCard(`<h3>${KINDS[kindSel]?.name} placed${sideSel ? ' (enemy)' : ''}</h3><span class="k">${sideSel && !god ? 'Enemy units are hidden by fog: turn on All to see and order them, or find them with your own units. ' : ''}Tap a unit, then tap a destination.</span>`);
 }
 $('units').addEventListener('click', () => {
   unitMode = !unitMode; $('units').classList.toggle('on', unitMode); $('sim').hidden = !unitMode;
-  if (unitMode) { routeMode = false; $('route').classList.remove('on'); startSim(); showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Zoom in to place on any junction.</span>'); }
+  if (unitMode) { routeMode = false; $('route').classList.remove('on'); startSim(); showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); }
   else { $('card').hidden = true; selUnit = -1; }
   dirty = true;
 });
 document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => { simRatio = Number(b.dataset['r']); post({ kind: 'speed', ratio: simRatio }); document.querySelectorAll('#sim button[data-r]').forEach((x) => x.classList.toggle('on', x === b)); }));
-$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % KINDS.length; $('kind').textContent = ['Truck', 'Armoured', 'Foot'][kindSel] as string; });
+$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % KINDS.length; $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy'][kindSel] as string; });
+$('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
+$('god').addEventListener('click', () => { god = !god; $('god').classList.toggle('on', god); post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; });
 
 // ---------- toolbar ----------
 document.querySelectorAll<HTMLButtonElement>('#views button[data-v]').forEach((b) => b.addEventListener('click', () => { if (b.disabled) return; view = b.dataset['v'] as 'terrain' | 'sat' | 'dash'; document.querySelectorAll('#views button').forEach((x) => x.classList.toggle('on', x === b)); dirty = true; }));
 $('route').addEventListener('click', () => { routeMode = !routeMode; $('route').classList.toggle('on', routeMode); routeFrom = -1; route = null; if (routeMode) showCard('<h3>Route</h3><span class="k">Tap two places to see the road distance and drive time.</span>'); else $('card').hidden = true; dirty = true; });
 $('fit').addEventListener('click', () => { fit(); dirty = true; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { dirty = true; });
-(window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; }, drawNow: () => { const t = performance.now(); draw(); return performance.now() - t; }, fit, clampCam };
+(window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; }, get snap() { return snap; }, drawNow: () => { const t = performance.now(); draw(); return performance.now() - t; }, fit, clampCam };

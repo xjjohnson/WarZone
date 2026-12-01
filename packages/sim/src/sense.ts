@@ -1,0 +1,71 @@
+import { KINDS, CATS } from './nav.js';
+import type { World } from './world.js';
+
+/** Identification levels (design 6.1): a blip, a category, the exact type. */
+export const DETECTED = 1, CLASSIFIED = 2, IDENTIFIED = 3;
+
+/** What one nation knows about one enemy unit. The AI and the player's view use these, never the true state. */
+export interface Contact {
+  unit: number;
+  x: number; y: number;
+  /** Tick the unit was last seen. */
+  t: number;
+  /** Highest identification reached so far (identification persists, position goes stale). */
+  level: number;
+  /** Category index into CATS once Classified, else -1. */
+  cat: number;
+  /** Exact kind index once Identified, else -1. A decoy that was not exposed reports the kind it imitates. */
+  kind: number;
+  /** Owner, known only once Identified, else -1. */
+  owner: number;
+}
+
+/** Sensing runs every SENSE_EVERY ticks (30 game seconds). */
+export const SENSE_EVERY = 5;
+/** Contacts older than this many ticks are forgotten (12 game hours). */
+export const FORGET_TICKS = 7200;
+/** A unit standing still shows less of itself (design 6.4). */
+export const STILL_SIGNATURE = 0.6;
+
+export function contactsOf(w: World, owner: number): Map<number, Contact> {
+  let m = w.contacts.get(owner);
+  if (!m) { m = new Map(); w.contacts.set(owner, m); }
+  return m;
+}
+
+/** Update every nation's contact list from what its units can see this sweep. */
+export function sense(w: World): void {
+  const n = w.count;
+  // bucket units on a grid as wide as the longest sight so each observer only looks at its own and the 8 neighbouring cells
+  const CELL = 10000, grid = new Map<number, number[]>(), key = (cx: number, cy: number): number => cx * 100003 + cy;
+  for (let t = 0; t < n; t++) {
+    const k = key(Math.floor((w.x[t] as number) / CELL), Math.floor((w.y[t] as number) / CELL));
+    const l = grid.get(k); if (l) l.push(t); else grid.set(k, [t]);
+  }
+  for (let o = 0; o < n; o++) {
+    const ok = KINDS[w.kind[o] as number];
+    if (!ok || ok.sight <= 0) continue;
+    const ox = w.x[o] as number, oy = w.y[o] as number, owner = w.owner[o] as number;
+    const cx = Math.floor(ox / CELL), cy = Math.floor(oy / CELL);
+    for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const t of grid.get(key(cx + gx, cy + gy)) ?? []) {
+      const to = w.owner[t] as number;
+      if (to === owner) continue;
+      const tk = KINDS[w.kind[t] as number];
+      if (!tk) continue;
+      const sig = w.routes[t] ? 1 : STILL_SIGNATURE, range = ok.sight * sig, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
+      if (d > range) continue;
+      const level = d <= 0.5 * range ? IDENTIFIED : d <= 0.8 * range ? CLASSIFIED : DETECTED;
+      // a decoy passes for the real thing until a recon unit gets close; only then does Identified tell the truth
+      const exposed = tk.decoy && level === IDENTIFIED && ok.cat === 'recon' && d <= 0.35 * range;
+      const shownKind = tk.decoy && !exposed ? 1 : (w.kind[t] as number);
+      const shownCat = CATS.indexOf((KINDS[shownKind] as { cat: (typeof CATS)[number] }).cat);
+      const book = contactsOf(w, owner);
+      const old = book.get(t);
+      const lv = Math.max(level, old?.level ?? 0);
+      const cat = lv >= CLASSIFIED ? shownCat : -1, kind = lv >= IDENTIFIED ? shownKind : -1, own = lv >= IDENTIFIED ? to : -1;
+      if (old) { old.x = w.x[t] as number; old.y = w.y[t] as number; old.t = w.tick; old.level = lv; old.cat = cat; old.kind = kind; old.owner = own; }
+      else book.set(t, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level: lv, cat, kind, owner: own });
+    }
+  }
+  for (const book of w.contacts.values()) for (const [u, c] of book) if (w.tick - c.t > FORGET_TICKS) book.delete(u);
+}

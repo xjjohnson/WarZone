@@ -31,3 +31,4 @@
 #sim button.on { background: #b0302a; color: #fff; border-color: #b0302a; }
 #sim #clk { background: #000a; color: #fff; border-radius: 8px; padding: 6px 9px; font-size: .8rem; font-variant-numeric: tabular-nums; }
 #card .blow { margin-top: 6px; padding: 8px 12px; border-radius: 8px; border: 1px solid #b0302a; background: none; color: #b0302a; font: inherit; }
+#legend .d.blip { background: #7d8794; border-radius: 0; transform: rotate(45deg) scale(.8); border-color: #fff; } #legend .d.cls { background: #7d8794; border-color: #fff; } #legend .d.idt { background: #d23b3b; border-color: #fff; }
