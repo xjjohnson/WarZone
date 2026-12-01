@@ -5,7 +5,7 @@ const UPDATE_REPO = process.env.UPDATE_REPO || 'xjjohnson/WarZone';
 
 // version, date and release notes come from the top entry of CHANGELOG.md
 function readChangelog() {
-  const md = fs.readFileSync(dir + '/CHANGELOG.md', 'utf8');
+  const md = fs.readFileSync(dir + '/../CHANGELOG.md', 'utf8');
   const m = md.match(/^## (\d+)\.(\d+)\.(\d+)\s*\(([\d-]+)\)\s*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m);
   if (!m) throw new Error('CHANGELOG.md needs a top entry like "## 1.2.0 (2026-11-01)"');
   const [maj, min, pat] = [+m[1], +m[2], +m[3]];

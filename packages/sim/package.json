@@ -1,0 +1,8 @@
+{
+  "name": "@frontline/sim",
+  "version": "2.0.0-dev",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts"
+}

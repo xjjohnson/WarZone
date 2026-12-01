@@ -664,6 +664,15 @@ Both modes Justin asked for:
 
 A new nation starts with sensible default postures so the game is playable at once and learns from the player's changes.
 
+**Control reference: Art of War 3 (Justin, 2026-12-01, "reminds me of Civilization, I love those controls").** Three screenshots show a top-down real-time tactical view that Justin likes. It is a reference for the control scheme and for the zoomed-in tactical and last-stand view, not for art, names or branding (original only). What to take from it:
+- Realistic top-down terrain, with blue and red sides, health bars over units, range arcs and explosions.
+- **Tap to select** a unit, and a **Select all units** prompt when nothing is selected.
+- **Tap to move**, with Move and Stop buttons along the bottom edge for the current selection.
+- A **minimap** in the top left corner with a view box showing the current screen area.
+- A **mission objective banner** at the top.
+- **Build popovers** over a factory showing the unit options with cost and level, which matches the structure radial and train menus in section 16.7.
+This is a design input only. The build plan is unchanged: these controls inform the orders UI (Phase 6) and the last-stand tactical view, and the minimap is a candidate for the world map HUD.
+
 ### 16.5 Onboarding
 
 A short guided scenario in the pilot region teaches observe, assess, posture and signal, with the first neighbour tuned to test deterrence in about 20 real minutes. Every system has a one-tap "why" help card.

@@ -1,6 +1,7 @@
 # Builds the game and the Android app on every push and pull request.
 # On main, when CHANGELOG.md has a version that has no release yet, it publishes a GitHub release
-# (the APK, index.html and version.json) that the game's Updates screen finds, and puts the web version on GitHub Pages.
+# (the APK, index.html and version.json) that the V1 game's Updates screen finds, and puts the web version on GitHub Pages:
+# V2 at the root and V1 (Classic) at /classic/. The APK still carries V1 until V2 is ready to ship.
 name: Build and release
 
 on:
@@ -35,15 +36,25 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Build the game
-        run: node make.js
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Quick all-AI test
+      - name: Lint, type-check and unit tests (V2)
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+
+      - name: Build V1 (Classic) and V2, assemble the site
+        run: npm run build
+
+      - name: Quick all-AI test (V1)
+        working-directory: classic
         run: node test.js 5 normal
 
       - name: Read the version
         id: ver
-        run: echo "version=$(node -p "require('./dist/version.json').version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(node -p "require('./classic/dist/version.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Is this a new version?
         id: new
@@ -71,12 +82,12 @@ jobs:
           echo "FRONTLINE_KEYSTORE=$RUNNER_TEMP/frontline.jks" >> "$GITHUB_ENV"
 
       - name: Build the APK
-        working-directory: app
+        working-directory: apps/android
         env:
           FRONTLINE_KEYSTORE_PASSWORD: ${{ secrets.FRONTLINE_KEYSTORE_PASSWORD }}
         run: |
           npm ci
-          mkdir -p www && cp -r ../dist/. www/
+          mkdir -p www && cp -r ../../classic/dist/. www/
           npx cap sync android
           cd android
           ./gradlew assembleRelease --no-daemon
@@ -94,15 +105,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="${{ steps.ver.outputs.version }}"
-          node -e "const v=require('./dist/version.json'); console.log(v.notes.map(n => '- ' + n).join('\n'))" > notes.md
-          gh release create "v$V" "frontline-usa-$V.apk" dist/index.html dist/version.json \
+          node -e "const v=require('./classic/dist/version.json'); console.log(v.notes.map(n => '- ' + n).join('\n'))" > notes.md
+          gh release create "v$V" "frontline-usa-$V.apk" classic/dist/index.html classic/dist/version.json \
             --title "Frontline USA $V" --notes-file notes.md --target "$GITHUB_SHA"
 
       - name: Prepare the web version
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   pages:
     # needs GitHub Pages turned on (Settings > Pages > Source: GitHub Actions); a failure here does not stop releases
