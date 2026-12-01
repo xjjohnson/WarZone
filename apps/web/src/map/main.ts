@@ -4,7 +4,8 @@ import { decodeGraph, buildAdjacency, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLA
 import { loadTerrain, paintRelief, type TerrainMeta } from './terrain.js';
 import { findRoute, type Route } from './route.js';
 
-const PACK = './packs/pilot/';
+// The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
+const PACK = (await fetch('./packs/pilot-osm/pack.json', { method: 'HEAD' }).then((r) => r.ok, () => false)) ? './packs/pilot-osm/' : './packs/pilot/';
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
 
@@ -22,7 +23,16 @@ const adj = buildAdjacency(g);
 const loadMs = Math.round(performance.now() - t0);
 const relief = paintRelief(man.terrain, await loadTerrain(PACK, man.terrain));
 $('attr').textContent = man.attribution;
-$('stats').textContent = `Prototype data: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms`;
+$('stats').textContent = `${PACK.includes('osm') ? 'OpenStreetMap data' : 'Prototype data'}: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms`;
+
+// edge bounding boxes, so drawing and tapping skip everything off screen (the OSM pack has many more roads)
+const eb = new Float32Array(g.header.edges * 4);
+for (let e = 0; e < g.header.edges; e++) {
+  let x0 = 1e12, y0 = 1e12, x1 = -1e12, y1 = -1e12;
+  for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = g.shapeX[k] as number, y = g.shapeY[k] as number; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  eb.set([x0, y0, x1, y1], e * 4);
+}
+const onScreen = (e: number): boolean => X(eb[e * 4 + 2] as number) > -10 && X(eb[e * 4] as number) < W + 10 && Y(eb[e * 4 + 1] as number) > -10 && Y(eb[e * 4 + 3] as number) < H + 10;
 
 // ---------- camera ----------
 const cam = { cx: 0, cy: 0, scale: 1 };
@@ -83,7 +93,7 @@ function draw(): void {
     ctx.strokeStyle = st.col; ctx.lineWidth = st.w * Math.min(1.8, Math.max(0.7, Math.sqrt(z) * 0.8)); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.setLineDash(cls === EDGE_CLASS.ferry ? [5, 4] : []);
     ctx.beginPath();
-    for (const e of buckets[cls] as number[]) { for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } }
+    for (const e of buckets[cls] as number[]) { if (!onScreen(e)) continue; for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } }
     ctx.stroke();
   }
   ctx.setLineDash([]);
@@ -165,7 +175,7 @@ function tap(sx: number, sy: number): void {
     let be = -1, bed = 14;
     for (let e = 0; e < g.header.edges; e++) {
       if ((g.edgeClass[e] as number) === EDGE_CLASS.access && zoomF() < 3.5) continue;
-      if (zoomF() < (CLASS_STYLE[g.edgeClass[e] as number] as { minZ: number }).minZ) continue;
+      if (zoomF() < (CLASS_STYLE[g.edgeClass[e] as number] as { minZ: number }).minZ || !onScreen(e)) continue;
       for (let k = g.edgeShapeStart[e] as number; k + 1 < (g.edgeShapeStart[e + 1] as number); k++) {
         const ax = X(g.shapeX[k] as number), ay = Y(g.shapeY[k] as number), bx = X(g.shapeX[k + 1] as number), by = Y(g.shapeY[k + 1] as number);
         const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((sx - ax) * vx + (sy - ay) * vy) / L2));

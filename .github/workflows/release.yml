@@ -45,6 +45,21 @@ jobs:
           npm run typecheck
           npm test
 
+      - name: Fetch the newest OpenStreetMap map pack, if one exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --limit 50 --json tagName --jq '[.[] | select(.tagName | startswith("mappack-"))][0].tagName // empty')
+          if [ -n "$tag" ]; then
+            gh release download "$tag" --pattern pilot-pack.tar.gz --dir "$RUNNER_TEMP"
+            mkdir -p apps/web/public/packs
+            tar -xzf "$RUNNER_TEMP/pilot-pack.tar.gz" -C apps/web/public/packs
+            mv apps/web/public/packs/pilot apps/web/public/packs/pilot-osm
+            echo "Using map pack $tag"
+          else
+            echo "No OSM map pack yet; the prototype pack is used."
+          fi
+
       - name: Build V1 (Classic) and V2, assemble the site
         run: npm run build
 

@@ -7,3 +7,4 @@ frontline-usa.html
 site/
 apps/web/dist/
 packages/map-pipeline/.cache/
+apps/web/public/packs/pilot-osm/

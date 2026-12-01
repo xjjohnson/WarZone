@@ -1,0 +1,51 @@
+# Builds the full OpenStreetMap map pack for the pilot region (design 18.2) and publishes it as a release named
+# "mappack-<run number>" with the file pilot-pack.tar.gz. The main "Build and release" workflow downloads the newest one
+# into the Pages site. Run it by hand (Actions > Build map pack > Run workflow) when the pipeline changes or to refresh the data.
+name: Build map pack
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Install osmium
+        run: sudo apt-get update && sudo apt-get install -y osmium-tool
+      - name: Download and filter the state extracts
+        run: |
+          set -euo pipefail
+          mkdir -p work filtered
+          for s in texas oklahoma new-mexico colorado kansas arkansas louisiana utah wyoming nebraska arizona; do
+            curl -fL --retry 4 -o "work/$s.osm.pbf" "https://download.geofabrik.de/north-america/us/$s-latest.osm.pbf"
+            osmium tags-filter "work/$s.osm.pbf" \
+              w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link \
+              n/place=city,town,village n/mountain_pass=yes \
+              nwr/aeroway=aerodrome nwr/harbour=yes nwr/landuse=port nwr/industrial=port nwr/military=naval_base \
+              -o "work/$s.filtered.osm.pbf" --overwrite
+            osmium export "work/$s.filtered.osm.pbf" -f geojsonseq --add-unique-id=type_id -o "filtered/$s.geojsonseq" --overwrite
+            rm -f "work/$s.osm.pbf" "work/$s.filtered.osm.pbf"
+            ls -l "filtered/$s.geojsonseq"
+          done
+      - name: Build the pack
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          OSM_EXTRACT: geofabrik-${{ github.run_id }}
+        run: npx tsx packages/map-pipeline/src/build-osm.ts filtered out/pilot
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l out/pilot
+          tar -czf pilot-pack.tar.gz -C out pilot
+          gh release create "mappack-${{ github.run_number }}" pilot-pack.tar.gz --title "Map pack ${{ github.run_number }}" \
+            --notes "OpenStreetMap pilot pack built by run ${{ github.run_id }}. Used by the web build; not an app release." --prerelease
