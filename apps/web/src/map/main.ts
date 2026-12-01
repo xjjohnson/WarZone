@@ -138,12 +138,21 @@ function draw(): void {
   // nodes
   ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif';
   const placed: [number, number, number, number][] = [];
+  // collapse crowded places into the biggest one: a smaller place within a few pixels of a bigger one is skipped
+  const dots = new Map<number, [number, number][]>();
+  const crowded = (x: number, y: number, r: number): boolean => {
+    const cx = Math.floor(x / 16), cy = Math.floor(y / 16);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, py] of dots.get((cx + a) * 100003 + (cy + b)) ?? []) if (Math.hypot(px - x, py - y) < r) return true;
+    return false;
+  };
+  const markDot = (x: number, y: number): void => { const k = Math.floor(x / 16) * 100003 + Math.floor(y / 16); (dots.get(k) ?? dots.set(k, []).get(k) as [number, number][]).push([x, y]); };
   const free = (x: number, y: number, w: number): boolean => !placed.some(([a, b, c, d]) => x - w / 2 < c && x + w / 2 > a && y - 8 < d && y + 8 > b);
   for (const i of placeOrder) {
     const x = X(g.nodeX[i] as number), y = Y(g.nodeY[i] as number);
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     const kind = g.nodeKind[i] as number, pop = g.nodePop[i] as number;
-    if (kind === NODE_KIND.pass) { if (z < 1.2 && selNode !== i) continue; tri(x, y, 6); }
+    if (kind !== NODE_KIND.pass) { if (crowded(x, y, kind === NODE_KIND.city ? 22 : 16)) continue; markDot(x, y); }
+    if (kind === NODE_KIND.pass) { if (z < 0.9 && selNode !== i) continue; tri(x, y, 6); }
     else if (kind === NODE_KIND.airfield) { if (z < 2) continue; ctx.fillStyle = '#556'; ctx.fillRect(x - 3, y - 3, 6, 6); }
     else if (kind === NODE_KIND.port) { if (z < 1.5) continue; ctx.fillStyle = '#1b5e8c'; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke(); }
     else {
@@ -153,7 +162,7 @@ function draw(): void {
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
     }
     const nm = g.header.names[g.nodeName[i] as number] as string;
-    const showLabel = nm && (kind === NODE_KIND.city || (kind === NODE_KIND.town && z > (pop > 50000 ? 1.8 : 3)) || (kind === NODE_KIND.pass && z > 2.2) || ((kind === NODE_KIND.port || kind === NODE_KIND.airfield) && z > 3.5));
+    const showLabel = nm && (kind === NODE_KIND.city || (kind === NODE_KIND.town && z > (pop > 50000 ? 1.8 : 3)) || (kind === NODE_KIND.pass && z > 1.3) || ((kind === NODE_KIND.port || kind === NODE_KIND.airfield) && z > 3.5));
     if (showLabel) { const w = ctx.measureText(nm).width + 6; if (free(x, y - 12, w)) { label(nm, x, y - 12, 1); placed.push([x - w / 2, y - 20, x + w / 2, y - 4]); } }
     if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
   }
@@ -223,7 +232,9 @@ function tap(sx: number, sy: number): void {
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-function showCard(html: string): void { const c = $('card'); c.innerHTML = html; c.hidden = false; }
+function showCard(html: string): void { const c = $('card'); c.innerHTML = `<button class="x" aria-label="Close">×</button>${html}`; c.hidden = false; }
+$('card').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
+$('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
   const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
   const st = g.nodeState[i] === 255 ? '' : (g.header.states[g.nodeState[i] as number] as string);
