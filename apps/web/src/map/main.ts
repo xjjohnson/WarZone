@@ -283,7 +283,8 @@ function startSim(): void {
   };
   const copy = gbytes.slice(); // the worker decodes its own copy of the road network
   sim.postMessage({ kind: 'init', seed: 1 } satisfies ToWorker);
-  sim.postMessage({ kind: 'graph', bytes: copy } satisfies ToWorker, [copy.buffer]);
+  const hz = pack.horizon?.slice();
+  sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz } satisfies ToWorker, hz ? [copy.buffer, hz.buffer] : [copy.buffer]);
   post({ kind: 'speed', ratio: simRatio });
 }
 const CAT_LETTER = ['L', 'A', 'I', 'R'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E'];

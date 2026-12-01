@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { createWorld, enqueue, step, snapshot, newClock, ticksDue, toSave, fromSave, encodeSave, decodeSave, attachNav } from '@frontline/sim';
-import { decodeGraph, buildAdjacency, findRoute } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, decodeHorizon, visibleFrom } from '@frontline/data';
 import type { FromWorker, ToWorker, World } from '@frontline/sim';
 
 // The worker owns the simulation. The host (UI) sends commands and a speed; the worker publishes snapshots.
@@ -18,7 +18,9 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
   if (m.kind === 'init') { world = m.saved ? fromSave(decodeSave(m.saved)) : createWorld(m.seed); last = performance.now(); }
   else if (m.kind === 'graph') {
     const g = decodeGraph(m.bytes, false), adj = buildAdjacency(g);
-    attachNav(world, Object.assign(g, { adj, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
+    const hz = m.horizon ? decodeHorizon(m.horizon) : null;
+    const los = hz ? (n: number, dx: number, dy: number, h: number): boolean => visibleFrom(hz, hz.row(n), dx, dy, h) : undefined;
+    attachNav(world, Object.assign(g, { adj, los, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
   }
   else if (m.kind === 'command') enqueue(world, m.command);
   else if (m.kind === 'viewer') viewer = m.nation;

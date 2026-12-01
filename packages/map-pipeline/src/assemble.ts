@@ -5,6 +5,7 @@ import { gzipSync } from 'fflate';
 import { PILOT_REGION, encodeGraph, NODE_KIND, EDGE_CLASS, EDGE_FLAG, buildAdjacency, decodeGraph, type GraphInput } from '@frontline/data';
 import { toMerc, fromMerc, type Pt, type Poly } from './geo.ts';
 import { downsample, type Dem } from './terrain.ts';
+import { encodeHorizon, rayHorizon, encodeAngle, HORIZON_AZ } from '@frontline/data';
 import type { Region } from './region.ts';
 
 export interface Line { pts: Pt[]; tag: ({ kind: number; name: string } | null)[]; name: string; cls: number; flags?: number }
@@ -281,6 +282,24 @@ const t = downsample(dem, 3, [mx0, my0, mx1, my1]);
 const tb = gzipSync(new Uint8Array(t.data.buffer), { level: 9 });
 writeFileSync(OUT + 'terrain.u16.gz', tb);
 console.log(`terrain ${t.w}x${t.h} ${(tb.length / 1024).toFixed(0)} KB`);
+// horizon tables for every named site (places, ports, airfields, passes): max elevation angle in 16 directions, 3 rays per bin
+{
+  const sites: number[] = [];
+  graph.nodeKind.forEach((k, i) => { if (k !== NODE_KIND.junction) sites.push(i); });
+  const deg = new Uint8Array(sites.length * HORIZON_AZ);
+  sites.forEach((n, r) => {
+    const [px, py] = (nodes[n] as { p: [number, number] }).p, h0 = (nElev[n] as number) + 10;
+    const scale = 1 / Math.cos(Math.atan(Math.sinh(py / 6378137)));
+    for (let b = 0; b < HORIZON_AZ; b++) {
+      let best = -5;
+      for (const off of [-0.1, 0, 0.1]) best = Math.max(best, rayHorizon((dx, dy) => dem.at(px + dx, py + dy), h0, (b / HORIZON_AZ + off / HORIZON_AZ * 2.5) * 2 * Math.PI, scale));
+      deg[r * HORIZON_AZ + b] = encodeAngle(best);
+    }
+  });
+  const hb = gzipSync(encodeHorizon(Uint32Array.from(sites), deg), { level: 9 });
+  writeFileSync(OUT + 'horizon.bin.gz', hb);
+  console.log(`horizon tables for ${sites.length} sites ${(hb.length / 1024).toFixed(0)} KB`);
+}
 const simplify = (pts: Pt[], tol: number): Pt[] => {
   if (pts.length < 3) return pts;
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
@@ -303,6 +322,7 @@ const manifest = {
   terrain: { file: 'terrain.u16.gz', w: t.w, h: t.h, cell: t.cell, x0: t.x0 - ox, y1: t.y1 - oy, offset: 500 },
   graph: { file: 'graph.bin', nodes: g.header.nodes, edges: g.header.edges, checksum: g.header.checksum },
   overlay: 'overlay.json',
+  horizon: { file: 'horizon.bin.gz', az: HORIZON_AZ },
   attribution: inp.attribution,
 };
 writeFileSync(OUT + 'pack.json', JSON.stringify(manifest, null, 1));
