@@ -13,10 +13,11 @@ export interface PackManifest {
   overlay: string;
   attribution: string;
   horizon?: { file: string; az: number };
+  sea?: { file: string };
   [k: string]: unknown;
 }
 
-export interface LoadedPack { manifest: PackManifest; graph: Uint8Array; terrainGz: Uint8Array; overlay: unknown; horizon?: Uint8Array; fromCache: boolean; bytes: number }
+export interface LoadedPack { manifest: PackManifest; graph: Uint8Array; terrainGz: Uint8Array; overlay: unknown; horizon?: Uint8Array; sea?: Uint8Array; fromCache: boolean; bytes: number }
 
 export type Progress = (done: number, total: number, what: string) => void;
 
@@ -79,16 +80,17 @@ export async function loadPack(base: string, progress: Progress = () => {}): Pro
     got[i] = bytes; done += bytes.length; total += bytes.length;
     await cache?.put(k, new Response(bytes as BlobPart));
   }
-  // horizon tables are optional: a pack without them (or a failed download) just means no terrain masking
-  let horizon: Uint8Array | undefined;
-  if (m.horizon) {
-    const k = key(m.horizon.file) + tag, hit = await cache?.match(k);
+  // horizon tables and the water mask are optional: an older pack, or a failed download, just means no terrain masking and free-roaming ships
+  const optional = async (f: string | undefined): Promise<Uint8Array | undefined> => {
+    if (!f) return undefined;
+    const k = key(f) + tag, hit = await cache?.match(k);
     try {
-      if (hit) horizon = maybeGunzip(new Uint8Array(await hit.arrayBuffer()));
-      else { const b = await download(key(m.horizon.file), () => {}); await cache?.put(k, new Response(b as BlobPart)); horizon = maybeGunzip(b); fromCache = false; }
-    } catch { /* no horizon data */ }
-  }
-  return { manifest: m, horizon, graph: maybeGunzip(got[0] as Uint8Array), terrainGz: got[1] as Uint8Array, overlay: JSON.parse(new TextDecoder().decode(got[2])), fromCache, bytes: done };
+      if (hit) return maybeGunzip(new Uint8Array(await hit.arrayBuffer()));
+      const b = await download(key(f), () => {}); await cache?.put(k, new Response(b as BlobPart)); fromCache = false; return maybeGunzip(b);
+    } catch { return undefined; }
+  };
+  const horizon = await optional(m.horizon?.file), sea = await optional(m.sea?.file);
+  return { manifest: m, horizon, sea, graph: maybeGunzip(got[0] as Uint8Array), terrainGz: got[1] as Uint8Array, overlay: JSON.parse(new TextDecoder().decode(got[2])), fromCache, bytes: done };
 }
 
 /** Remove cached copies of packs whose checksum is no longer current (keeps storage small after an update). */

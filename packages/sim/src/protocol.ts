@@ -13,6 +13,8 @@ export type Command =
   /** Send an engineer team to clear snow from a closed pass or rebuild a blown road. */
   | { type: 'work'; unit: number; edge: number }
   /** Order an aircraft to fly straight to a point at an altitude in metres above sea level. Refused above its ceiling, or for a helicopter lifting off or landing too high. */
+  /** Order a ship to a point on (or beside) the water; it sails around coasts and is refused when no water route exists. */
+  | { type: 'sail'; unit: number; x: number; y: number }
   | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 
 import type { Contact } from './sense.js';
@@ -51,7 +53,7 @@ export interface Snapshot {
 export type ToWorker =
   | { kind: 'init'; seed: number; saved?: Uint8Array }
   | { kind: 'command'; command: Command }
-  | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array } // the map pack's graph; the worker decodes it and attaches the road network
+  | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array; sea?: Uint8Array } // the map pack's graph; the worker decodes it and attaches the road network
   | { kind: 'viewer'; nation: number } // whose view of the world to publish; -1 shows every unit (debug)
   | { kind: 'speed'; ratio: number } // 0 = paused; 1 = true real time
   | { kind: 'save' };
