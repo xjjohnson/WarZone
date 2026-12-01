@@ -3,6 +3,7 @@
 // Only nations with a treasury (a `funds` entry) are on the books; the others are free, as in tests and sandbox setups.
 import { upkeepOf } from './modules.js';
 import { placeRep, placeTier, CORE, MID, SMALL, PORT, AIRFIELD, BASE } from './places.js';
+import { financeMul } from './production.js';
 import type { World } from './world.js';
 
 const HOUR = 600;
@@ -42,7 +43,7 @@ export function placeTax(w: World, node: number): number {
   const nav = w.nav, p = w.places.get(node); if (!nav || !p || p.occ > 0) return 0;
   const tier = placeTier(nav, node);
   const base = tier === CORE || tier === MID || tier === SMALL ? (nav.nodePop?.[node] ?? 0) / 1000 * TAX_PER_1000 : (SITE_TAX[tier] ?? 0);
-  return base * (p.integrity / 100) * (0.6 + 0.4 * (placeRep(w, node, p.owner) / 100));
+  return base * financeMul(p) * (p.integrity / 100) * (0.6 + 0.4 * (placeRep(w, node, p.owner) / 100));
 }
 
 export interface Ledger {
