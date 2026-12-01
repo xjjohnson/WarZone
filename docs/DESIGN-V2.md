@@ -87,7 +87,7 @@ Reference pace at 1:1: a main battle tank (35 to 40 km/h on roads) takes about 3
 **Durations are tuned for 1:1.** Seed targets in real time: infantry battalion about 2 hours to train, tank about 6 hours, fighter about 12 hours, destroyer about 3 days, carrier about 3 weeks; a level 1 structure 1 to 4 hours, level 3 half a day to a day; research tier 1 about 6 hours, tier 2 12 hours, tier 3 one day, tier 4 three days, tier 5 a week; capture and entrench times in real minutes and hours. "Day" everywhere in this document is a real day at 1:1.
 
 **Clock mode (chosen per game).** Because 1:1 is slow, the clock mode decides what happens when the app is closed:
-- **Live (default for a 1:1 game):** Away mode is on. The world keeps running in real time while the app is closed, up to a cap (default 24 real hours, choices 8, 24 or 72; beyond the cap the world waits for you).
+- **Live (default for a 1:1 game):** Away mode is on. The world keeps running in real time while the app is closed, up to a cap (default 12 real hours, choices 8, 12, 24 or 72; beyond the cap the world waits for you).
 - **Paused when closed:** closing or backgrounding saves and pauses at once. There is no hidden clock. Returning shows the game exactly as left. Better for players who only want to play while the app is open and use the faster speeds.
 
 **Short gaps.** If the page was hidden for a few seconds (notification shade, app switch) the sim simply continues from the saved state with no catch-up.
@@ -117,7 +117,7 @@ The simulation does not run on pixels or polygons. It runs on a **strategic grap
 - **Sea** moves on a navigation graph derived from the coastline, major rivers and the Great Lakes, with ports as access points. Ships cannot cross land. Separate bodies of water (Atlantic and Gulf, Pacific, Great Lakes) are linked only by explicit canals or not at all. The pilot region has only the Gulf of Mexico coast (Texas and Louisiana).
 - **Territory:** a nation controls a node when it has had the only armed presence there for the capture time, or by treaty. State borders are drawn from the node ownership and the admin boundary, not stored as polygons.
 
-Graph size targets: pilot region of 9 states (Texas alone is large) at about 35,000 nodes after simplification (degree-2 chains contracted, tiny roads dropped). All 50 states at 150,000 to 250,000 nodes. Both fit in typed arrays well inside phone memory.
+Graph size targets: pilot region of 11 states (Texas alone is large) at about 35,000 nodes after simplification (degree-2 chains contracted, tiny roads dropped). All 50 states at 150,000 to 250,000 nodes. Both fit in typed arrays well inside phone memory.
 
 ### 5.2 Terrain
 
@@ -152,7 +152,7 @@ Justin is especially interested in how mountains, passes and Rockies logistics w
 
 The first region exists to nail the design, then growth to all 50 states is a content and performance job, not a redesign.
 
-Pilot region (decided by Justin, 2026-12-01: includes Texas and the Rockies): **Texas, Oklahoma, New Mexico, Colorado, Kansas, Arkansas, Louisiana, Utah and Wyoming**, 9 states. Justin lives in the south and wants Texas, and wants to see how the Rockies work. Why it is a good design test: huge range of terrain (Gulf coast, plains, hills, desert, the Rockies), the Gulf coast with real ports and the national refinery belt, river crossings and highway corridors, border-crossings with very different terrain on each side, a mountain barrier with narrow passes, and states of very different size and wealth. It has only one sea (the Gulf), which keeps the first naval work small; the Atlantic, Pacific and Great Lakes arrive with later packs. Candidate additions, up to 12 states total: Nebraska, Mississippi, Arizona (open question 2).
+Pilot region (decided by Justin, 2026-12-01: includes Texas and the Rockies): **Texas, Oklahoma, New Mexico, Colorado, Kansas, Arkansas, Louisiana, Utah, Wyoming, Nebraska and Arizona**, 11 states. Justin lives in the south and wants Texas, and wants to see how the Rockies work. Why it is a good design test: huge range of terrain (Gulf coast, plains, hills, desert, the Rockies), the Gulf coast with real ports and the national refinery belt, river crossings and highway corridors, border-crossings with very different terrain on each side, a mountain barrier with narrow passes, and states of very different size and wealth. It has only one sea (the Gulf), which keeps the first naval work small; the Atlantic, Pacific and Great Lakes arrive with later packs. Nebraska and Arizona are added (Justin, 2026-12-01), making the pilot 11 states; Mississippi stays a later candidate.
 
 Scaling plan: data packs per theater (about six theaters cover the country), simulation level of detail so far-off nations are simulated coarsely (section 17.4), and staggered AI scheduling.
 
@@ -461,7 +461,7 @@ Units are built at cities that have the right structure. A production order cons
 
 ### 12.1 Who the nations are
 
-In the pilot region every state is a nation (9 states). In the 50-state game, states can merge into unions, split into free states and form blocs through play. The player picks a starting state (section 5.3a) and begins with the **capital plus a few cities and towns**. The home state is **safe**: no AI declares war on you while you remain inside it, for the opening-peace length set in the scenario, and its core nodes cannot be bought or subverted by others in that time. Everything beyond that is **unexplored**: you reveal and unlock other nodes (to buy, claim, ally with or attack) by exploring with scouts, recon units, radar and spies. The player can grow to hold several states. Each AI nation has a personality, a capital, a set of known borders, and its own knowledge picture.
+In the pilot region every state is a nation (11 states). In the 50-state game, states can merge into unions, split into free states and form blocs through play. The player picks a starting state (section 5.3a) and begins with the **capital plus a few cities and towns**. The home state is **safe**: no AI declares war on you while you remain inside it, for the opening-peace length set in the scenario, and its core nodes cannot be bought or subverted by others in that time. Everything beyond that is **unexplored**: you reveal and unlock other nodes (to buy, claim, ally with or attack) by exploring with scouts, recon units, radar and spies. The player can grow to hold several states. Each AI nation has a personality, a capital, a set of known borders, and its own knowledge picture.
 
 ### 12.2 Personalities
 
@@ -824,7 +824,7 @@ All gameplay works offline once the data pack is downloaded. The data pack is ca
 
 | Pack | Content | Target size |
 |---|---|---|
-| Pilot region (9 states: TX, OK, NM, CO, KS, AR, LA, UT, WY) | graph, tiles z0–z10, imagery to a zoom that is readable at region scale, terrain, horizon tables | at most 120 MB |
+| Pilot region (11 states: TX, OK, NM, CO, KS, AR, LA, UT, WY, NE, AZ) | graph, tiles z0–z10, imagery to a zoom that is readable at region scale, terrain, horizon tables | at most 120 MB |
 | Each later theater | same | 60 to 100 MB |
 | All 50 states | | about 500 MB, downloaded per theater on demand |
 
@@ -990,7 +990,7 @@ Acceptance: signed APK installs over the V1 app (same key and appId), launches V
 Acceptance: an update from version N to N+1 applies without a new APK in a test device; a corrupted bundle is refused; a bundle that fails to boot twice reverts; a save made on N loads on N+1.
 
 **7.3 Away mode and phone alerts.** Clock modes (Live and Paused-when-closed), macro-tick catch-up up to the cap, standing-orders-only caretaker, return summary, lookahead simulation that schedules exact local notifications when the app closes, notification settings and quiet hours, fallback background job if needed.
-Acceptance: 24 real hours of away completes in under 5 seconds of real compute; the player's nation never declares war or attacks in away mode; the scheduled notification times match the events produced by the real catch-up in 20 seeded runs; cancelling and rescheduling on reopen leaves no duplicates; a summary lists events.
+Acceptance: 12 real hours of away (the default cap; 72 as a stress test) completes in under 5 seconds of real compute; the player's nation never declares war or attacks in away mode; the scheduled notification times match the events produced by the real catch-up in 20 seeded runs; cancelling and rescheduling on reopen leaves no duplicates; a summary lists events.
 
 ### Phase 8: Scale to 50 states and polish (M5 and beyond)
 
@@ -1026,11 +1026,11 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 
 ## 23. Open questions
 
-1. *Decided:* the default is true 1:1 real time, with speed controls (4:1, 15:1, 60:1, 240:1 and Skip to next event) and a time shift to compress waiting. Still open: should a game started at 1:1 default to Live clock mode (the world runs while the app is closed), which is my recommendation?
-2. *Decided:* the pilot includes Texas and the Rockies (TX, OK, NM, CO, KS, AR, LA, UT, WY). Still open: add Nebraska, Mississippi or Arizona to reach 12?
-3. *Decided:* Away mode is included as an optional mode so phone alerts can work (lookahead alerts, section 4). Still open: default cap (24 hours proposed) and whether alerts are on by default.
-4. *Decided:* the player picks the starting state and starts with the capital plus a few cities and towns; the home state is safe and the rest must be explored. Still open: how long the safe opening lasts by default.
-5. *Decided:* real leaders are fine for AI nations (section 13.4a). Mitigation: personalities are assigned by the design, a toggle shows generic titles instead, and no real political parties. Still open: current governors only, or also past leaders?
+1. *Decided:* the default is true 1:1 real time, with speed controls (4:1, 15:1, 60:1, 240:1 and Skip to next event) and a time shift to compress waiting. *Decided (2026-12-01):* a game started at 1:1 defaults to Live clock mode.
+2. *Decided:* the pilot includes Texas and the Rockies (TX, OK, NM, CO, KS, AR, LA, UT, WY). *Decided (2026-12-01):* Nebraska and Arizona are added, 11 states in all.
+3. *Decided:* Away mode is included as an optional mode so phone alerts can work (lookahead alerts, section 4). *Decided (2026-12-01):* the default cap is 12 hours. Alerts default on in the Android app.
+4. *Decided:* the player picks the starting state and starts with the capital plus a few cities and towns; the home state is safe and the rest must be explored. *Decided (2026-12-01):* the safe opening lasts a week or more of game time.
+5. *Decided:* real leaders are fine for AI nations (section 13.4a). Mitigation: personalities are assigned by the design, a toggle shows generic titles instead, and no real political parties. *Decided (2026-12-01):* current governors only.
 6. **Name.** Keep "Frontline USA", or rename the rebuild (for example "Frontline" or something else)?
 7. **Nuclear weapons.** Allowed with heavy consequences is the plan. Should they be locked behind an explicit "Sandbox: nuclear" setting for players who prefer a conventional game?
 8. **V1 retirement.** Keep `/classic/` indefinitely, or retire it once V2 reaches beta?
@@ -1041,7 +1041,7 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 13. **iOS.** Keep the door open only, or plan an iOS build after Android?
 14. *Decided:* several save slots. Still open: export and import a slot as a file is planned, and cloud sync is not in V2.0.
 
-15. **Art sourcing.** The style is decided (slightly stylised modern military, readable on a phone). Are CC0 asset packs acceptable as a base, or do you plan to commission art or supply references?
+15. **Art sourcing.** The style is decided (slightly stylised modern military, readable on a phone). *Decided (2026-12-01):* Justin leaves the method to us: whatever gets the best result (original or CC0 art, generated where useful), never copied from the reference game.
 16. **Collecting.** Should resource structures need manual collection taps (as in the references), always collect automatically, or collect manually until an upgrade automates it (the current plan)?
 17. **Placement depth.** Are the light placement rules (adjacency bonuses, chain explosions, area damage) the right amount, or should the grid be purely cosmetic?
 18. **One structure of each kind or several?** The plan is single instances with levels plus a few capped multi-instance types, which suits a phone. Do you want more building variety per city?
