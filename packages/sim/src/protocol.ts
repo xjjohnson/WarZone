@@ -16,6 +16,12 @@ export type Command =
   /** Order a ship to a point on (or beside) the water; it sails around coasts and is refused when no water route exists. */
   /** Give a place (city, town, port, airfield) to a nation at the start: it can then be fought over. */
   | { type: 'claim'; owner: number; node: number }
+  /** Plant an agent in a place of a target nation with a mode and a Cover value (0 to 100). */
+  | { type: 'agent'; owner: number; target: number; node: number; mode: 'observe' | 'penetrate' | 'sabotage' | 'subvert' | 'steal'; cover: number }
+  /** Pull an agent out before it is caught. */
+  | { type: 'recall'; agent: number }
+  /** Set a nation's Counterintel (from counter-spy offices and units). */
+  | { type: 'counterintel'; nation: number; value: number }
   | { type: 'sail'; unit: number; x: number; y: number }
   | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 
