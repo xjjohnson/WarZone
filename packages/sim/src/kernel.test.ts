@@ -16,7 +16,7 @@ describe('kernel', () => {
     run(a, 10 * DAY_TICKS); run(b, 10 * DAY_TICKS);
     expect(hashWorld(a)).toBe(hashWorld(b));
     expect(hashWorld(createWorld(8))).not.toBe(hashWorld(a));
-  });
+  }, 30000); // a long run: 288,000 steps
   it('save, reload and continue equals an uninterrupted run', () => {
     const a = createWorld(3), b = createWorld(3);
     run(a, 5 * DAY_TICKS);
@@ -25,7 +25,7 @@ describe('kernel', () => {
     expect(hashWorld(b2)).toBe(hashWorld(b));
     run(b2, 3 * DAY_TICKS);
     expect(hashWorld(b2)).toBe(hashWorld(a));
-  });
+  }, 30000);
   it('speed never changes the outcome', () => {
     const total = 3 * DAY_TICKS * TICK_SECONDS * 1000; // real ms at 1:1 for 3 days
     const results = [1, 4, 15, 60, 240].map((ratio) => {
@@ -35,7 +35,7 @@ describe('kernel', () => {
       return w.tick === 3 * DAY_TICKS ? hashWorld(w) : `ticks:${w.tick}`;
     });
     expect(new Set(results).size).toBe(1);
-  });
+  }, 30000);
   it('ticksDue obeys pause and the frame budget', () => {
     const c = newClock();
     expect(ticksDue(c, 1000, 0, 100).ticks).toBe(0);

@@ -48,7 +48,7 @@ export function carrierWhy(w: World, c: number, boarding = false): string | null
   return null;
 }
 
-function nearAirfield(nav: Nav, x: number, y: number): boolean {
+export function nearAirfield(nav: Nav, x: number, y: number): boolean {
   const kinds = nav.nodeKind as Uint8Array;
   for (let i = 0; i < kinds.length; i++) if (kinds[i] === AIRFIELD_KIND && Math.hypot((nav.nodeX[i] as number) - x, (nav.nodeY[i] as number) - y) <= AIRFIELD_M) return true;
   return false;
