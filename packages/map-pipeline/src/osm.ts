@@ -1,0 +1,97 @@
+// Reads osmium GeoJSON sequences (one feature per line, optional RS prefix) and turns them into lines, sites and named passes.
+// Pure functions plus a streaming reader, so the mapping can be unit tested with small fixtures.
+import { createReadStream } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG } from '@frontline/data';
+import { toMerc, fromMerc, type Pt } from './geo.ts';
+import type { Line, Site, NamedPass } from './assemble.ts';
+
+export interface OsmFeature { id?: string; properties?: Record<string, string>; geometry?: { type: string; coordinates: unknown } }
+
+export async function* readSeq(file: string): AsyncGenerator<OsmFeature> {
+  const rl = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
+  for await (const raw of rl) {
+    const line = (raw.charCodeAt(0) === 0x1e ? raw.slice(1) : raw).trim();
+    if (!line) continue;
+    try { yield JSON.parse(line) as OsmFeature; } catch { /* a truncated line at the end of a file */ }
+  }
+}
+
+const ROAD_CLASS: Record<string, number> = { motorway: EDGE_CLASS.highway, motorway_link: EDGE_CLASS.highway, trunk: EDGE_CLASS.highway, trunk_link: EDGE_CLASS.highway, primary: EDGE_CLASS.highway, primary_link: EDGE_CLASS.highway, secondary: EDGE_CLASS.state, secondary_link: EDGE_CLASS.state };
+
+/** First reference of a way, tidied: "I 70;US 40" becomes "I-70". */
+export function roadName(t: Record<string, string>): string {
+  const ref = (t['ref'] ?? '').split(';')[0]?.trim() ?? '';
+  if (ref) return ref.replace(/^I\s*-?\s*/, 'I-').replace(/^US\s*-?\s*/, 'US ').replace(/\s+/g, ' ');
+  return t['name'] ?? '';
+}
+
+export function classify(t: Record<string, string>): { cls: number; flags: number; name: string } | null {
+  const hw = t['highway'];
+  if (!hw) return null;
+  let cls = ROAD_CLASS[hw];
+  if (cls === undefined) return null;
+  const name = roadName(t);
+  if ((hw === 'motorway' || hw === 'motorway_link') && /^I-/.test(name)) cls = EDGE_CLASS.interstate;
+  let flags = 0;
+  if (t['bridge'] && t['bridge'] !== 'no') flags |= EDGE_FLAG.bridge;
+  if (t['tunnel'] && t['tunnel'] !== 'no' && t['tunnel'] !== 'building_passage') flags |= EDGE_FLAG.tunnel;
+  return { cls, flags, name };
+}
+
+export interface OsmData { lines: Line[]; sites: Site[]; passes: NamedPass[] }
+
+const centre = (g: { type: string; coordinates: unknown }): Pt | null => {
+  if (g.type === 'Point') { const c = g.coordinates as number[]; return [c[0] as number, c[1] as number]; }
+  const ring = g.type === 'Polygon' ? (g.coordinates as number[][][])[0] : g.type === 'MultiPolygon' ? (g.coordinates as number[][][][])[0]?.[0] : g.type === 'LineString' ? (g.coordinates as number[][]) : undefined;
+  if (!ring || !ring.length) return null;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const c of ring) { x0 = Math.min(x0, c[0] as number); x1 = Math.max(x1, c[0] as number); y0 = Math.min(y0, c[1] as number); y1 = Math.max(y1, c[1] as number); }
+  return [(x0 + x1) / 2, (y0 + y1) / 2];
+};
+
+/** Accumulates features from one or more extracts; ways that cross a state border appear in both extracts and are counted once. */
+export class OsmReader {
+  data: OsmData = { lines: [], sites: [], passes: [] };
+  private seen = new Set<string>();
+  private stateAt: (lon: number, lat: number) => number;
+  constructor(stateAt: (lon: number, lat: number) => number) { this.stateAt = stateAt; }
+
+  add(f: OsmFeature): void {
+    const t = f.properties ?? {}, g = f.geometry;
+    if (!g) return;
+    if (f.id) { if (this.seen.has(f.id)) return; this.seen.add(f.id); }
+    if (g.type === 'LineString') {
+      const c = classify(t);
+      if (!c) return;
+      let cur: Pt[] = [];
+      const flush = (): void => { if (cur.length >= 2) this.data.lines.push({ pts: cur, tag: cur.map(() => null), name: c.name, cls: c.cls, flags: c.flags }); cur = []; };
+      for (const p of g.coordinates as number[][]) {
+        if (this.stateAt(p[0] as number, p[1] as number) !== 255) cur.push(toMerc(p[0] as number, p[1] as number)); else flush();
+      }
+      flush();
+      return;
+    }
+    const at = centre(g);
+    if (!at) return;
+    const st = this.stateAt(at[0], at[1]);
+    if (st === 255) return;
+    const name = t['name'];
+    const p = toMerc(at[0], at[1]);
+    if (t['mountain_pass'] === 'yes' && name && g.type === 'Point') { this.data.passes.push({ p, name }); return; }
+    if (t['place'] && name && g.type === 'Point') {
+      const pop = parseInt((t['population'] ?? '').replace(/[,\s]/g, ''), 10) || 0;
+      const place = t['place'];
+      if (place === 'village' && pop < 3000) return;
+      if (pop > 0 && pop < 2000) return;
+      if (place !== 'city' && place !== 'town' && place !== 'village') return;
+      const size = pop || (place === 'city' ? 100000 : 5000);
+      this.data.sites.push({ p, kind: place === 'city' || size >= 100000 ? NODE_KIND.city : NODE_KIND.town, name, pop: size, flag: t['capital'] === '4' ? NODE_FLAG.capital : 0, state: st });
+      return;
+    }
+    if (t['aeroway'] === 'aerodrome' && name && (t['iata'] || t['military'] === 'airfield')) { this.data.sites.push({ p, kind: NODE_KIND.airfield, name, pop: 0, flag: 0, state: st }); return; }
+    if (name && (t['harbour'] === 'yes' || t['landuse'] === 'port' || t['industrial'] === 'port' || t['military'] === 'naval_base')) this.data.sites.push({ p, kind: NODE_KIND.port, name, pop: 0, flag: 0, state: st });
+  }
+}
+
+export { fromMerc };
