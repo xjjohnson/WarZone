@@ -537,6 +537,8 @@ Justin: money comes from taxes, buildings and trading, with no real-money purcha
 
 No premium currency and no purchases with real money.
 
+**Built in 4.2a (defaults, open to Justin's changes).** `packages/sim/src/production.ts`. Seven structures: Barracks, Motor pool, Air base, Shipyard, Missile works (producers), Factory (+25 % production speed per level in that place) and Finance centre (+20 % taxes per level). Which a place can host depends on its tier (core city: all but Shipyard; city: Barracks, Motor pool, Factory, Finance; town: Barracks, Finance; airfield: Air base; port: Shipyard; base: Barracks, Motor pool, Missile works) and sets the top level (core 3, city 2, town 1, airfield 3, port 3, base 2). Level n costs n times the base and takes 1 + 0.6 (n-1) times as long. One structure builds at a time per place; each producing structure has its own queue of 5. `NEEDS` maps each unit kind to a structure and level (bombers Air base 2, AWACS Air base 3, destroyers Shipyard 2, submarines Shipyard 3). A unit costs fifteen days of its upkeep, takes `BUILD_HOURS` game hours at level 1 (a foot patrol 2, armour 8, a fighter 12, a destroyer 36) and 20 % less per extra structure level. Money is paid up front, a cancelled unit refunds half. Work pauses while troops are taking the place or while the nation is broke. A nation's core cities start with level 1 Barracks, Motor pool, Factory and Finance centre when it takes the state. Research (4.2b) is still to come.
+
 ### 11.4 Production
 
 Units are built at cities that have the right structure. A production order consumes Industry points over time plus money, manpower and materiel up front. Units can be upgraded in place (refit) at a discount. Cities under siege cannot produce.

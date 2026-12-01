@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, STRUCTURES, NEEDS, MAX_LEVEL, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -284,6 +284,12 @@ $('card').addEventListener('click', (e) => {
   if (ld && snap) { const p = Number(ld.dataset['load']), i = snap.id.indexOf(selUnit), k = i >= 0 ? (snap.kind[i] as number) : 0; post({ kind: 'command', command: { type: 'loadout', unit: selUnit, preset: p } }); toast(`Rearming with ${LOADOUTS[k]?.[p]?.name ?? 'the new loadout'}: ${REARM_HOURS[k] ?? 1} h on the ground.`); equipFor = -1; return; }
   const em = (e.target as HTMLElement).closest<HTMLElement>('[data-emit]');
   if (em && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.emit[i] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; post({ kind: 'command', command: { type: 'emit', unit: selUnit, posture: next } }); toast(POSTURE_TIP[next] as string); } return; }
+  const sb = (e.target as HTMLElement).closest<HTMLElement>('[data-struct]');
+  if (sb) { const [n, k] = (sb.dataset['struct'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'build', owner: 0, node: n as number, structure: k as number } }); setTimeout(() => placeCard(n as number), 400); return; }
+  const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-train]');
+  if (tr) { const [n, k] = (tr.dataset['train'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'train', owner: 0, node: n as number, kind: k as number } }); setTimeout(() => placeCard(n as number), 400); return; }
+  const cx = (e.target as HTMLElement).closest<HTMLElement>('[data-untrain]');
+  if (cx) { const [n, k, i] = (cx.dataset['untrain'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'cancelTrain', owner: 0, node: n as number, structure: k as number, index: i as number } }); setTimeout(() => placeCard(n as number), 400); return; }
   const rd = (e.target as HTMLElement).closest<HTMLElement>('[data-ready]');
   if (rd && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const next = ((snap.ready[i] as number) + 1) % 4; post({ kind: 'command', command: { type: 'readiness', unit: selUnit, level: next } }); toast(READY_WHY[next] as string); } return; }
   const tx = (e.target as HTMLElement).closest<HTMLElement>('[data-tax]');
@@ -536,6 +542,26 @@ const TIER_WHY = [
   'Can be bought like a city. Ships launch from ports.',
   'Can be bought like a city. A base is where an army trains and stages.',
 ];
+/** Structures, build and train buttons and queues of a place you hold (design 8.6, 11.4). */
+function industryHtml(n: number, tier: number): { rows: string; acts: string; note: string } {
+  const s = snap as Snapshot, ind = s.industry.find((x) => x.node === n), levels = ind?.levels ?? [], cap = MAX_LEVEL[tier] ?? 1;
+  let rows = '', acts = '', note = '';
+  for (const k of hosts(tier)) {
+    const lvl = levels[k] ?? 0, next = lvl + 1;
+    const building = ind?.building && ind.building[0] === k ? `, level ${next} in ${ind.building[1].toFixed(1)} h` : '';
+    rows += row((STRUCTURES[k] as { name: string }).name, `level ${lvl}${building}`);
+    if (lvl < cap && !ind?.building) acts += `<button class="blow" data-struct="${n}:${k}"${s.funds < buildCost(k, next) ? ' disabled' : ''} title="${(STRUCTURES[k] as { why: string }).why}">${(STRUCTURES[k] as { name: string }).name} ${next}: $${buildCost(k, next)}M, ${buildHours(k, next).toFixed(1)} h</button> `;
+  }
+  for (let kind = 0; kind < NEEDS.length; kind++) {
+    const [st, need] = NEEDS[kind] as [number, number];
+    if ((levels[st] ?? 0) < need) continue;
+    const full = (ind?.queues.find((q) => q[0] === st)?.[1].length ?? 0) >= QUEUE_MAX;
+    acts += `<button class="blow" data-train="${n}:${kind}"${full || s.funds < unitCost(kind) ? ' disabled' : ''}>Train ${KINDS[kind]?.name}: $${unitCost(kind)}M</button> `;
+  }
+  for (const [st, jobs] of ind?.queues ?? []) jobs.forEach(([kind, hrs], i) => { rows += row(`${(STRUCTURES[st] as { name: string }).name} queue`, `${KINDS[kind]?.name}, ${hrs.toFixed(1)} h`) ; acts += `<button class="blow" data-untrain="${n}:${st}:${i}">Cancel ${KINDS[kind]?.name} (half back)</button> `; });
+  note = `Structures are built one at a time and units wait in a queue for each producing structure. Money is paid now. Work pauses while troops are taking the place or while your bills are unpaid. Level ${cap} is the most a ${TIER_NAMES[tier]?.toLowerCase()} takes.`;
+  return { rows, acts, note };
+}
 function placeCard(n: number): void {
   if (!snap) return;
   const t = placeTierOf(n), p = placeInfo(snap, n), st = g.nodeState[n] as number, pop = g.nodePop[n] as number;
@@ -553,7 +579,8 @@ function placeCard(n: number): void {
   const acts = (owner > 0 && t !== CORE ? `<button class="blow" data-place="buy:${n}:0"${why ? ' disabled' : ''}>Buy for $${price}M</button> ` : '')
     + (owner === 0 && t !== CORE ? `<button class="blow" data-place="cede:${n}:0">Hand to enemy</button> <button class="blow" data-place="buy:${n}:1">Enemy offers to buy</button> ` : '')
     + (p ? `<br><span class="k">Demo:</span> <button class="blow" data-place="down:${n}:0">You -10</button> <button class="blow" data-place="up:${n}:0">You +10</button>` + (owner !== 0 ? ` <button class="blow" data-place="down:${n}:${owner}">Holder -10</button> <button class="blow" data-place="up:${n}:${owner}">Holder +10</button>` : ` <button class="blow" data-place="down:${n}:1">Enemy -10</button> <button class="blow" data-place="up:${n}:1">Enemy +10</button>`) : '');
-  showCard(`<h3>${name}</h3><table>${rows}</table><span class="k">${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}</span>`, PLACE_CARD + n, acts);
+  const ind = owner === 0 && hosts(t).length ? industryHtml(n, t) : null;
+  showCard(`<h3>${name}</h3><table>${rows}${ind ? ind.rows : ''}</table><span class="k">${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}${ind ? ' ' + ind.note : ''}</span>`, PLACE_CARD + n, (ind ? ind.acts : '') + acts);
 }
 
 // ---------- comms and emission posture (design 6.2, 6.5) ----------

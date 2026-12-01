@@ -68,7 +68,14 @@ export interface SaveData {
   graph?: string;
 }
 
-const copyPlace = (p: Place): Place => (p.rep ? { ...p, rep: { ...p.rep } } : { ...p });
+const copyPlace = (p: Place): Place => {
+  const c: Place = { ...p };
+  if (p.rep) c.rep = { ...p.rep };
+  if (p.b) c.b = [...p.b];
+  if (p.bq) c.bq = { ...p.bq };
+  if (p.q) c.q = Object.fromEntries(Object.entries(p.q).map(([k, v]) => [k, v.map((j) => ({ ...j }))]));
+  return c;
+};
 
 export function toSave(w: World, build = 'dev'): SaveData {
   const f = (a: Float32Array | Int32Array | Uint8Array): number[] => Array.from(a.subarray(0, w.count));

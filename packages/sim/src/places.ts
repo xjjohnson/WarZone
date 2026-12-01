@@ -7,7 +7,11 @@ import type { Nav } from './nav.js';
 import type { World } from './world.js';
 
 /** `rep` holds the locals' own view of nations where it differs from their state's (design 6.0c: small towns carry local reputation). */
-export interface Place { owner: number; first: number; integrity: number; occ: number; empty: number; rep?: Record<number, number> }
+export interface Place {
+  owner: number; first: number; integrity: number; occ: number; empty: number; rep?: Record<number, number>;
+  /** Structures (production.ts): level of each kind, the one being built, and a queue of units per producing structure. */
+  b?: number[]; bq?: { s: number; left: number }; q?: Record<number, { kind: number; left: number }[]>;
+}
 
 /**
  * Place tiers (design 6.0c, Justin 2026-12-01): core cities are a state's main ones and never for sale; mid cities,
@@ -83,7 +87,7 @@ export function cede(w: World, owner: number, node: number, to: number): boolean
 /** A nation that holds a state owns every place in it nobody holds yet (cities, towns, airfields, ports, bases). */
 export function claimState(w: World, owner: number, state: number): void {
   const nav = w.nav; if (!nav?.nodeState) return;
-  for (let n = 0; n < nav.nodeX.length; n++) if (nav.nodeState[n] === state && placeTier(nav, n) >= 0 && !w.places.has(n)) w.places.set(n, { owner, first: owner, integrity: 100, occ: 0, empty: 0 });
+  for (let n = 0; n < nav.nodeX.length; n++) if (nav.nodeState[n] === state && placeTier(nav, n) >= 0 && !w.places.has(n)) { const p: Place = { owner, first: owner, integrity: 100, occ: 0, empty: 0 }; if (placeTier(nav, n) === CORE) p.b = [1, 1, 0, 0, 0, 1, 1]; /* a basic set: barracks, motor pool, factory, finance centre */ w.places.set(n, p); }
 }
 /** Places with their own local reputation, as [x, y, place] for the awareness sweep. */
 export function localPlaces(w: World): [number, number, Place][] {
