@@ -5,6 +5,7 @@ import { isAir, isShip, SAM, MISSILE, SPECIAL_FORCES, SENSOR_TEAM } from './nav.
 import { contactsOf } from './sense.js';
 import { placesTick } from './places.js';
 import { ammoAttack, AMMO_PER_SWEEP, PARTS_PER_DAMAGE } from './supply.js';
+import { hit, isOut, WEAPONS } from './systems.js';
 import type { World } from './world.js';
 
 export const ENGAGE_M = 3000;
@@ -27,7 +28,9 @@ const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAG
 /** What the battle report shows (design 3.1 and the combat mockups): why a unit left the fight and what it cost. */
 export interface BattleEvent {
   tick: number; unit: number; owner: number; kind: number;
-  reason: 'destroyed' | 'morale' | 'flanked' | 'out of supply';
+  reason: 'destroyed' | 'morale' | 'flanked' | 'out of supply' | 'disabled';
+  /** For 'disabled': which system was knocked out (SYSTEM_NAMES). */
+  system?: number;
   /** Multipliers that applied to the unit when it fell: entrenchment, frontage (1 = one side only, up to 2.5 when surrounded), supply (1 supplied, 0.5 starved). */
   mods: { entrench: number; frontage: number; supply: number };
   /** Strength points lost, split into killed, wounded (recoverable) and prisoners (only when surrounded). */
@@ -64,7 +67,7 @@ export function engage(w: World): void {
     // each enemy's fire is shared among the units it can reach; here e takes its share from every foe (equal split by distance-free rule)
     let dmg = 0, vx = 0, vy = 0;
     for (const u of foes) {
-      if (broken(w, u)) continue;
+      if (broken(w, u) || isOut(w, u, WEAPONS)) continue;
       dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
       if ((ATK[w.kind[u] as number] as number) > 0) fired[u] = 1;
       const d = Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) || 1; vx += ((w.x[u] as number) - ex) / d; vy += ((w.y[u] as number) - ey) / d;
@@ -87,6 +90,14 @@ export function engage(w: World): void {
           killed: Math.round(lostStr * (0.55 - pris)), wounded: Math.round(lostStr * 0.35), prisoners: Math.round(lostStr * (0.1 + pris)) * (sp > 0.5 ? 1 : 0) });
         if (w.reports.length > MAX_REPORTS) w.reports.shift();
       }
+      if (alive(w, i)) {
+        const s = hit(w, i, loss[i] as number, ATK[w.kind[i] as number] ?? 0);
+        if (s >= 0) {
+          const sp = spreadOf[i] as number;
+          w.reports.push({ tick: w.tick, unit: i, owner: w.owner[i] as number, kind: w.kind[i] as number, reason: 'disabled', system: s, mods: { entrench: Math.round(dugIn(w, i) * 100) / 100, frontage: Math.round((1 + 1.5 * sp) * 100) / 100, supply: (w.sup[i] as number) <= 0 ? 0.5 : 1 }, killed: 0, wounded: 0, prisoners: 0 });
+          if (w.reports.length > MAX_REPORTS) w.reports.shift();
+        }
+      }
     }
     else if (fights(w.kind[i] as number) && (w.mor[i] as number) < 100 && (w.sup[i] as number) > 0) w.mor[i] = Math.min(100, (w.mor[i] as number) + 0.02 * ENGAGE_EVERY);
   }
@@ -98,7 +109,7 @@ export const SAM_RANGE_M = 60000;
 export const SAM_DAMAGE = 8;
 export function samFire(w: World): void {
   for (let s = 0; s < w.count; s++) {
-    if (w.kind[s] !== SAM || !alive(w, s)) continue;
+    if (w.kind[s] !== SAM || !alive(w, s) || isOut(w, s, WEAPONS)) continue;
     for (const c of contactsOf(w, w.owner[s] as number).values()) {
       const u = c.unit;
       if (!alive(w, u) || !isAir(w.kind[u] as number) || w.tick - c.t > ENGAGE_EVERY + 1) continue;

@@ -24,6 +24,7 @@
 #legend .d.air { background: #556; border-radius: 0; }
 #legend .d.base { background: #4b5d23; border-color: #fff; border-radius: 0; transform: rotate(45deg) scale(0.8); }
 #legend .d.cut { background: #6b7480; border-color: #fff; transform: scale(0.6); }
+#legend .d.dmg { background: #ef4b3c; border-color: #fff; border-radius: 0; transform: scale(0.6); }
 #legend .l { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: 2px; margin-right: 4px; }
 #legend .ih { background: #b0302a; } #legend .hw { background: #d9822b; } #legend .st { background: #6b5b45; }
 #legend .tn { background: repeating-linear-gradient(90deg, #1b1b1b 0 5px, transparent 5px 8px); } #legend .br { background: #f4f1e8; border: 1px solid #555; }

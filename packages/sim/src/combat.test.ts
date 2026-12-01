@@ -3,8 +3,8 @@ import { createWorld, enqueue, step, snapshot, toSave, fromSave, encodeSave, dec
 
 const FOOT = 2;
 /** `a` units of side 0 on the west (x = -1 km) face `b` of side 1 on the east (x = +1 km). Returns the world. */
-function line(a: number, b: number, dugB = false): World {
-  const w = createWorld(1);
+function line(a: number, b: number, dugB = false, seed = 1): World {
+  const w = createWorld(seed);
   for (let i = 0; i < a; i++) enqueue(w, { type: 'spawn', owner: 0, x: -1000, y: i * 20, kind: FOOT });
   for (let i = 0; i < b; i++) enqueue(w, { type: 'spawn', owner: 1, x: 1000, y: i * 20, kind: FOOT });
   step(w);
@@ -31,9 +31,10 @@ describe('engagement and morale', () => {
     expect(side(w, 0).broken).toBe(13); // every attacker broken or dead
   });
   it('the same numbers against defenders in the open go the attacker\'s way', () => {
-    const w = line(13, 10, false);
-    runUntil(w);
-    expect(side(w, 1).broken).toBe(10);
+    // system hits (knocked-out weapons or engines) add chance, so the attacker wins most fights, not every one
+    let wins = 0;
+    for (let seed = 1; seed <= 5; seed++) { const w = line(13, 10, false, seed); runUntil(w); if (side(w, 1).broken === 10) wins++; }
+    expect(wins).toBeGreaterThanOrEqual(3);
   });
   it('a flanked force breaks sooner than one hit from the front', () => {
     const front = line(6, 6);
@@ -63,11 +64,11 @@ describe('battle report data', () => {
   it('records why each unit left the fight, with the modifiers and a casualty split', () => {
     const w = line(13, 10, true); runUntil(w);
     expect(w.reports.length).toBeGreaterThan(0);
-    const e = w.reports.find((r) => r.owner === 0)!;
-    expect(['destroyed', 'morale', 'flanked', 'out of supply']).toContain(e.reason);
+    const e = w.reports.find((r) => r.owner === 0 && r.reason !== 'disabled')!;
+    expect(['destroyed', 'morale', 'flanked', 'out of supply', 'disabled']).toContain(e.reason);
     expect(e.mods.entrench).toBe(1); // the attacker was moving, never dug in
     expect(e.killed + e.wounded + e.prisoners).toBeGreaterThan(0);
-    const d = w.reports.find((r) => r.owner === 1);
+    const d = w.reports.find((r) => r.owner === 1 && r.reason !== 'disabled');
     if (d) expect(d.mods.entrench).toBeGreaterThan(1.3);
   });
 });

@@ -4,6 +4,7 @@
 import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER } from './nav.js';
 import type { World } from './world.js';
 import type { Contact } from './sense.js';
+import { isOut, SENSORS, COMMS, BLIND_M } from './systems.js';
 
 export const HQ = 19, RELAY = 20, EW = 21;
 /** Emission posture per unit (design 6.2). */
@@ -28,8 +29,8 @@ export const WIRED = new Set<number>([SAM, GROUND_RADAR]);
 export const RECEIVERS = new Set<number>([EW, AWACS]);
 
 /** Link state of a unit, shown on its card. */
-export const LINK_NOW = 0, LINK_RELAY = 1, LINK_CUT = 2, LINK_JAMMED = 3, LINK_SILENT = 4;
-export const LINK_NAMES = ['Linked', 'Via HQ or relay', 'Cut off', 'Jammed', 'Radio silent'] as const;
+export const LINK_NOW = 0, LINK_RELAY = 1, LINK_CUT = 2, LINK_JAMMED = 3, LINK_SILENT = 4, LINK_DOWN = 5;
+export const LINK_NAMES = ['Linked', 'Via HQ or relay', 'Cut off', 'Jammed', 'Radio silent', 'Radio knocked out'] as const;
 
 export interface Pending { owner: number; at: number; c: Contact }
 
@@ -37,7 +38,7 @@ const live = (w: World, i: number): boolean => (w.str[i] as number) > 0 && (w.ca
 
 /** Sight radius after posture: a radar off on Silent sees only with eyes, on Active it reaches farther. */
 export function sightOf(w: World, i: number): number {
-  const k = w.kind[i] as number, s = KINDS[k]?.sight ?? 0;
+  const k = w.kind[i] as number, s0 = KINDS[k]?.sight ?? 0, s = isOut(w, i, SENSORS) ? Math.min(s0, BLIND_M) : s0;
   if (!RADAR.has(k)) return s;
   const e = w.emit[i] as number;
   return e === SILENT ? Math.min(s, EYE_M) : e === ACTIVE ? s * ACTIVE_RANGE : s;
@@ -83,6 +84,7 @@ export function linkStates(w: World): Uint8Array {
   for (let i = 0; i < w.count; i++) {
     const o = w.owner[i] as number, k = w.kind[i] as number, n = net.get(o);
     if (!n) { out[i] = LINK_NOW; continue; }
+    if (isOut(w, i, COMMS)) { out[i] = LINK_DOWN; continue; }
     if (w.emit[i] === SILENT) { out[i] = LINK_SILENT; continue; }
     if (WIRED.has(k)) { out[i] = LINK_NOW; continue; }
     const x = w.x[i] as number, y = w.y[i] as number;
