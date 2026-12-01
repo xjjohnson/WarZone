@@ -313,6 +313,9 @@ console.log(`terrain ${t.w}x${t.h} ${(tb.length / 1024).toFixed(0)} KB`);
 }
 const simplify = (pts: Pt[], tol: number): Pt[] => {
   if (pts.length < 3) return pts;
+  // a closed ring starts and ends on the same point, which leaves no baseline to measure from: simplify each half
+  const f = pts[0] as Pt, l = pts[pts.length - 1] as Pt;
+  if (pts.length > 4 && f[0] === l[0] && f[1] === l[1]) { const m = pts.length >> 1; return [...simplify(pts.slice(0, m + 1), tol).slice(0, -1), ...simplify(pts.slice(m), tol)]; }
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
   const st: [number, number][] = [[0, pts.length - 1]];
   while (st.length) {
@@ -323,10 +326,10 @@ const simplify = (pts: Pt[], tol: number): Pt[] => {
   }
   return pts.filter((_, i) => keep[i]);
 };
-const borders: number[][] = [];
-statePolys.forEach((ps) => { for (const p of ps) for (const ring of p.rings) borders.push(simplify(ring.map(([lon, lat]) => toMerc(lon, lat)), 1500).flatMap(([x, y]) => [Math.round(x - ox), Math.round(y - oy)])); });
+const borders: number[][] = [], borderState: number[] = [];
+statePolys.forEach((ps, si) => { for (const p of ps) for (const ring of p.rings) { borderState.push(si); borders.push(simplify(ring.map(([lon, lat]) => toMerc(lon, lat)), 1500).flatMap(([x, y]) => [Math.round(x - ox), Math.round(y - oy)])); } });
 const stateLabels = STATES.map((s, i) => { const big = (statePolys[i] as Poly[]).reduce((m, p) => ((p.bbox[2] - p.bbox[0]) * (p.bbox[3] - p.bbox[1]) > (m.bbox[2] - m.bbox[0]) * (m.bbox[3] - m.bbox[1]) ? p : m)); const [x, y] = toMerc((big.bbox[0] + big.bbox[2]) / 2, (big.bbox[1] + big.bbox[3]) / 2); return { postal: s, name: stateNames[i], x: Math.round(x - ox), y: Math.round(y - oy) }; });
-writeFileSync(OUT + 'overlay.json', JSON.stringify({ borders, states: stateLabels }));
+writeFileSync(OUT + 'overlay.json', JSON.stringify({ borders, borderState, states: stateLabels }));
 const manifest = {
   id: PILOT_REGION.id, name: PILOT_REGION.name, packVersion: 1, source: graph.header.source, states: STATES, origin: [ox, oy],
   bounds: [mx0 - ox, my0 - oy, mx1 - ox, my1 - oy],

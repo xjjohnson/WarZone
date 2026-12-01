@@ -80,6 +80,8 @@ export interface Snapshot {
   carrier: Int32Array; busy: Float32Array; unloading: Uint8Array;
   /** States the viewer holds, and the reputation values set for it as [state, value] (unset states use the defaults). */
   held: number[]; rep: [number, number][];
+  /** Who holds which state, as [state, nation] (public: borders are drawn from it). */
+  holders: [number, number][];
   /** Tracked places, 6 numbers each: node, owner, integrity, occupied (1 while troops are taking it), locals' view of the viewer, of the holder. */
   places: Int32Array;
   /** The viewer's treasury in millions. */

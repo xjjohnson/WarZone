@@ -14,7 +14,7 @@ const PACK = (await fetch(OSM + 'pack.json', { method: 'HEAD' }).then((r) => r.o
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
 
-interface Overlay { borders: number[][]; states: { postal: string; name: string; x: number; y: number }[] }
+interface Overlay { borders: number[][]; borderState?: number[]; states: { postal: string; name: string; x: number; y: number }[] }
 
 const loading = document.getElementById('loading');
 const pack = await loadPack(PACK, (d, t) => { if (loading) loading.textContent = `Loading map data ${(d / 1e6).toFixed(0)} of ${(Math.max(t, d) / 1e6).toFixed(0)} MB`; });
@@ -353,10 +353,68 @@ function drawFog(s: Snapshot): void {
   // held states where the locals hide things are washed grey, hazy ones lightly
   if (img && sg && tintImg) { ctx.imageSmoothingEnabled = true; ctx.drawImage(tintImg, X(sg.x0), Y(sg.y0 + sg.h * sg.cell), sg.w * sg.cell * cam.scale, sg.h * sg.cell * cam.scale); }
 }
+// ---------- territory borders (design 6.0e, Justin's pick C: front-aware) ----------
+/** Each state outline ring with its state and, per segment, the state across it (NO_STATE: sea, abroad or outside the region). */
+let rings: { st: number; x: Float32Array; y: Float32Array; across: Uint8Array }[] | null = null;
+function buildRings(): void {
+  if (!sg) { rings = []; return; }
+  const out: NonNullable<typeof rings> = [], OFF = 8000;
+  overlay.borders.forEach((b, r) => {
+    const n = b.length / 2, x = new Float32Array(n), y = new Float32Array(n);
+    for (let i = 0; i < n; i++) { x[i] = b[i * 2] as number; y[i] = b[i * 2 + 1] as number; }
+    // which state the ring outlines: from the pack when it says, else from a point inside it
+    let st = overlay.borderState?.[r] ?? NO_STATE;
+    if (st === NO_STATE) {
+      let a = 0, cx = 0, cy = 0;
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n, c = (x[i] as number) * (y[j] as number) - (x[j] as number) * (y[i] as number); a += c; cx += ((x[i] as number) + (x[j] as number)) * c; cy += ((y[i] as number) + (y[j] as number)) * c; }
+      if (a) st = sg.at(cx / (3 * a), cy / (3 * a));
+      if (st === NO_STATE) { let bd = Infinity; overlay.states.forEach((s, k) => { const d = Math.hypot(s.x - (x[0] as number), s.y - (y[0] as number)); if (d < bd) { bd = d; st = k; } }); }
+    }
+    const across = new Uint8Array(n).fill(NO_STATE);
+    for (let i = 0; i + 1 < n; i++) {
+      const mx = ((x[i] as number) + (x[i + 1] as number)) / 2, my = ((y[i] as number) + (y[i + 1] as number)) / 2, dx = (x[i + 1] as number) - (x[i] as number), dy = (y[i + 1] as number) - (y[i] as number), L = Math.hypot(dx, dy) || 1;
+      const a = sg.at(mx - (dy / L) * OFF, my + (dx / L) * OFF), b2 = sg.at(mx + (dy / L) * OFF, my - (dx / L) * OFF);
+      across[i] = a !== st ? a : b2 !== st ? b2 : NO_STATE;
+    }
+    out.push({ st, x, y, across });
+  });
+  rings = out;
+}
+const hexA = (hex: string, a: number): string => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+/** A soft glow inside each nation's land, a thick two-colour line where rivals meet, and a light dashed line elsewhere; your states fade with poorer intel. */
+function drawBorders(s: Snapshot): void {
+  if (!s.holders.length) return;
+  if (!rings) buildRings();
+  const holder = new Map<number, number>(); for (const [st, n] of s.holders) if (!holder.has(st)) holder.set(st, n);
+  const nations = [...new Set(holder.values())].sort((a, b) => a - b);
+  for (const n of nations) {
+    const col = OWNER_COL[n] ?? '#888', land = new Path2D(), front = new Path2D(), edge: Path2D[] = [new Path2D(), new Path2D(), new Path2D()];
+    for (const r of rings as NonNullable<typeof rings>) {
+      if (holder.get(r.st) !== n) continue;
+      const fade = n === 0 ? clarity(s, r.st) : 2;
+      for (let i = 0; i < r.x.length; i++) { const px = X(r.x[i] as number), py = Y(r.y[i] as number); if (i) land.lineTo(px, py); else land.moveTo(px, py); }
+      land.closePath();
+      for (let i = 0; i + 1 < r.x.length; i++) {
+        const other = holder.get(r.across[i] as number); if (other === n) continue; // inside one nation: no line
+        const p = other !== undefined ? front : (edge[fade] as Path2D);
+        p.moveTo(X(r.x[i] as number), Y(r.y[i] as number)); p.lineTo(X(r.x[i + 1] as number), Y(r.y[i + 1] as number));
+      }
+    }
+    ctx.save(); ctx.clip(land); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = hexA(col, 0.14); ctx.lineWidth = 26; ctx.stroke(land); ctx.strokeStyle = hexA(col, 0.18); ctx.lineWidth = 12; ctx.stroke(land);
+    // the front: each side's colour on its own side of the line
+    ctx.strokeStyle = hexA(col, 0.95); ctx.lineWidth = 8; ctx.stroke(front);
+    ctx.restore();
+    ctx.setLineDash([7, 5]); ctx.lineWidth = 2;
+    edge.forEach((p, f) => { ctx.strokeStyle = hexA(col, [0.4, 0.6, 0.85][f] as number); ctx.stroke(p); });
+    ctx.setLineDash([]);
+  }
+}
 const ageText = (s: number): string => (s < 90 ? 'now' : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
 function drawUnits(): void {
   if (!snap) return;
   if (!god) drawFog(snap);
+  drawBorders(snap);
   if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
   if (showSupply) drawSupply(snap);
   if (snap.closed.length) { ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 6; ctx.setLineDash([2, 5]); ctx.beginPath(); for (const e of snap.closed) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
