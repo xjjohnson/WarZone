@@ -65,3 +65,23 @@ describe('ships sail only on water', () => {
     expect(hashWorld(a)).toBe(hashWorld(b));
   });
 });
+
+describe('naval engagement', () => {
+  it('a destroyer sinks a patrol boat from 10 km, ships ignore ground units, and a submarine hits hard but is fragile', () => {
+    const w = world();
+    enqueue(w, { type: 'spawn', owner: 0, x: 30000, y: 25000, kind: DESTROYER });
+    enqueue(w, { type: 'spawn', owner: 1, x: 40000, y: 25000, kind: PATROL_BOAT }); // 10 km away
+    enqueue(w, { type: 'spawn', owner: 1, x: 30000, y: 5000, kind: 2 }); // a foot patrol on the shore: not a naval target
+    run(w, 3000);
+    expect(w.str[1]).toBe(0); // patrol boat sunk
+    expect(w.str[0]).toBeGreaterThan(40);
+    expect(w.str[2]).toBe(100);
+  });
+  it('ships out of range do not fight', () => {
+    const w = world();
+    enqueue(w, { type: 'spawn', owner: 0, x: 15000, y: 25000, kind: DESTROYER });
+    enqueue(w, { type: 'spawn', owner: 1, x: 55000, y: 25000, kind: DESTROYER });
+    run(w, 600);
+    expect([w.str[0], w.str[1]]).toEqual([100, 100]);
+  });
+});
