@@ -1000,6 +1000,14 @@ Acceptance: a city shelled for N hours loses Integrity as specified; capture, oc
 **3.3 Air, naval, air defence, missiles.** Sorties, airspace cells, SAMs and interception, naval engagement and bombardment, missile salvos; full roster (58) data-complete.
 Acceptance: all 58 units are creatable and behave per their table; bombers get shot down on a SAM route in the scenario test; submarine detection probability matches the model; the AI-free vertical slice (player vs scripted enemies) is playable end to end on the pilot region (M2).
 
+**2.2b Comms reach and emission posture (approved, decision 25).** Links (HQ, city, relay, AWACS), link delay tiers, jammers, Silent, Normal and Active postures. Acceptance: a recon unit cut off from any link delivers its contacts only when it reconnects; a jammer cuts the links inside its radius; a Silent army is seen at a shorter range and its radar is off.
+
+**2.3b Logistics stocks (approved).** Fuel, Ammo and Parts per unit, finite depot stocks, fall-back threshold, save migration that splits the old supply value. Acceptance: an army with no Ammo attacks at 25%; a depot runs dry and the nearest refill is used; the migration keeps old saves loadable.
+
+**3.1b Disabled systems (approved).** Sensors, Weapons, Mobility and Comms can be knocked out for a few game hours, repaired with Parts, faster in a friendly city. Acceptance: a mobility hit stops a column until repaired; a comms hit drops its link.
+
+**3.4 Equipment modules and loadouts (approved).** About 12 modules, fitting time and cost at the right structure, aircraft presets with rearm time, drone payload slot, AI choice by known enemy mix. Acceptance: fitting a module changes the stats and upkeep shown with their why cards; an aircraft rearm takes the stated time.
+
 ### Phase 4: Economy (M3)
 
 **4.1 Budget, upkeep, readiness.** Resources, upkeep factors, readiness per army, mobilization, taxes by Integrity.
@@ -1149,6 +1157,7 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 22. *Decided (2026-12-01):* in the battle view (style A) NATO-style counters are the default zoom level; zoomed in far enough (including in the last-stand view) the counters give way to the individual units drawn as figures. The build has three zoom bands: map symbols, counters with echelon marks, individual unit figures.
 23. *Decided (2026-12-01):* on the HUD the lower speed buttons (1:1, 4:1, 15:1) stay visible and the high ones (60:1, 240:1, Skip) are tucked behind one button to save room. The city base needs a better-looking art pass than the placeholder blocks; it follows once the mockup screens are finished.
 24. *Decided (2026-12-01):* the city compound art direction is **base art style A, clean modern low-poly** (mockup `docs/mockups/frontline-v2-start-mockups.html`, Base art tab), replacing the placeholder blocks.
+25. *Decided (2026-12-01):* five mechanics from `docs/RESEARCH-COMMAND-MECHANICS.md` are approved: (a) equipment modules (1-2 slots on ground and sea units, about 12 modules) and aircraft loadout presets (3-4, no per-pylon editing); (b) Fuel, Ammo and Parts stocks per unit plus finite depot stocks, with a standing fall-back threshold per army (default 25%); (c) comms reach: contacts reach the national picture only through links (HQ, city, relay, AWACS, later satellite), and jammers cut links; (d) emission posture per army (Silent, Normal, Active); (e) disabled systems (Sensors, Weapons, Mobility, Comms) from damaging hits, repaired with Parts. The AI uses all five from its own fog-limited picture; difficulty changes how well, never what it gets. Section 4 of the research note holds the section-by-section text to merge; the roadmap chunks are 2.2b, 2.3b, 3.1b and 3.4.
 
 ## 24. Changes to CLAUDE.md
 
