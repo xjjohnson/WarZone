@@ -6,7 +6,7 @@ import { PILOT_REGION, encodeGraph, NODE_KIND, EDGE_CLASS, EDGE_FLAG, buildAdjac
 import { toMerc, fromMerc, type Pt, type Poly } from './geo.ts';
 import { downsample, type Dem } from './terrain.ts';
 import { oceanGrid } from './sea.ts';
-import { encodeSea, encodeHorizon, rayHorizon, encodeAngle, HORIZON_AZ } from '@frontline/data';
+import { encodeSea, encodeHorizon, rayHorizonBands, encodeAngle, HORIZON_AZ, HORIZON_BANDS } from '@frontline/data';
 import type { Region } from './region.ts';
 
 export interface Line { pts: Pt[]; tag: ({ kind: number; name: string } | null)[]; name: string; cls: number; flags?: number }
@@ -288,17 +288,19 @@ console.log(`terrain ${t.w}x${t.h} ${(tb.length / 1024).toFixed(0)} KB`);
 {
   const sites: number[] = [];
   graph.nodeKind.forEach((k, i) => { if (k !== NODE_KIND.junction) sites.push(i); });
-  const deg = new Uint8Array(sites.length * HORIZON_AZ);
+  // version 2: the highest angle out to each distance band, so near targets are only hidden by near terrain
+  const NB = HORIZON_BANDS.length, deg = new Uint8Array(sites.length * HORIZON_AZ * NB), scales = new Float32Array(sites.length);
   sites.forEach((n, r) => {
     const [px, py] = (nodes[n] as { p: [number, number] }).p, h0 = (nElev[n] as number) + 10;
     const scale = 1 / Math.cos(Math.atan(Math.sinh(py / 6378137)));
+    scales[r] = scale;
     for (let b = 0; b < HORIZON_AZ; b++) {
-      let best = -5;
-      for (const off of [-0.1, 0, 0.1]) best = Math.max(best, rayHorizon((dx, dy) => dem.at(px + dx, py + dy), h0, (b / HORIZON_AZ + off / HORIZON_AZ * 2.5) * 2 * Math.PI, scale));
-      deg[r * HORIZON_AZ + b] = encodeAngle(best);
+      const best = HORIZON_BANDS.map(() => -5);
+      for (const off of [-0.1, 0, 0.1]) rayHorizonBands((dx, dy) => dem.at(px + dx, py + dy), h0, (b / HORIZON_AZ + off / HORIZON_AZ * 2.5) * 2 * Math.PI, scale, HORIZON_BANDS).forEach((v, k) => { best[k] = Math.max(best[k] as number, v); });
+      best.forEach((v, k) => { deg[(r * HORIZON_AZ + b) * NB + k] = encodeAngle(v); });
     }
   });
-  const hb = gzipSync(encodeHorizon(Uint32Array.from(sites), deg), { level: 9 });
+  const hb = gzipSync(encodeHorizon(Uint32Array.from(sites), deg, HORIZON_BANDS, scales), { level: 9 });
   writeFileSync(OUT + 'horizon.bin.gz', hb);
   console.log(`horizon tables for ${sites.length} sites ${(hb.length / 1024).toFixed(0)} KB`);
 }
