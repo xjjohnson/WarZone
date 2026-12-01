@@ -17,8 +17,11 @@ export const BROKEN = 15;
 /** Ticks standing still to be fully dug in (2 hours) and the defence multiplier then. */
 export const ENTRENCH_TICKS = 1200, ENTRENCH_MAX = 1.8;
 /** Attack and defence by kind index (design 3.1; air and ships join in 3.3). */
-export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2];
-export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5];
+export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 0.8, 1.8, 2.2];
+export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8];
+/** Ships fight ships within this range (design 3.3); ground units fight ground units within ENGAGE_M. */
+export const NAVAL_ENGAGE_M = 12000;
+const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAGE_M);
 
 /** What the battle report shows (design 3.1 and the combat mockups): why a unit left the fight and what it cost. */
 export interface BattleEvent {
@@ -31,19 +34,19 @@ export interface BattleEvent {
 }
 export const MAX_REPORTS = 200;
 
-export const fights = (kind: number): boolean => kind < ATK.length && !isAir(kind) && !isShip(kind) && kind !== SAM;
+export const fights = (kind: number): boolean => kind < ATK.length && !isAir(kind) && kind !== SAM && (kind <= 5 || isShip(kind));
 export const alive = (w: World, i: number): boolean => (w.str[i] as number) > 0;
 export const broken = (w: World, i: number): boolean => (w.mor[i] as number) <= BROKEN;
 export const dugIn = (w: World, i: number): number => 1 + (ENTRENCH_MAX - 1) * Math.min(1, (w.still[i] as number) / ENTRENCH_TICKS);
 
 export function engage(w: World): void {
   samFire(w);
-  const n = w.count, CELL = ENGAGE_M, grid = new Map<number, number[]>(), key = (cx: number, cy: number): number => cx * 100003 + cy;
+  const n = w.count, grid = new Map<number, number[]>(), key = (cx: number, cy: number): number => cx * 100003 + cy;
   for (let i = 0; i < n; i++) {
     const idle = !w.routes[i] && w.x[i] === w.tx[i] && w.y[i] === w.ty[i];
     w.still[i] = idle ? (w.still[i] as number) + ENGAGE_EVERY : 0;
     if (!fights(w.kind[i] as number) || !alive(w, i)) continue;
-    const k = key(Math.floor((w.x[i] as number) / CELL), Math.floor((w.y[i] as number) / CELL));
+    const cl = rangeOf(w.kind[i] as number), k = key(Math.floor((w.x[i] as number) / cl), Math.floor((w.y[i] as number) / cl)) * 2 + (isShip(w.kind[i] as number) ? 1 : 0);
     const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]);
   }
   const loss = new Float32Array(n), mloss = new Float32Array(n), spreadOf = new Float32Array(n);
@@ -51,10 +54,10 @@ export function engage(w: World): void {
   for (let e = 0; e < n; e++) {
     const k = w.kind[e] as number;
     if (!fights(k) || !alive(w, e)) continue;
-    const ex = w.x[e] as number, ey = w.y[e] as number, cx = Math.floor(ex / CELL), cy = Math.floor(ey / CELL);
+    const ex = w.x[e] as number, ey = w.y[e] as number, CELL = rangeOf(k), ship = isShip(k) ? 1 : 0, cx = Math.floor(ex / CELL), cy = Math.floor(ey / CELL);
     foes.length = 0;
-    for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const u of grid.get(key(cx + gx, cy + gy)) ?? []) {
-      if (w.owner[u] !== w.owner[e] && Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) <= ENGAGE_M) foes.push(u);
+    for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const u of grid.get(key(cx + gx, cy + gy) * 2 + ship) ?? []) {
+      if (w.owner[u] !== w.owner[e] && Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) <= CELL) foes.push(u);
     }
     if (!foes.length) continue;
     // each enemy's fire is shared among the units it can reach; here e takes its share from every foe (equal split by distance-free rule)
