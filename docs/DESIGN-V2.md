@@ -435,6 +435,11 @@ City importance has three tiers (capital, major city, town) set out in section 1
 - A captured city rebuilt by the captor eventually reaches full Output and stops being restless; leaving ruins invites revolt and a call for restoration by the original state.
 - War crimes mean nothing mechanical here beyond infamy: heavy civilian damage raises **Infamy**, which hurts opinion with every nation (section 13.2).
 
+**Captured cities: annex or puppet (Justin, 2026-12-01: both).** After taking a city or state the captor chooses:
+- **Annex:** the population becomes yours. Full Output once rebuilt, but unrest is high and stays high while locals dislike you, and the original nation can call for restoration.
+- **Puppet state:** the territory keeps its own government and pays **tribute** (a share of its Output) and gives access, with limited autonomy. Lower yield, much lower unrest and risk of revolt, and it can be turned into a buffer or an ally.
+- Which is safer depends on **local opinion** (section 13.4a): a hostile population makes annexation fragile and a puppet the safer choice, a friendly one makes annexation cheap. The Intent and unrest readouts explain the numbers. The choice can be changed later at a cost (a puppet can be annexed, an annexed city can be released).
+
 ## 11. Economy
 
 ### 11.1 Resources
@@ -617,6 +622,8 @@ So the player can hold several states by conquest, by union or by patient influe
 
 Nations at war with a hegemon (more than about a quarter of the population in the region) ask neighbours to join. Hegemons attract coalitions. Restoration: occupied states can revolt and return as free states or as the original nation. No hard win condition is ever added.
 
+**Calling on allies (Justin, 2026-12-01).** You can request help from an ally (join a war, send forces, lend access, share intel). The ally's **personality** decides the answer: a Diplomat or Builder tends to honour pacts and lend support, a Turtle gives defensive help only, an Opportunist helps if it gains and risks little, a Warmonger joins readily but expects a share. The reply always explains why (a "why" card), and refusals cost some opinion without ending the pact.
+
 ## 14. Nuclear weapons
 
 Strategic nuclear weapons exist, and the game is designed so that using them is a serious decision with heavy consequences, not a win button.
@@ -631,6 +638,8 @@ Strategic nuclear weapons exist, and the game is designed so that using them is 
 
 There is no victory and no defeat screen that stops play. If the player's last node falls, the player is shown the Chronicle and can take over a restored nation or start a new scenario; the world continues.
 
+**If you are conquered (Justin, 2026-12-01).** There is no hard game over. You continue as a **rebel remnant**: a small hidden base, scattered units and a few loyal towns, able to hide, rebuild and take territory back. Restoration revolts and ally help (section 13.5) are your routes back. Losing the capital is the shock, the remnant is the continuation. The Chronicle still records it.
+
 Milestones are optional signposts, grouped:
 
 - **Security:** survive N game days without losing a node; deter a Hawk; hold a quiet border with a high-Intent neighbour for 30 days; win a defensive war with no net loss.
@@ -640,9 +649,13 @@ Milestones are optional signposts, grouped:
 - **Conquest and crisis:** take a capital; survive a coalition; recover from the loss of a capital; end a war by treaty on your terms.
 - **Dark:** cross the nuclear line.
 
+**Mix of measures (Justin, 2026-12-01).** Milestones mix **states held**, **years of peace** and **wars deterred** (attacks considered and called off, from the deterrence ledger, section 12.7). They are shown as a **trophy-style list** that you can browse by group, with progress bars. There is no end screen and no forced finish.
+
 Rewards never add power. They unlock scenarios, harder AI settings, cosmetic map themes, entries in the **Chronicle** (a readable timeline of the game, shareable as text) and new region packs to download. This keeps the no pay-to-win and no forced-ending pillars intact.
 
 Scenario setup: region pack, starting state (with its profile), number and personality mix of AI nations, difficulty (AI competence), sandbox tuning options, default speed, opening peace length, real-leader names on or off, and an optional seed. Several save slots hold several games at once.
+
+**Debug and sandbox mode (Justin, 2026-12-01: yes).** A mode can grant resources, skip time or change values. Any game that uses it is permanently flagged **Tuned** (as with the tuning sliders), shown on the save slot and Chronicle, and Tuned games do not count for milestones or comparisons.
 
 ## 16. User interface and experience
 
@@ -1072,8 +1085,8 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 3. *Decided:* Away mode is included as an optional mode so phone alerts can work (lookahead alerts, section 4). *Decided (2026-12-01):* the default cap is 12 hours. Alerts default on in the Android app.
 4. *Decided:* the player picks the starting state and starts with the capital plus a few cities and towns; the home state is safe and the rest must be explored. *Decided (2026-12-01):* the safe opening lasts a week or more of game time.
 5. *Decided:* real leaders are fine for AI nations (section 13.4a). Mitigation: personalities are assigned by the design, a toggle shows generic titles instead, and no real political parties. *Decided (2026-12-01):* current governors only.
-6. **Name.** Keep "Frontline USA", or rename the rebuild (for example "Frontline" or something else)?
-7. **Nuclear weapons.** Allowed with heavy consequences is the plan. Should they be locked behind an explicit "Sandbox: nuclear" setting for players who prefer a conventional game?
+6. *Decided (2026-12-01):* keep the name **Frontline USA**.
+7. *Decided (2026-12-01):* nuclear weapons are available as a deterrent and are not to be used casually. No separate setting; the safeguards are in the design (huge diplomatic and fallout costs, a multi-step launch confirmation, and AI that treats first use as grounds for coalition against the user). Tuning keeps use rare.
 8. **V1 retirement.** Keep `/classic/` indefinitely, or retire it once V2 reaches beta?
 9. *Decided:* selectable AI difficulty and personalities, plus a sandbox tuning mode with sliders (games using it are marked Tuned).
 10. **Hosting for large packs.** If the full pack exceeds the Pages limit, is a free external bucket acceptable for downloads, or must everything stay on GitHub?
@@ -1082,8 +1095,8 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 13. **iOS.** Keep the door open only, or plan an iOS build after Android?
 14. *Decided:* several save slots. Still open: export and import a slot as a file is planned, and cloud sync is not in V2.0.
 
-15. **Art sourcing.** The style is decided (slightly stylised modern military, readable on a phone). *Decided (2026-12-01):* Justin leaves the method to us: whatever gets the best result (original or CC0 art, generated where useful), never copied from the reference game.
-16. **Collecting.** Should resource structures need manual collection taps (as in the references), always collect automatically, or collect manually until an upgrade automates it (the current plan)?
+15. *Decided (2026-12-01):* Justin wants options for design choices, and leaves the method open. Options and a recommendation are in `docs/ART-OPTIONS.md`; placeholder art is used meanwhile and the decision does not block the build.
+16. *Decided (2026-12-01):* collection is **by tap, into a pool that is not capped**. Structures accumulate output while you are away and a tap collects it; nothing is lost to a cap, so a long absence never wastes production. The "collect all" shortcut and automation upgrades from the earlier plan remain optional conveniences, not a requirement.
 17. **Placement depth.** Are the light placement rules (adjacency bonuses, chain explosions, area damage) the right amount, or should the grid be purely cosmetic?
 18. **One structure of each kind or several?** The plan is single instances with levels plus a few capped multi-instance types, which suits a phone. Do you want more building variety per city?
 

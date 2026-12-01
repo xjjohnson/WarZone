@@ -1,0 +1,197 @@
+import '../style.css';
+import './map.css';
+import { decodeGraph, buildAdjacency, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph } from '@frontline/data';
+import { loadTerrain, paintRelief, type TerrainMeta } from './terrain.js';
+import { findRoute, type Route } from './route.js';
+
+const PACK = './packs/pilot/';
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>('map'), ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+
+interface Manifest { bounds: [number, number, number, number]; terrain: TerrainMeta; overlay: string; attribution: string; graph: { file: string } }
+interface Overlay { borders: number[][]; states: { postal: string; name: string; x: number; y: number }[] }
+
+const [man, overlay, gbytes] = await Promise.all([
+  fetch(PACK + 'pack.json').then((r) => r.json() as Promise<Manifest>),
+  fetch(PACK + 'overlay.json').then((r) => r.json() as Promise<Overlay>),
+  fetch(PACK + 'graph.bin').then((r) => r.arrayBuffer()),
+]);
+const t0 = performance.now();
+const g: Graph = decodeGraph(new Uint8Array(gbytes));
+const adj = buildAdjacency(g);
+const loadMs = Math.round(performance.now() - t0);
+const relief = paintRelief(man.terrain, await loadTerrain(PACK, man.terrain));
+$('attr').textContent = man.attribution;
+$('stats').textContent = `${g.header.nodes} nodes, ${g.header.edges} edges, decoded in ${loadMs} ms`;
+
+// ---------- camera ----------
+const cam = { cx: 0, cy: 0, scale: 1 };
+let W = 0, H = 0, dpr = 1, fitScale = 1;
+const [bx0, by0, bx1, by1] = man.bounds;
+function resize(): void {
+  dpr = Math.min(devicePixelRatio, 3); W = innerWidth; H = innerHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  fitScale = Math.min(W / (bx1 - bx0), H / (by1 - by0)) * 0.98;
+}
+function fit(): void { cam.cx = (bx0 + bx1) / 2; cam.cy = (by0 + by1) / 2; cam.scale = fitScale; }
+addEventListener('resize', () => { resize(); dirty = true; });
+resize(); fit();
+const X = (x: number): number => (x - cam.cx) * cam.scale + W / 2;
+const Y = (y: number): number => H / 2 - (y - cam.cy) * cam.scale;
+const zoomF = (): number => cam.scale / fitScale;
+
+// ---------- state ----------
+let view: 'terrain' | 'dash' = 'terrain';
+let routeMode = false, routeFrom = -1, route: Route | null = null;
+let selNode = -1, selEdge = -1;
+let dirty = true;
+const css = (): { dark: boolean } => ({ dark: matchMedia('(prefers-color-scheme: dark)').matches });
+
+// ---------- drawing ----------
+const CLASS_STYLE: { w: number; col: string; minZ: number }[] = [
+  { w: 3.2, col: '#b0302a', minZ: 0 }, { w: 2.2, col: '#d9822b', minZ: 0.8 }, { w: 1.3, col: '#6b5b45', minZ: 1.8 }, { w: 1.6, col: '#3b7ea1', minZ: 0 }, { w: 1, col: '#888', minZ: 3.5 },
+];
+const KIND_NAME = ['Junction', 'City', 'Town', 'Port', 'Airfield', 'Mountain pass'];
+
+function draw(): void {
+  const dark = css().dark, z = zoomF();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = view === 'dash' ? (dark ? '#08121f' : '#dfe6ee') : '#28507a';
+  ctx.fillRect(0, 0, W, H);
+  const m = man.terrain;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.globalAlpha = view === 'dash' ? 0.28 : 1;
+  ctx.drawImage(relief, X(m.x0), Y(m.y1), m.w * m.cell * cam.scale, m.h * m.cell * cam.scale);
+  ctx.globalAlpha = 1;
+  // borders
+  ctx.strokeStyle = view === 'dash' ? (dark ? '#6f89a8' : '#44607f') : '#33271c'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 3]);
+  for (const b of overlay.borders) { ctx.beginPath(); for (let i = 0; i < b.length; i += 2) { const x = X(b[i] as number), y = Y(b[i + 1] as number); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); }
+  ctx.setLineDash([]);
+  // roads, minor first
+  const buckets: number[][] = [[], [], [], [], []];
+  for (let e = 0; e < g.header.edges; e++) (buckets[g.edgeClass[e] as number] as number[]).push(e);
+  for (const cls of [EDGE_CLASS.access, EDGE_CLASS.state, EDGE_CLASS.ferry, EDGE_CLASS.highway, EDGE_CLASS.interstate]) {
+    const st = CLASS_STYLE[cls] as { w: number; col: string; minZ: number };
+    if (z < st.minZ) continue;
+    ctx.strokeStyle = st.col; ctx.lineWidth = st.w * Math.min(1.8, Math.max(0.7, Math.sqrt(z) * 0.8)); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.setLineDash(cls === EDGE_CLASS.ferry ? [5, 4] : []);
+    ctx.beginPath();
+    for (const e of buckets[cls] as number[]) { for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if (route) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 5; ctx.beginPath(); for (const e of route.edges) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); }
+  // state names
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (z < 2.2) { ctx.font = '600 15px "Barlow Semi Condensed", system-ui, sans-serif'; for (const s of overlay.states) label(s.name.toUpperCase(), X(s.x), Y(s.y), 0.65); }
+  // nodes
+  ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif';
+  const labelled: [number, number][] = [];
+  const order = [...Array(g.header.nodes).keys()].filter((i) => g.nodeKind[i] !== NODE_KIND.junction).sort((a, b) => (g.nodePop[b] as number) - (g.nodePop[a] as number));
+  for (const i of order) {
+    const x = X(g.nodeX[i] as number), y = Y(g.nodeY[i] as number);
+    if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    const kind = g.nodeKind[i] as number, pop = g.nodePop[i] as number;
+    if (kind === NODE_KIND.pass) { if (z < 1.2 && selNode !== i) continue; tri(x, y, 6); }
+    else if (kind === NODE_KIND.airfield) { if (z < 2) continue; ctx.fillStyle = '#556'; ctx.fillRect(x - 3, y - 3, 6, 6); }
+    else if (kind === NODE_KIND.port) { if (z < 1.5) continue; ctx.fillStyle = '#1b5e8c'; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke(); }
+    else {
+      if (kind === NODE_KIND.town && z < (pop > 50000 ? 1.4 : 2.6)) continue;
+      const r = kind === NODE_KIND.city ? 3.5 + Math.min(4, Math.log10(Math.max(1e5, pop) / 1e5) * 4) : 2.5;
+      ctx.fillStyle = (g.nodeFlag[i] as number) & NODE_FLAG.capital ? '#ffd24a' : '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+    }
+    const nm = g.header.names[g.nodeName[i] as number] as string;
+    const showLabel = nm && (kind === NODE_KIND.city || (kind === NODE_KIND.town && z > (pop > 50000 ? 1.8 : 3)) || (kind === NODE_KIND.pass && z > 2.2) || ((kind === NODE_KIND.port || kind === NODE_KIND.airfield) && z > 3.5));
+    if (showLabel && !labelled.some(([lx, ly]) => Math.abs(lx - x) < 70 && Math.abs(ly - y) < 14)) { label(nm, x, y - 12, 1); labelled.push([x, y]); }
+    if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
+  }
+  if (routeFrom >= 0) { const x = X(g.nodeX[routeFrom] as number), y = Y(g.nodeY[routeFrom] as number); ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
+  dirty = false;
+}
+function label(t: string, x: number, y: number, alpha: number): void {
+  ctx.globalAlpha = alpha; ctx.lineWidth = 3.5; ctx.strokeStyle = view === 'dash' && !css().dark ? '#fff' : '#000c'; ctx.lineJoin = 'round'; ctx.strokeText(t, x, y);
+  ctx.fillStyle = view === 'dash' && !css().dark ? '#12202e' : '#fff'; ctx.fillText(t, x, y); ctx.globalAlpha = 1;
+}
+function tri(x: number, y: number, r: number): void { ctx.fillStyle = '#7a2d7a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+(function loop(): void { if (dirty) draw(); requestAnimationFrame(loop); })();
+
+// ---------- gestures ----------
+const pts = new Map<number, { x: number; y: number }>();
+let pinch = 0, moved = 0, downAt = 0;
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { moved = 0; downAt = performance.now(); } });
+canvas.addEventListener('pointermove', (e) => {
+  const p = pts.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved += Math.abs(dx) + Math.abs(dy);
+  if (pts.size === 2) {
+    const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
+    const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d;
+  } else { cam.cx -= dx / cam.scale; cam.cy += dy / cam.scale; dirty = true; }
+});
+const up = (e: PointerEvent): void => { const had = pts.has(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (had && pts.size === 0 && moved < 8 && performance.now() - downAt < 600) tap(e.clientX, e.clientY); };
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = 0; });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+function zoomAt(sx: number, sy: number, f: number): void {
+  const ns = Math.max(fitScale * 0.8, Math.min(fitScale * 40, cam.scale * f)), wx = (sx - W / 2) / cam.scale + cam.cx, wy = cam.cy - (sy - H / 2) / cam.scale;
+  cam.scale = ns; cam.cx = wx - (sx - W / 2) / ns; cam.cy = wy + (sy - H / 2) / ns; dirty = true;
+}
+
+// ---------- selection ----------
+function tap(sx: number, sy: number): void {
+  let bestN = -1, bd = 26;
+  for (let i = 0; i < g.header.nodes; i++) {
+    const k = g.nodeKind[i] as number;
+    if (k === NODE_KIND.junction && zoomF() < 4) continue;
+    if (k === NODE_KIND.town && zoomF() < 1.4) continue;
+    if (k === NODE_KIND.airfield && zoomF() < 2 || k === NODE_KIND.port && zoomF() < 1.5 || k === NODE_KIND.pass && zoomF() < 1.2) continue;
+    const d = Math.hypot(X(g.nodeX[i] as number) - sx, Y(g.nodeY[i] as number) - sy);
+    if (d < bd) { bd = d; bestN = i; }
+  }
+  if (routeMode && bestN >= 0) {
+    if (routeFrom < 0 || route) { routeFrom = bestN; route = null; selNode = -1; showCard(`<h3>Route</h3><span class="k">Now tap the destination.</span>`); }
+    else { route = findRoute(g, adj, routeFrom, bestN); selNode = bestN; showRoute(routeFrom, bestN); }
+    dirty = true; return;
+  }
+  selNode = bestN; selEdge = -1;
+  if (bestN < 0) {
+    let be = -1, bed = 14;
+    for (let e = 0; e < g.header.edges; e++) {
+      if ((g.edgeClass[e] as number) === EDGE_CLASS.access && zoomF() < 3.5) continue;
+      if (zoomF() < (CLASS_STYLE[g.edgeClass[e] as number] as { minZ: number }).minZ) continue;
+      for (let k = g.edgeShapeStart[e] as number; k + 1 < (g.edgeShapeStart[e + 1] as number); k++) {
+        const ax = X(g.shapeX[k] as number), ay = Y(g.shapeY[k] as number), bx = X(g.shapeX[k + 1] as number), by = Y(g.shapeY[k + 1] as number);
+        const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((sx - ax) * vx + (sy - ay) * vy) / L2));
+        const d = Math.hypot(sx - (ax + vx * t), sy - (ay + vy * t)); if (d < bed) { bed = d; be = e; }
+      }
+    }
+    selEdge = be;
+  }
+  if (selNode >= 0) showNode(selNode); else if (selEdge >= 0) showEdge(selEdge); else $('card').hidden = true;
+  dirty = true;
+}
+const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
+const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+function showCard(html: string): void { const c = $('card'); c.innerHTML = html; c.hidden = false; }
+function showNode(i: number): void {
+  const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
+  const st = g.nodeState[i] === 255 ? '' : (g.header.states[g.nodeState[i] as number] as string);
+  const deg = (adj.start[i + 1] as number) - (adj.start[i] as number);
+  showCard(`<h3>${nm}</h3><table>${row('Type', KIND_NAME[g.nodeKind[i] as number] + ((g.nodeFlag[i] as number) & NODE_FLAG.capital ? ' (state capital)' : ''))}${st ? row('State', st) : ''}${row('Elevation', `${g.nodeElev[i]} m`)}${(g.nodePop[i] as number) ? row('Population', (g.nodePop[i] as number).toLocaleString()) : ''}${row('Roads here', String(deg))}</table>`);
+}
+const CLASS_NAME = ['Interstate', 'Highway', 'State road', 'Ferry', 'Local access'];
+function showEdge(e: number): void {
+  const len = (g.edgeLen[e] as number) / 1000;
+  showCard(`<h3>${CLASS_NAME[g.edgeClass[e] as number]}</h3><table>${row('Length', `${len.toFixed(1)} km`)}${row('Speed', `${g.edgeSpeed[e]} km/h`)}${row('Climb', `${g.edgeUp[e]} m up, ${g.edgeDown[e]} m down`)}${row('Steepest', `${((g.edgeGrade[e] as number) / 10).toFixed(1)} %`)}${row('At 1:1 time', hm(len / (g.edgeSpeed[e] as number)))}${(g.edgeFlags[e] as number) & EDGE_FLAG.pass ? row('Feature', 'Mountain pass') : ''}</table>`);
+}
+function showRoute(a: number, b: number): void {
+  const nm = (i: number): string => (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number] as string;
+  if (!route) { showCard(`<h3>No route</h3><span class="k">${nm(a)} and ${nm(b)} are not connected by road in this data.</span>`); return; }
+  showCard(`<h3>${nm(a)} to ${nm(b)}</h3><table>${row('Distance', `${route.km.toFixed(0)} km`)}${row('Drive time at 1:1', hm(route.hours))}${row('Total climb', `${route.ascent.toLocaleString()} m`)}${row('Highest point', `${route.highest} m`)}</table><span class="k">A column moving along the roads would take this long in real time.</span>`);
+}
+
+// ---------- toolbar ----------
+document.querySelectorAll<HTMLButtonElement>('#views button[data-v]').forEach((b) => b.addEventListener('click', () => { if (b.disabled) return; view = b.dataset['v'] as 'terrain' | 'dash'; document.querySelectorAll('#views button').forEach((x) => x.classList.toggle('on', x === b)); dirty = true; }));
+$('route').addEventListener('click', () => { routeMode = !routeMode; $('route').classList.toggle('on', routeMode); routeFrom = -1; route = null; if (routeMode) showCard('<h3>Route</h3><span class="k">Tap two places to see the road distance and drive time.</span>'); else $('card').hidden = true; dirty = true; });
+$('fit').addEventListener('click', () => { fit(); dirty = true; });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { dirty = true; });
+(window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; } };

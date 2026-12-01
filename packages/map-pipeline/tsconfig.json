@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "composite": false, "declaration": false, "emitDeclarationOnly": false, "noEmit": true, "allowImportingTsExtensions": true, "lib": ["ES2023"], "types": ["node"], "module": "ESNext", "moduleResolution": "Bundler", "resolveJsonModule": true, "erasableSyntaxOnly": true },
+  "include": ["src"]
+}
