@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frontline V2 Start and Base Mockups</title>
+<style>
+:root{--bg:#eef1ee;--fg:#15201a;--muted:#566960;--card:#fff;--line:#d2dbd5;--accent:#1d6b47;--accent-fg:#fff;
+--g0:#0a100d;--g1:#111a16;--g2:#192520;--gl:#2a3b32;--gt:#e8f1ec;--gd:#8ea599;--gold:#f2b83b;--blue:#4aa8ff;--red:#ff5d4f;--grn:#55e08c;--steel:#9db3c4;--amber:#ffa43a;
+--f:'Barlow Semi Condensed','Segoe UI',system-ui,sans-serif;--m:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0a100d;--fg:#e4ede7;--muted:#8da297;--card:#121b16;--line:#24332b;--accent:#5fcf8f;--accent-fg:#06130c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 var(--f);padding:20px 16px 48px}
+.wrap{max-width:1100px;margin:auto}
+h1{font-size:30px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.02em}
+.lede{color:var(--muted);margin:0 0 14px;max-width:60ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;font:600 15px var(--f);text-transform:uppercase;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;border-radius:6px;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stage{display:flex;flex-wrap:wrap;gap:24px 32px;justify-content:center;align-items:flex-start}
+.notes{flex:1 1 280px;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.notes h2{margin:0 0 6px;font-size:22px;text-transform:uppercase}
+.notes p{color:var(--muted);margin:0 0 8px}.notes ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.q{margin-top:28px}.q h2{text-transform:uppercase}
+.fig figcaption{font:12px var(--m);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 4px}
+.fig{margin:0}
+.phone{position:relative;width:360px;height:740px;border-radius:34px;overflow:hidden;background:var(--g0);color:var(--gt);font-size:13px;box-shadow:0 0 0 9px #161e1a,0 0 0 10px #34453c,0 16px 36px rgba(0,0,0,.35);user-select:none}
+.phone *{box-sizing:border-box}
+.sys{position:absolute;top:0;left:0;right:0;height:26px;display:flex;justify-content:space-between;padding:6px 20px;font:11px var(--m);color:var(--gd);z-index:30}
+.bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;z-index:20}
+.top{top:30px}.bot{bottom:10px}
+.chip{background:rgba(10,16,13,.82);border:1px solid var(--gl);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.2}
+.chip b{display:block;font-size:13px}
+.btn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;border:1px solid var(--gl);background:rgba(25,37,32,.92);border-radius:8px;font:600 14px var(--f);text-transform:uppercase;color:var(--gt)}
+.btn.go{background:var(--grn);color:#06130c;border-color:var(--grn)}.btn.red{background:var(--red);color:#1a0604;border-color:var(--red)}.btn.gold{background:var(--gold);color:#1a1200;border-color:var(--gold)}
+.sv{position:absolute;inset:0;width:100%;height:100%}
+.mini{position:absolute;left:8px;top:72px;width:84px;height:84px;border:1px solid var(--gl);border-radius:6px;background:#0d1511;z-index:20;overflow:hidden}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:rgba(14,22,18,.96);border-top:1px solid var(--gl);border-radius:16px 16px 0 0;padding:12px;z-index:20}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bar2{height:6px;border-radius:3px;background:#22302a;overflow:hidden}.bar2 i{display:block;height:100%}
+.mut{color:var(--gd)}.mono{font-family:var(--m)}
+table.t{width:100%;border-collapse:collapse;font-size:12px}table.t td,table.t th{padding:5px 4px;border-bottom:1px solid var(--gl);text-align:left}table.t th{color:var(--gd);font-weight:500}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;font:11px var(--m);border:1px solid var(--gl)}
+.sc{overflow-y:auto;position:absolute;inset:26px 0 0 0;padding:10px 12px 24px;scrollbar-width:none}
+@keyframes pulse{50%{opacity:.35}}.pl{animation:pulse 1.2s infinite}
+@keyframes fire{0%{stroke-dashoffset:40}100%{stroke-dashoffset:0}}.tr{stroke-dasharray:6 34;animation:fire 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.pl,.tr{animation:none}}
+</style></head><body><div class="wrap">
+<h1>Frontline V2 · Start game, base art, speed</h1>
+<p class="lede">Design exploration only, no game code. Phone-sized (360×740). Tap a tab. Start screens, two base art styles, tucked speed control.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<main id="main"></main>
+</div>
+<style>.pill{display:inline-block;padding:2px 8px;border-radius:10px;font:11px var(--m);background:#22302a}.card{background:#15201b;border:1px solid var(--gl);border-radius:10px;padding:9px;margin-bottom:8px}.h{font-size:16px;font-weight:700}.btn.s{min-height:38px;font-size:11px;padding:0 2px}.g{color:var(--grn)}.r{color:var(--red)}.a{color:var(--amber)}</style>
+<script>
+const $=s=>document.querySelector(s);
+const ph=i=>`<div class="phone"><div class="sys"><span>9:41</span><span>5G 84%</span></div>${i}</div>`;
+const fig=(c,i)=>`<figure class="fig"><figcaption>${c}</figcaption>${i}</figure>`;
+const notes=(h,p,li)=>`<div class="notes"><h2>${h}</h2><p>${p}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+const bar=(v,c)=>`<div class="bar2"><i style="width:${v*100}%;background:${c||'var(--grn)'}"></i></div>`;
+const pips=(n,t=5)=>Array.from({length:t},(_,i)=>`<span style="display:inline-block;width:14px;height:6px;border-radius:2px;margin-right:2px;background:${i<n?'#55e08c':'#22302a'}"></span>`).join('');
+
+/* ---- START ---- */
+const STATES=[['Colorado','Beginner pick','Mountains, passes, food, defensible',[4,3,3,2,5],'#c58bff'],['Texas','Big, industry','Ports, oil, flat, many borders',[5,4,5,5,2],'#ff5d4f'],['Louisiana','Ports','Delta ports, trade, weak interior',[5,2,3,3,2],'#55e08c'],['Oklahoma','Central','Plains, wind, open borders',[2,3,3,4,2],'#f2b83b'],['Utah','Mountains','Passes, minerals, isolated',[1,3,2,2,5],'#4aa8ff']];
+function startPick(){return fig('Pick your starting state',ph(`<div class="sc"><div class="row"><span class="h">New game</span><span class="mut">1 of 3</span></div><div class="mut" style="margin:2px 0 8px">Pick a starting state. You begin with the capital plus a few cities and towns. Home is safe for a week.</div>
+<div class="row" style="margin-bottom:8px"><div class="btn s">🎲 Random</div><div class="btn s gold">Beginner: Colorado</div></div>
+${STATES.map((s,i)=>`<div class="card" style="${i==0?'border-color:var(--gold)':''}"><div class="row"><div style="display:flex;gap:8px;align-items:center"><svg width="30" height="30" viewBox="-15 -15 30 30"><path d="M0 -14L12 -7V7L0 14L-12 7V-7z" fill="#0d1511" stroke="${s[4]}" stroke-width="2.5"/></svg><div><b>${s[0]}</b><div class="mut" style="font-size:12px">${s[1]}</div></div></div><span class="mut">${i==0?'●':'○'}</span></div><div class="mut" style="font-size:12px;margin:5px 0">${s[2]}</div><div class="row" style="font-size:11px"><span class="mut">Ports ${pips(s[3][0])}</span><span class="mut">Industry ${pips(s[3][1])}</span></div><div class="row" style="font-size:11px;margin-top:3px"><span class="mut">Food ${pips(s[3][2])}</span><span class="mut">Defence ${pips(s[3][4])}</span></div></div>`).join('')}
+<div class="btn go" style="flex:none;margin-top:4px">Next: opponents</div></div>`))}
+function startRules(){return fig('Opponents and difficulty',ph(`<div class="sc"><div class="row"><span class="h">New game</span><span class="mut">2 of 3</span></div>
+<div class="card"><b>AI difficulty</b><div class="mut" style="font-size:12px;margin:2px 0 6px">Changes how well AI plays, never its income.</div><div class="row"><div class="btn s">Relaxed</div><div class="btn s" style="background:var(--gold);color:#1a1200">Standard</div><div class="btn s">Sharp</div><div class="btn s">Ruthless</div></div></div>
+<div class="card"><b>AI pace</b><div class="row" style="margin-top:6px"><div class="btn s" style="background:var(--gold);color:#1a1200">Slow and deliberate</div><div class="btn s">Aggressive</div></div></div>
+<div class="card"><b>AI personalities</b><div class="mut" style="font-size:12px;margin:2px 0 6px">Hawk, Opportunist, Fortress, Diplomat, Merchant, Wildcard.</div><div class="row"><div class="btn s" style="background:var(--gold);color:#1a1200">Random mix</div><div class="btn s">Choose per nation</div></div></div>
+<div class="card"><b>Clock</b><div class="row" style="margin-top:6px"><div class="btn s" style="background:var(--gold);color:#1a1200">Live (world runs while closed)</div><div class="btn s">Paused when closed</div></div><div class="mut" style="font-size:12px;margin-top:4px">Away mode uses standing orders only, max 12 hours.</div></div>
+<div class="card" style="opacity:.85"><div class="row"><b>Sandbox tuning</b><span class="pill a">marks game Tuned</span></div><div class="mut" style="font-size:12px">Sliders for AI aggression, income and start stock. Tuned games earn no milestones.</div></div>
+<div class="row"><div class="btn s">Back</div><div class="btn s go">Next: save slot</div></div></div>`))}
+function startSlots(){return fig('Save slots and begin',ph(`<div class="sc"><div class="row"><span class="h">Continue or begin</span></div>
+${[['Slot 1 · Colorado','Day 14 · Standard · 1:1','12,480 power · last played today'],['Slot 2 · Texas (Tuned)','Day 3 · Sharp','4,210 power · 2 days ago'],['Slot 3','Empty','']].map((s,i)=>`<div class="card"><div class="row"><b>${s[0]}</b><span class="mut">${i<2?'Continue ›':'New ›'}</span></div><div class="mut" style="font-size:12px">${s[1]}</div><div class="mut" style="font-size:12px">${s[2]}</div></div>`).join('')}
+<div class="card" style="border-color:var(--grn)"><b>Ready: Colorado · Standard · Live</b><div class="mut" style="font-size:12px">Home safe 7 days. Your neighbours: Utah, Wyoming, Nebraska, Kansas, Oklahoma, New Mexico.</div></div><div class="btn go" style="flex:none">Begin in Denver</div></div>`))}
+function viewStart(){return `<section class="stage">${startPick()}${startRules()}${startSlots()}${notes('Start game','Three steps: state, rules, save slot.',['State cards show profile pips (ports, industry, food, defence) and a plain description.','Random and Beginner (Colorado) picks.','Difficulty never changes AI income. Tuned games are marked.','Live clock and Away mode explained at pick time.'])}</section>`}
+
+/* ---- BASE ART ---- */
+const P=(pts)=>pts.map(p=>p.join(',')).join(' ');
+function box(cx,cy,w,d,h,top,left,right,roof){ // iso box; w,d half extents along x/y axes (screen: x-axis goes right-down)
+ const A=[cx,cy-h],B=[cx+w,cy-h+d*0.5+0],C=[cx,cy-h+d],D=[cx-w,cy-h+d*0.5];
+ const pr=(x,y)=>[x,y];
+ const top4=[[cx,cy-d*.5-h],[cx+w,cy-h],[cx,cy+d*.5-h],[cx-w,cy-h]];
+ const l=[[cx-w,cy-h],[cx,cy+d*.5-h],[cx,cy+d*.5],[cx-w,cy]];
+ const r=[[cx+w,cy-h],[cx,cy+d*.5-h],[cx,cy+d*.5],[cx+w,cy]];
+ return `<polygon points="${P(l)}" fill="${left}"/><polygon points="${P(r)}" fill="${right}"/><polygon points="${P(top4)}" fill="${top}"/>${roof||''}`}
+const wins=(cx,cy,w,h,rows,c='#cfe6ff')=>Array.from({length:rows},(_,i)=>`<path d="M${cx-w+4} ${cy-h+6+i*7}l${w*.9} ${w*.45}" stroke="${c}" stroke-width="2.4" opacity=".75" stroke-dasharray="3 3"/>`).join('');
+const tree=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><ellipse cy="2" rx="6" ry="3" fill="#0004"/><rect x="-1" y="-6" width="2" height="8" fill="#4a3a28"/><circle cy="-11" r="7" fill="#2f5a34"/><circle cx="-3" cy="-13" r="4" fill="#3f7a44"/></g>`;
+const tankI=(x,y,c)=>`<g transform="translate(${x} ${y})"><ellipse cy="3" rx="11" ry="4" fill="#0005"/><polygon points="-9,0 0,-5 9,0 0,5" fill="${c}"/><polygon points="-9,0 0,5 0,8 -9,3" fill="#00000033"/><polygon points="9,0 0,5 0,8 9,3" fill="#00000055"/><polygon points="-4,-1 0,-4 4,-1 0,2" fill="#ffffff22"/><path d="M0 -2L12 -7" stroke="${c}" stroke-width="2.4"/></g>`;
+function baseA(mode){ // Style A: clean stylised low-poly modern base
+ const T='#5f7a6a',L='#3e5448',R='#2e4037';
+ return `<svg class="sv" viewBox="0 0 360 740"><defs><linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#32503a"/><stop offset="1" stop-color="#1d3024"/></linearGradient></defs><rect width="360" height="740" fill="#142019"/>
+ <polygon points="180,120 345,240 180,380 15,240" fill="url(#gA)" stroke="#9db3a6" stroke-width="2"/>
+ <polygon points="15,240 180,380 180,402 15,262" fill="#1a2a21"/><polygon points="345,240 180,380 180,402 345,262" fill="#10190f"/>
+ <polygon points="180,150 305,243 180,350 55,243" fill="#2c4233" opacity=".8"/>
+ <path d="M90 243L180 175L270 243L180 318z" fill="none" stroke="#7a8a7f" stroke-width="7" opacity=".55"/><path d="M180 175V318M90 243H270" stroke="#7a8a7f" stroke-width="5" opacity=".4"/>
+ ${tree(60,225,.9)}${tree(70,250,.8)}${tree(300,225,.9)}${tree(290,255,.8)}${tree(120,330,.9)}
+ ${box(180,255,26,26,40,'#8c6a6a','#5a3e3e','#442e2e')}${wins(180,255,26,40,4,'#ffd3a0')}
+ ${box(120,248,22,18,26,T,L,R)}${wins(120,248,22,26,3)}
+ ${box(240,255,22,18,26,T,L,R)}${wins(240,255,22,26,3)}
+ ${box(180,305,24,20,22,T,L,R)}${box(118,290,20,16,16,'#6a7e6f','#44594c','#334439')}
+ <g><polygon points="248,300 266,309 248,318 230,309" fill="#394a40"/><text x="248" y="312" text-anchor="middle" font-size="9" fill="#e8f1ec" font-weight="700">H</text></g>
+ ${tankI(200,330,'#6fa07a')}${tankI(158,340,'#6fa07a')}
+ <g stroke="#cfe6ff" stroke-width="1.6"><path d="M150 195l0 -22M150 195l12 -10"/><circle cx="150" cy="172" r="3" fill="#ff5d4f" class="pl"/></g>
+ <path d="M30 244 L180 132 L330 244" stroke="#8ea599" stroke-width="2" stroke-dasharray="2 5" fill="none"/>
+ </svg>`}
+function baseB(mode){ // Style B: warm painterly, soft lighting, more detail
+ const T='#b9ad90',L='#8d8266',R='#6d6450';
+ return `<svg class="sv" viewBox="0 0 360 740"><defs><radialGradient id="gB" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#6f8a4a"/><stop offset="1" stop-color="#3b5030"/></radialGradient><linearGradient id="sh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient></defs><rect width="360" height="740" fill="#26331f"/>
+ <polygon points="180,115 350,240 180,385 10,240" fill="url(#gB)" stroke="#d8cfa8" stroke-width="3"/>
+ <polygon points="10,240 180,385 180,410 10,265" fill="#3a2e22"/><polygon points="350,240 180,385 180,410 350,265" fill="#2a2018"/>
+ <path d="M70 243L180 160L290 243L180 330z" fill="#8f8466" opacity=".55"/><path d="M180 160V330M70 243H290" stroke="#6d6450" stroke-width="6" opacity=".5"/>
+ ${[...Array(10)].map((_,i)=>`<circle cx="${70+i*24}" cy="${i%2?318:182}" r="3" fill="#caa86a"/>`).join('')}
+ ${tree(50,230,1)}${tree(66,250,.9)}${tree(310,230,1)}${tree(296,258,.9)}${tree(120,345,1)}${tree(250,345,1)}
+ ${box(180,252,28,28,46,'#a89870','#7d6a55','#5c4c3d')}${wins(180,252,28,46,5,'#ffe6a8')}<polygon points="180,206 208,220 180,234 152,220" fill="#7a3a30"/>
+ ${box(118,250,24,20,30,T,L,R)}${wins(118,250,24,30,3,'#ffe6a8')}<polygon points="118,220 142,232 118,244 94,232" fill="#8a4a38"/>
+ ${box(242,254,24,20,30,T,L,R)}${wins(242,254,24,30,3,'#ffe6a8')}<polygon points="242,224 266,236 242,248 218,236" fill="#8a4a38"/>
+ ${box(180,310,26,22,24,T,L,R)}<polygon points="180,286 206,299 180,312 154,299" fill="#7a3a30"/>
+ <ellipse cx="248" cy="318" rx="20" ry="9" fill="#555" /><text x="248" y="321" text-anchor="middle" font-size="9" fill="#fff" font-weight="700">H</text>
+ ${tankI(200,338,'#8a9a5a')}${tankI(158,346,'#8a9a5a')}
+ <polygon points="180,115 350,240 180,385 10,240" fill="url(#sh)" opacity=".4"/>
+ </svg>`}
+function baseScr(styleFn,title){return fig(title,ph(`${styleFn()}
+ <div class="bar top"><div class="chip" style="flex:1"><div class="row mono" style="font-size:11px"><span>$ 48.2k <span class="g">+312/h</span></span><span>👥 6.1k</span><span>⛽ 61%</span></div><div class="row" style="margin-top:3px"><span class="mut">Power</span><b>12,480</b></div></div></div>
+ <div class="bar" style="top:90px"><div class="chip" style="flex:1"><div class="row"><b>★ Austin · capital</b><span class="pill">Tier 1</span></div></div></div>
+ <g></g><div class="bar" style="bottom:62px"><div class="btn s">Collect all</div><div class="btn s">Build</div><div class="btn s gold">Deploy out ▸</div></div><div class="bar bot"><div class="btn s">Map</div><div class="btn s" style="background:var(--grn);color:#06130c">Cities</div><div class="btn s">Forces</div><div class="btn s">Economy</div><div class="btn s">Research</div></div>`))}
+function viewBase(){return `<section class="stage">${baseScr(baseA,'Base style A · clean modern low-poly')}${baseScr(baseB,'Base style B · warm painted, more detail')}${notes('Better-looking base','Two directions for the pre-rendered 2.5D compound. Both are placeholder vector art; the final is delivered as sprite art packs.',['<b>A Clean modern:</b> cool greens, readable shapes, matches the map HUD and counters. Cheaper to make.','<b>B Warm painted:</b> richer light, roofs, lit windows, paths; more charm, more art cost.','Both: walled compound, towers, hangar and helipad, vehicles, trees, soft shading.','Original art only, modern military buildings.'])}</section>`}
+
+/* ---- SPEED ---- */
+function speed(open){return fig('Speed control '+(open?'open':'collapsed'),ph(`<svg class="sv" viewBox="0 0 360 740"><rect width="360" height="740" fill="#2a3a2a"/><path d="M110 0L130 140L170 300L130 480L190 740" stroke="#3b6b8a" stroke-width="7" fill="none"/><path d="M0 330C90 300 170 360 250 320S340 290 360 300" stroke="#8a7a55" stroke-width="3" fill="none"/></svg>
+<div class="bar top"><div class="chip" style="flex:1"><div class="row mono" style="font-size:11px"><span>$ 48.2k</span><span>👥 6.1k</span><span>⛽ 61%</span></div></div></div>
+<div class="bar" style="top:90px;left:auto;right:8px;width:auto;flex-direction:column;align-items:flex-end;gap:6px"><div class="chip mono">Day 14 · 09:42</div><div class="chip" style="border-color:var(--grn);color:var(--grn);min-width:90px;text-align:center;font-weight:700">▶ 1:1 ${open?'▴':'▾'}</div>
+${open?`<div class="chip" style="display:grid;gap:6px;padding:8px;width:150px">${['4:1','15:1','60:1','240:1'].map(x=>`<div class="btn s" style="min-height:40px">${x}</div>`).join('')}<div class="btn s gold" style="min-height:40px">Skip to next event ▸</div><div class="btn s">⏸ Pause</div></div>`:''}</div>
+<div class="bar bot"><div class="btn s">Map</div><div class="btn s">Forces</div><div class="btn s">Diplo</div><div class="btn s">Intel</div><div class="btn s">Cities</div></div>`))}
+function viewSpeed(){return `<section class="stage">${speed(false)}${speed(true)}${notes('Tucked speed control','One button shows the current speed. Tap to open the rest.',['Collapsed: shows speed (1:1) next to the clock, frees the bottom of the map.','Open: 4:1, 15:1, 60:1, 240:1, Skip to next event, Pause.','Warns before high speeds if enemy contacts are near, and auto-drops to 1:1 on contact.'])}</section>`}
+
+const VIEWS={'Start game':viewStart,'Base art':viewBase,'Speed control':viewSpeed};
+const names=Object.keys(VIEWS);
+function show(n){$('#main').innerHTML=VIEWS[n]();document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.textContent===n));try{location.hash=encodeURIComponent(n)}catch(e){}}
+$('#tabs').innerHTML=names.map(n=>`<button role="tab">${n}</button>`).join('');
+$('#tabs').onclick=e=>{if(e.target.tagName==='BUTTON')show(e.target.textContent)};
+show(names.find(n=>n===decodeURIComponent(location.hash.slice(1)))||names[0]);
+</script></body></html>
