@@ -27,6 +27,8 @@ export const FORGET_TICKS = 7200;
 /** A unit standing still shows less of itself (design 6.4). */
 export const STILL_SIGNATURE = 0.6;
 /** A unit counts as standing on a site (and uses its horizon table) within this many metres of the node. */
+/** A unit standing still in the deepest canyon shows this much less of itself (design 6.4). */
+export const CANYON_HIDE = 0.4;
 export const SITE_M = 1500;
 
 export function contactsOf(w: World, owner: number): Map<number, Contact> {
@@ -54,7 +56,8 @@ export function sense(w: World): void {
       if (to === owner) continue;
       const tk = KINDS[w.kind[t] as number];
       if (!tk) continue;
-      const sig = w.routes[t] ? 1 : STILL_SIGNATURE, range = ok.sight * sig, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
+      const tn0 = w.node[t] as number, hide = !w.routes[t] && tn0 >= 0 && w.nav?.rugged ? 1 - CANYON_HIDE * w.nav.rugged(tn0) : 1;
+      const sig = (w.routes[t] ? 1 : STILL_SIGNATURE) * hide, range = ok.sight * sig, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
       if (d > range) continue;
       // a sensor standing on a site with a horizon table cannot see over a ridge (design 6.3)
       if (w.nav?.los && w.nav.nodeElev && d > 1000) {
