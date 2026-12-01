@@ -16,7 +16,7 @@ export type { Command, Snapshot, ToWorker, FromWorker } from './protocol.js';
 export { SUPPLY_KM, SUPPLY_EVERY, PASS_CLOSE_M, WORK_TICKS, ENGINEER, dayOfYear, winter, inSupply, burnPerM } from './supply.js';
 export type { BattleEvent } from './combat.js';
 export { BLAST_M, BLAST_DAMAGE, MISSILE_STRENGTH, detonate, NAVAL_ENGAGE_M, SAM_RANGE_M, SAM_DAMAGE, samFire, engage, ENGAGE_M, RATE, BROKEN, ENTRENCH_TICKS, ENTRENCH_MAX, alive, broken, dugIn } from './combat.js';
-export { placeAt, CAPTURE_TICKS, REVOLT_TICKS, NEAR_M } from './places.js';
+export { placeAt, CAPTURE_TICKS, REVOLT_TICKS, NEAR_M, TIER_NAMES, CORE, MID, SMALL, AIRFIELD, PORT, BASE, CORE_POP, MID_POP, BUY_REP, HOLDER_REP, LOCAL_M, SITE_PRICE, tierOf, placeTier, priceOf, saleWhy, placeRep, placePrice, buyWhy } from './places.js';
 export type { Place } from './places.js';
 export { catchChance, spiesTick, MODES, RISK, HOUR_TICKS, OBSERVE_RADIUS_M } from './spies.js';
 export type { Agent, Incident, Mode } from './spies.js';

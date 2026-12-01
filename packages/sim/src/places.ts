@@ -2,9 +2,95 @@
 // are tracked. Fighting near a place wears its Integrity down, a hostile ground unit that holds it unopposed
 // takes it, damaged places rebuild slowly, and a captured place with no garrison for a day rises back to its first owner.
 import { fights, alive, broken } from './combat.js';
+import { repOf } from './awareness.js';
+import type { Nav } from './nav.js';
 import type { World } from './world.js';
 
-export interface Place { owner: number; first: number; integrity: number; occ: number; empty: number }
+/** `rep` holds the locals' own view of nations where it differs from their state's (design 6.0c: small towns carry local reputation). */
+export interface Place { owner: number; first: number; integrity: number; occ: number; empty: number; rep?: Record<number, number> }
+
+/**
+ * Place tiers (design 6.0c, Justin 2026-12-01): core cities are a state's main ones and never for sale; mid cities,
+ * airfields, ports and military bases can be bought; small towns are cheap and carry local reputation.
+ * Graph node kinds: 1 city, 2 town, 3 port, 4 airfield, 6 military base (0 junctions and 5 passes are not places).
+ */
+export const TIER_NAMES = ['Core city', 'City', 'Town', 'Airfield', 'Port', 'Military base'] as const;
+export const CORE = 0, MID = 1, SMALL = 2, AIRFIELD = 3, PORT = 4, BASE = 5;
+export const CORE_POP = 500000, MID_POP = 50000, CAPITAL_FLAG = 1;
+export function tierOf(kind: number, pop: number, flag: number): number {
+  if (kind === 3) return PORT;
+  if (kind === 4) return AIRFIELD;
+  if (kind === 6) return BASE;
+  if (kind !== 1 && kind !== 2) return -1;
+  return pop > CORE_POP || (flag & CAPITAL_FLAG) ? CORE : pop >= MID_POP ? MID : SMALL;
+}
+export const placeTier = (nav: Nav, node: number): number => tierOf(nav.nodeKind?.[node] ?? 0, nav.nodePop?.[node] ?? 0, nav.nodeFlag?.[node] ?? 0);
+
+/** Prices in millions: a city or town about $1M per thousand people (at least $5M), sites a flat price. */
+export const SITE_PRICE: Record<number, number> = { [AIRFIELD]: 120, [PORT]: 80, [BASE]: 250 };
+/** A buyer needs local reputation of at least BUY_REP, and the locals must have turned on their holder (below HOLDER_REP). */
+export const BUY_REP = 50, HOLDER_REP = 40;
+/** A town's own reputation sets what its locals tell you within this distance (awareness). */
+export const LOCAL_M = 15000;
+/**
+ * Price in millions: by size, scaled by Integrity (a ruin sells at half price) and by the locals' view of the buyer
+ * (x1 at BUY_REP down to x0.75 at 100, so a popular buyer gets a discount).
+ */
+export function priceOf(tier: number, pop: number, integrity: number, buyerRep: number): number {
+  const base = SITE_PRICE[tier] ?? Math.max(5, pop / 1000);
+  return Math.round(base * (0.5 + (0.5 * Math.max(0, Math.min(100, integrity))) / 100) * (1.25 - Math.max(BUY_REP, Math.min(100, buyerRep)) / 200));
+}
+/** Why a sale cannot happen, in the player's words, or null. Shared by the sim and the place card. */
+export function saleWhy(o: { tier: number; owner: number; buyer: number; buyerRep: number; holderRep: number; funds: number; price: number; occ: number }): string | null {
+  if (o.tier < 0) return 'Only cities, towns, airfields, ports and military bases change hands.';
+  if (o.owner < 0) return 'Nobody holds it yet.';
+  if (o.owner === o.buyer) return 'It is already yours.';
+  if (o.tier === CORE) return 'Core cities are never for sale: they change hands only by war or a peace deal.';
+  if (o.occ > 0) return 'Troops are taking it: no sale while it is being fought over.';
+  if (o.buyerRep < BUY_REP) return `The locals do not want you: their view of you is ${Math.round(o.buyerRep)}, a sale needs ${BUY_REP}.`;
+  if (o.holderRep >= HOLDER_REP) return `The locals are content with their holder (${Math.round(o.holderRep)}); a place sells only once that falls below ${HOLDER_REP}.`;
+  if (o.funds < o.price) return `It costs $${o.price}M and you have $${Math.round(o.funds)}M.`;
+  return null;
+}
+
+const stateOfNode = (nav: Nav, node: number): number => (nav.nodeState?.[node] ?? 255) as number;
+/** The locals' view of a nation at a place: its own value if one was set, else its state's. */
+export function placeRep(w: World, node: number, nation: number): number {
+  const own = w.places.get(node)?.rep?.[nation];
+  return own ?? (w.nav ? repOf(w, nation, stateOfNode(w.nav, node)) : 0);
+}
+export function placePrice(w: World, node: number, buyer: number): number {
+  const nav = w.nav as Nav, p = w.places.get(node);
+  return priceOf(placeTier(nav, node), nav.nodePop?.[node] ?? 0, p?.integrity ?? 100, placeRep(w, node, buyer));
+}
+export function buyWhy(w: World, buyer: number, node: number): string | null {
+  const nav = w.nav; if (!nav || node < 0 || node >= nav.nodeX.length) return 'No such place.';
+  const p = w.places.get(node);
+  return saleWhy({ tier: placeTier(nav, node), owner: p ? p.owner : -1, buyer, buyerRep: placeRep(w, node, buyer), holderRep: p ? placeRep(w, node, p.owner) : 100, funds: w.funds.get(buyer) ?? 0, price: placePrice(w, node, buyer), occ: p?.occ ?? 0 });
+}
+/** The buyer pays the holder and the place is the buyer's for good (a lawful sale: no revolt back to the seller). */
+export function buy(w: World, buyer: number, node: number): void {
+  const p = w.places.get(node) as Place, price = placePrice(w, node, buyer);
+  w.funds.set(buyer, (w.funds.get(buyer) ?? 0) - price); w.funds.set(p.owner, (w.funds.get(p.owner) ?? 0) + price);
+  p.owner = buyer; p.first = buyer; p.occ = 0; p.empty = 0;
+}
+/** Hand a place to another nation for nothing (letting an unhappy town go can cost less than holding it). */
+export function cede(w: World, owner: number, node: number, to: number): boolean {
+  const p = w.places.get(node);
+  if (!p || p.owner !== owner || to === owner || to < 0 || p.occ > 0) return false;
+  p.owner = to; p.first = to; p.occ = 0; p.empty = 0; return true;
+}
+/** A nation that holds a state owns every place in it nobody holds yet (cities, towns, airfields, ports, bases). */
+export function claimState(w: World, owner: number, state: number): void {
+  const nav = w.nav; if (!nav?.nodeState) return;
+  for (let n = 0; n < nav.nodeX.length; n++) if (nav.nodeState[n] === state && placeTier(nav, n) >= 0 && !w.places.has(n)) w.places.set(n, { owner, first: owner, integrity: 100, occ: 0, empty: 0 });
+}
+/** Places with their own local reputation, as [x, y, place] for the awareness sweep. */
+export function localPlaces(w: World): [number, number, Place][] {
+  const nav = w.nav, out: [number, number, Place][] = []; if (!nav) return out;
+  for (const [n, p] of w.places) if (p.rep) out.push([nav.nodeX[n] as number, nav.nodeY[n] as number, p]);
+  return out;
+}
 
 export const NEAR_M = 2500, FIGHT_M = 3000;
 /** Hours a hostile unit must hold a place unopposed, scaled by population (small towns fall sooner). */
@@ -25,6 +111,7 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
     let fought = 0, mine = 0, hostile = 0;
     for (let i = 0; i < w.count; i++) {
       if (!alive(w, i) || !fights(w.kind[i] as number) || (w.carrier[i] as number) >= 0) continue;
+      if (Math.abs((w.x[i] as number) - px) > FIGHT_M || Math.abs((w.y[i] as number) - py) > FIGHT_M) continue;
       const d = Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py);
       if (d <= FIGHT_M) fought += lost[i] as number;
       if (d <= NEAR_M && !broken(w, i)) { if (w.owner[i] === p.owner) mine++; else hostile++; }

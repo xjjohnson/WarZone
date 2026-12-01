@@ -3,6 +3,7 @@ import type { Command, Snapshot } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
 import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
 import type { Place } from './places.js';
+import { claimState, buyWhy, buy, cede, placeRep } from './places.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
@@ -62,6 +63,8 @@ export interface World {
   carrier: Int32Array; busy: Int32Array; unloading: Uint8Array;
   /** Home awareness (design 6.1a): states each nation holds, and the locals' reputation of each nation per state (0 to 100). Saved. */
   held: Map<number, Set<number>>; rep: Map<number, Map<number, number>>;
+  /** Treasury of each nation in millions (design 6.0c; the full budget arrives with the economy, Phase 4). Saved. */
+  funds: Map<number, number>;
   workEdge: Int32Array;
   workLeft: Int32Array;
   depots: [number, number][];
@@ -93,7 +96,7 @@ export function createWorld(seed: number): World {
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
-    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), held: new Map(), rep: new Map(), carrier: new Int32Array(CAP).fill(-1), busy: new Int32Array(CAP), unloading: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
+    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), held: new Map(), rep: new Map(), funds: new Map(), carrier: new Int32Array(CAP).fill(-1), busy: new Int32Array(CAP), unloading: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
     depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(), reports: [], agents: [], counterintel: new Map(), incidents: [], nextAgent: 1,
   };
 }
@@ -143,7 +146,11 @@ export function step(w: World): void {
   for (const c of w.queue) {
     // a unit aboard a transport takes no orders of its own until it is unloaded
     if ('unit' in c && c.unit >= 0 && c.unit < w.count && aboard(w, c.unit)) continue;
-    if (c.type === 'hold') { const s = w.held.get(c.owner) ?? new Set<number>(); if (c.held) s.add(c.state); else s.delete(c.state); w.held.set(c.owner, s); continue; }
+    if (c.type === 'hold') { const s = w.held.get(c.owner) ?? new Set<number>(); if (c.held) { s.add(c.state); claimState(w, c.owner, c.state); } else s.delete(c.state); w.held.set(c.owner, s); continue; }
+    if (c.type === 'buy') { if (!buyWhy(w, c.owner, c.node)) buy(w, c.owner, c.node); continue; }
+    if (c.type === 'cede') { cede(w, c.owner, c.node, c.to); continue; }
+    if (c.type === 'funds') { w.funds.set(c.owner, Math.max(0, c.value)); continue; }
+    if (c.type === 'placeRep') { const p = w.places.get(c.node); if (p) { p.rep = { ...(p.rep ?? {}), [c.nation]: Math.max(0, Math.min(100, c.value)) }; } continue; }
     if (c.type === 'reputation') { const m = w.rep.get(c.nation) ?? new Map<number, number>(); m.set(c.state, Math.max(0, Math.min(100, c.value))); w.rep.set(c.nation, m); continue; }
     if (c.type === 'board') { if (!boardWhy(w, c.unit, c.carrier)) board(w, c.unit, c.carrier); continue; }
     if (c.type === 'unload') { if (c.unit >= 0 && c.unit < w.count && !carrierWhy(w, c.unit) && w.carrier.subarray(0, w.count).includes(c.unit)) startUnload(w, c.unit); continue; }
@@ -280,7 +287,7 @@ export function hashWorld(w: World): string {
   if (w.xc.subarray(0, w.count).some((v) => v)) h = fnv1a(Uint8Array.from(w.xc.subarray(0, w.count)), h);
   if (w.carrier.subarray(0, w.count).some((v) => v >= 0) || w.busy.subarray(0, w.count).some((v) => v)) { h = fnv1a(new Uint8Array(Int32Array.from(w.carrier.subarray(0, w.count)).buffer), h); h = fnv1a(new Uint8Array(Int32Array.from(w.busy.subarray(0, w.count)).buffer), h); h = fnv1a(Uint8Array.from(w.unloading.subarray(0, w.count)), h); }
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
-  { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
+  { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) { a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); if (p.rep) for (const [k, v] of Object.entries(p.rep)) a.push(-2, Number(k), Math.round(v * 100)); } for (const [o, v] of [...w.funds].sort((x, y) => x[0] - y[0])) a.push(-3, o, Math.round(v * 100)); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   { const a: number[] = [w.nextAgent]; for (const g of w.agents) a.push(g.id, g.owner, g.target, g.node, g.cover, (MODE_INDEX[g.mode] ?? 0)); for (const [n, v] of [...w.counterintel].sort((x, y) => x[0] - y[0])) a.push(-n - 1, v); a.push(w.incidents.length); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   { const a: number[] = [-9]; for (const [n, s] of [...w.held].sort((x, y) => x[0] - y[0])) a.push(n, ...[...s].sort((x, y) => x - y), -1); for (const [n, m] of [...w.rep].sort((x, y) => x[0] - y[0])) for (const [s, v] of [...m].sort((x, y) => x[0] - y[0])) a.push(n, s, v); if (a.length > 1) h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   h = fnv1a(new Uint8Array(Int32Array.from([w.startDay, ...w.depots.flat(), -7, ...[...w.opened].sort((a, b) => a - b)]).buffer), h);
@@ -293,6 +300,12 @@ export function hashWorld(w: World): string {
  * What the UI may see. For a nation (`viewer` >= 0) that is its own units in full plus its contact list: enemy units
  * appear only as far as its sensors have identified them. `viewer` -1 is the debug "all seen" view with every unit.
  */
+/** Every tracked place as [node, owner, integrity, occupied, locals' view of the viewer, locals' view of the holder] (ownership is public). */
+function placesView(w: World, me: number): Int32Array {
+  const a: number[] = [];
+  for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) a.push(n, p.owner, Math.round(p.integrity), p.occ > 0 ? 1 : 0, Math.round(placeRep(w, n, me)), Math.round(placeRep(w, n, p.owner)));
+  return Int32Array.from(a);
+}
 export function snapshot(w: World, viewer = 0): Snapshot {
   const ids: number[] = [];
   for (let i = 0; i < w.count; i++) if ((viewer < 0 || w.owner[i] === viewer) && (w.str[i] as number) > 0) ids.push(i);
@@ -311,6 +324,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     reports: w.reports.filter((r) => viewer < 0 || r.owner === viewer || ((w.contacts.get(viewer)?.get(r.unit)?.level ?? 0) >= IDENTIFIED)).slice(-40).map((r) => ({ ...r, mods: { ...r.mods } })),
     fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), work: Int32Array.from(ids, (i) => w.workEdge[i] as number), alt: Float32Array.from(ids, (i) => w.alt[i] as number),
     depots: w.depots.filter((d) => viewer < 0 || d[0] === viewer).map((d) => d[1]), closed: [...w.closedNow].filter((e) => !w.opened.has(e)).sort((a, b) => a - b), day: dayOfYear(w),
+    places: placesView(w, viewer < 0 ? 0 : viewer), funds: w.funds.get(viewer < 0 ? 0 : viewer) ?? 0,
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),
     contacts, blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),
   };

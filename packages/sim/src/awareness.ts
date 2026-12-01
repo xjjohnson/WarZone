@@ -3,6 +3,7 @@
 // to a detector close by.
 import { KINDS, CATS, SUBMARINE, SPECIAL_FORCES, SENSOR_TEAM, PATROL_BOAT, DESTROYER, isShip } from './nav.js';
 import { contactsOf, DETECTED, CLASSIFIED, IDENTIFIED, SENSE_EVERY } from './sense.js';
+import { localPlaces, LOCAL_M, type Place } from './places.js';
 import type { World } from './world.js';
 
 /** Reputation 0 to 100 a nation starts with in a state it holds, and anywhere else. */
@@ -59,18 +60,25 @@ export function stateOf(w: World, i: number): number {
   return nav.stateAt ? nav.stateAt(w.x[i] as number, w.y[i] as number) : n >= 0 && nav.nodeState ? (nav.nodeState[n] as number) : 255;
 }
 
+/** The view of nation n held by the nearest place within LOCAL_M that has its own value for n (a town's locals talk about their surroundings), or undefined. */
+function localRep(locals: [number, number, Place][], n: number, x: number, y: number): number | undefined {
+  let best = LOCAL_M, r: number | undefined;
+  for (const [px, py, p] of locals) { const v = p.rep?.[n]; if (v === undefined) continue; const d = Math.hypot(px - x, py - y); if (d <= best) { best = d; r = v; } }
+  return r;
+}
+
 /** Add what home awareness and local intel tell each nation. Runs with each sensing sweep. */
 export function awarenessTick(w: World): void {
   const nations = [...new Set([...w.held.keys(), ...w.rep.keys()])].sort((a, b) => a - b);
   if (!nations.length) return;
-  const size = groupSizes(w);
+  const size = groupSizes(w), locals = localPlaces(w);
   for (let t = 0; t < w.count; t++) {
     if ((w.str[t] as number) <= 0 || (w.carrier[t] as number) >= 0 || STEALTH.has(w.kind[t] as number)) continue;
     const st = stateOf(w, t); if (st === 255) continue;
     const to = w.owner[t] as number, kind = w.kind[t] as number, tk = KINDS[kind]; if (!tk) continue;
     for (const n of nations) {
       if (n === to) continue;
-      const r = repOf(w, n, st);
+      const r = localRep(locals, n, w.x[t] as number, w.y[t] as number) ?? repOf(w, n, st);
       if ((size[t] as number) <= hideThreshold(r)) continue; // small enough for the locals to keep quiet about
       const level = holds(w, n, st) ? (r >= REP_IDENTIFY ? IDENTIFIED : r >= REP_CLASSIFY ? CLASSIFIED : DETECTED) : r >= REP_LOCAL_INTEL ? DETECTED : 0;
       if (!level) continue;

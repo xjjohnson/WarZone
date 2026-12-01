@@ -2,7 +2,7 @@
 // then typed-array sections, each 4-byte aligned, so the loader can create views without copying.
 // Coordinates are Web Mercator metres relative to the pack origin (kept small so float32 stays exact to centimetres).
 
-export const NODE_KIND = { junction: 0, city: 1, town: 2, port: 3, airfield: 4, pass: 5 } as const;
+export const NODE_KIND = { junction: 0, city: 1, town: 2, port: 3, airfield: 4, pass: 5, base: 6 } as const;
 export const EDGE_CLASS = { interstate: 0, highway: 1, state: 2, ferry: 3, access: 4 } as const;
 export const EDGE_FLAG = { bridge: 1, tunnel: 2, ferry: 4, pass: 8 } as const;
 export const NODE_FLAG = { capital: 1 } as const;

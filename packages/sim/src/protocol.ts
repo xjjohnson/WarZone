@@ -35,6 +35,14 @@ export type Command =
   | { type: 'hold'; owner: number; state: number; held: boolean }
   /** Set the locals' reputation (0 to 100) of a nation in a state; it sets how much they tell it. */
   | { type: 'reputation'; nation: number; state: number; value: number }
+  /** Buy a place from its holder (design 6.0c): refused for core cities, without local support, or without the money. */
+  | { type: 'buy'; owner: number; node: number }
+  /** Hand a place you hold to another nation for nothing. */
+  | { type: 'cede'; owner: number; node: number; to: number }
+  /** Set a nation's treasury in millions (starting money and sandbox tuning until the economy arrives). */
+  | { type: 'funds'; owner: number; value: number }
+  /** Set the locals' own view (0 to 100) of a nation at one place; it overrides their state's and sets what they tell within 15 km. */
+  | { type: 'placeRep'; nation: number; node: number; value: number }
   | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 
 import type { Contact } from './sense.js';
@@ -68,6 +76,10 @@ export interface Snapshot {
   carrier: Int32Array; busy: Float32Array; unloading: Uint8Array;
   /** States the viewer holds, and the reputation values set for it as [state, value] (unset states use the defaults). */
   held: number[]; rep: [number, number][];
+  /** Tracked places, 6 numbers each: node, owner, integrity, occupied (1 while troops are taking it), locals' view of the viewer, of the holder. */
+  places: Int32Array;
+  /** The viewer's treasury in millions. */
+  funds: number;
   /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
   reports: BattleEvent[];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
