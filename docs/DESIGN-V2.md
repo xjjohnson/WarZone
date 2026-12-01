@@ -62,7 +62,7 @@ The loop, on every time scale (steps 1 to 4 are deterrence, 5 is the city layer,
 6. **React or strike.** Answer ultimatums and incidents, retaliate, or decide a war is worth fighting and run a hands-on campaign.
 7. **Grow.** Spend on upgrades, research, trade and influence so the next round starts from a stronger position.
 
-A session is 5 to 15 real minutes: open the app, read the briefing, adjust posture, deal with one or two events, set the speed, close it. The game pauses on close.
+Sessions are both short check-ins and long play (Justin, 2026-12-01), which is why time control is a core feature. A check-in is 5 to 15 real minutes: open the app, read the briefing, adjust posture, deal with one or two events, set the speed, close it. A long session runs hours at Standard or Fast speed with hands-on campaigns. The game pauses on close (unless Away mode is on, section 4).
 
 Example: an Opportunist neighbour's Intent rises from 20 to 55 over six game hours because a mountain division of yours moved away from the border. The briefing says "Ohio: Intent rising. They see 4 battalions where there were 9 near Wheeling." You move two back, parade a SAM battery near the river where their recon drones can see it, and the meter falls. The log records "Deterred Ohio (visible strength near Wheeling)". That log line is a reward in its own right (section 12.7).
 
@@ -86,6 +86,8 @@ Reference pace at Standard: a main battle tank crossing 100 km of road takes abo
 **Short gaps.** If the page was hidden for a few seconds (notification shade, app switch) the sim simply continues from the saved state with no catch-up.
 
 **Optional Away mode** (off by default, see open questions): the world keeps running while the app is closed, up to 8 real hours, using macro-ticks of 30 game seconds with aggregated combat. Your nation runs on standing orders only and never starts a war; a summary is shown on return. This is why standing posture is a first-class feature and not a convenience.
+
+**Phone alerts (Justin wants them).** Alerts for border build-ups (an AI reaching Mobilization against you), ultimatums, incidents and attacks only make sense when the world keeps running while you are away, so they depend on Away mode. Plan: with Away mode on, the Android app registers a background job (a WorkManager-style periodic task through a Capacitor plugin) that runs coarse macro-ticks about every 15 minutes and posts local notifications when a trigger fires, using the same standing-orders-only caretaker. A browser cannot run in the background, so on the web the alerts show on return. Which triggers notify, quiet hours and per-trigger switches are settings. This is a design dependency: if Away mode is rejected, alerts are cut with it (open question 3). Alerts never include real-money prompts or marketing.
 
 Determinism: the sim uses a seeded PRNG whose state is saved, never `Math.random`, and iterates in stable order, so a seed plus the same inputs reproduces a game exactly. This makes bugs reproducible and AI soak tests meaningful. It is not a multiplayer promise.
 
@@ -129,6 +131,21 @@ The first region exists to nail the design, then growth to all 50 states is a co
 Recommended pilot: **Appalachia and the Mid-Atlantic**, 11 states plus DC: Pennsylvania, Ohio, West Virginia, Virginia, Maryland, Delaware, North Carolina, South Carolina, Georgia, Tennessee, Kentucky. Why: it has a coast with real naval bases (Norfolk, Charleston, Savannah), a mountain barrier with a handful of passes and tunnels (the Appalachians), a major river line with bridges (the Ohio), big and small cities, airfields, and the capital area. States vary a lot in size and wealth, which gives distinct AI personalities something to work with. Texas, the Great Plains and the West Coast arrive in later packs. (Open question 2 invites a different pick.)
 
 Scaling plan: data packs per theater (about six theaters cover the country), simulation level of detail so far-off nations are simulated coarsely (section 17.4), and staggered AI scheduling.
+
+### 5.3a State profiles
+
+Justin: states differ, and the player picks the starting state. Each state gets a **profile** computed from the open data so differences are real, not hand-written:
+
+| Trait | Data source | Effect |
+|---|---|---|
+| Coast and ports | coastline and port tags | naval bases, sea trade income, access to fleets; port cities have ports |
+| Terrain | elevation and land cover | mountains give defence and passes, plains give fast movement and farmland, forest gives concealment |
+| Agriculture (food) | NLCD cropland share | Food output, which supports manpower growth and stability |
+| Energy and industry | power plants, refineries, factories | fuel, materiel, Industry capacity |
+| Population and wealth | Census | taxes, manpower |
+| Position | borders, number of neighbours, chokepoints | how exposed the state is |
+
+The start screen shows the profile as a short list of strengths and weaknesses ("Strong: ports, farmland. Weak: open plains border, no refinery") so choosing a state is a strategy choice. Real leaders and local populations (section 13.4a) add flavour.
 
 ### 5.4 Views
 
@@ -378,6 +395,7 @@ City importance has three tiers (capital, major city, town) set out in section 1
 |---|---|---|
 | Money | city taxes, trade, market sales, tribute, aid, loans | purchase, upkeep, rebuild, research, intelligence, diplomacy |
 | Manpower | population × mobilization level | training |
+| Food | farmland, ports | supports manpower growth and stability; shortage causes unrest |
 | Fuel | refineries, imports | vehicle, air and naval activity |
 | Materiel | factories | ammunition and spares; consumed in fighting and building |
 | Strategic materials | specific cities and imports | tier 4 and 5 units and tech |
@@ -401,11 +419,12 @@ Readiness is a per-army setting, not a global one, so a border army can be on Al
 
 ### 11.3 Raising money
 
-Justin asked for the ability to raise money "by trading or upgrades":
+Justin: money comes from taxes, buildings and trading, with no real-money purchases:
 
 - **Upgrades:** finance centres, ports, industry, power and infrastructure raise Output. Upgrading is the long-term investment path.
 - **Trade:** the V1 market (price index, depth, fee) for fuel, materiel and strategic materials, plus **trade pacts and routes** between nations (shared with ports and rail), and tribute from client states. Trading with an enemy is allowed in peace and stopped in war or under sanctions.
-- **Loans:** war bonds with interest, a debt ceiling by state size, and consequences (interest costs, opinion if you default). Optional, not required.
+- **Taxes:** from city Output scaled by Integrity and local opinion, with a tax-rate setting per state (high taxes raise money and anger locals).
+- **Loans** are not part of V2.0. Justin's sources of money are taxes, buildings and trading only. War bonds could come later if wanted.
 - **Missions:** V1's missions continue (resource and research rewards only).
 
 No premium currency and no purchases with real money.
@@ -418,7 +437,7 @@ Units are built at cities that have the right structure. A production order cons
 
 ### 12.1 Who the nations are
 
-In the pilot region every state is a nation (11 plus DC). In the 50-state game, states can merge into unions, split into free states and form blocs through play. The player starts with one state (the player chooses) and can grow to hold several. Each AI nation has a personality, a capital, a set of known borders, and its own knowledge picture.
+In the pilot region every state is a nation (11 plus DC). In the 50-state game, states can merge into unions, split into free states and form blocs through play. The player picks a starting state (section 5.3a) and begins with the **capital plus a few cities and towns**. The home state is **safe**: no AI declares war on you while you remain inside it, for the opening-peace length set in the scenario, and its core nodes cannot be bought or subverted by others in that time. Everything beyond that is **unexplored**: you reveal and unlock other nodes (to buy, claim, ally with or attack) by exploring with scouts, recon units, radar and spies. The player can grow to hold several states. Each AI nation has a personality, a capital, a set of known borders, and its own knowledge picture.
 
 ### 12.2 Personalities
 
@@ -509,7 +528,7 @@ V1's lesson was that passive AI is "useless" in single-player. Therefore AI nati
 - **Operational (every 5 game minutes):** theater commands, force allocation to fronts, supply planning, target selection, air and fleet missions.
 - **Tactical (every tick, local):** unit behaviours in contact (hold, withdraw, counterattack, retreat to supply); reuses the same standing-order system as the player.
 
-The AI plays by the same rules: same fog, same supply, same money. Difficulty changes AI **competence** (decision quality, reaction time, information accuracy), never its income or stock. An optional "handicap" mode is an explicit player choice.
+The AI plays by the same rules: same fog, same supply, same money. Difficulty changes AI **competence** (decision quality, reaction time, information accuracy), never its income or stock. Justin wants selectable difficulty and AI personalities plus a **sandbox tuning mode**: before or during a sandbox game, sliders set AI aggression, competence, personality mix per nation, starting resources and income multipliers for the player or for AIs. These are explicit player choices; a game that uses them is marked "Tuned" in the Chronicle and does not earn milestones.
 
 ## 13. Diplomacy and influence
 
@@ -537,6 +556,12 @@ Influence is a per-nation score of 0 to 100 representing the player's pull over 
 - peaceful union of states: at 100 with the right conditions, a state may join the player's nation; the player then governs it with local priorities (a governor setting for taxes and mobilization).
 
 So the player can hold several states by conquest, by union or by patient influence, and can choose to never fire a shot.
+
+### 13.4a Local opinion, leaders and buying towns
+
+- **Real leaders:** AI nations can be led by real leaders (Justin: fine). Leader names and portraits are display only; the personality archetype (section 12.2) is assigned by the design and never claims to describe a real person's conduct. A setting turns real names off for a generic title, and the doc recommends keeping a short in-game note that traits are fictional.
+- **Local opinion:** every node has an opinion of its owner and of the candidates who could own it, from 0 to 100, shaped by tax rate, services and Integrity, culture and distance from the capital, military presence, past treatment (occupation, rebuild), trade ties, and your Influence there. It sets taxes, unrest, how hard a conquest is to hold, and whether a town accepts a sale.
+- **Towns can be sold by their state.** A state may sell a town to you when its opinion of you and its budget needs justify it, the price follows population, Integrity and strategic value, and the **locals have a say**: a town whose people dislike you refuses or becomes restless after the sale, and a popular buyer gets a discount. You can also sell towns to others.
 
 ### 13.5 Coalitions and the late game
 
@@ -567,7 +592,7 @@ Milestones are optional signposts, grouped:
 
 Rewards never add power. They unlock scenarios, harder AI settings, cosmetic map themes, entries in the **Chronicle** (a readable timeline of the game, shareable as text) and new region packs to download. This keeps the no pay-to-win and no forced-ending pillars intact.
 
-Scenario setup: region pack, starting state or states, number and personality mix of AI nations, difficulty (AI competence), default speed, opening peace length, and an optional seed.
+Scenario setup: region pack, starting state (with its profile), number and personality mix of AI nations, difficulty (AI competence), sandbox tuning options, default speed, opening peace length, real-leader names on or off, and an optional seed. Several save slots hold several games at once.
 
 ## 16. User interface and experience
 
@@ -604,7 +629,7 @@ Portrait phone first at 390 px wide, one thumb, no hover. Map takes the whole sc
 
 ### 16.3 Time controls and alerts
 
-The top-right control cycles Pause, Slow, Standard, Fast, Skip. A banner tells you why the game slowed ("Contact near Wheeling"). Alerts have three tiers: critical (contact, ultimatum, incident, loss of a node), important (a treaty answer, a project done) and info (log). Critical alerts pause if the setting is on. A notification inbox collects them. There are no push notifications because the game is paused when the app is closed.
+The top-right control cycles Pause, Slow, Standard, Fast, Skip. A banner tells you why the game slowed ("Contact near Wheeling"). Alerts have three tiers: critical (contact, ultimatum, incident, loss of a node), important (a treaty answer, a project done) and info (log). Critical alerts pause if the setting is on. A notification inbox collects them. With Away mode on, important alerts also arrive as phone notifications while the app is closed (section 4); with it off there are none, because the game is paused.
 
 ### 16.4 Orders
 
@@ -634,15 +659,15 @@ Added after Justin's reference screenshots of a walled-base game (2026-12-01). T
 **City tiers (Justin, 2026-12-01).** Not every node gets a compound.
 - **Capital:** the most important city and the one that can do the most. Largest compound (24x24 at full base level), the only place for national-level structures (strategic command, the national research university, embassy for diplomacy, strategic missile silo, the nuclear programme, intelligence agency), the highest caps on military structures, and a bonus to every nation-wide system (research, income, command range). It has the strongest home garrison and defence bonus. Losing it is a serious blow (see below) but never a game-over.
 - **Major cities:** the big cities (roughly the top two or three by population in each state) are buildable. Each has its own compound with a mid-size grid and most military and economic structures, up to a level cap below the capital's.
-- **Towns:** smaller towns have no compound. They are **bought or built up through simple menus**: a town card offers Purchase (when the town is independent or for sale, priced by population, Integrity and strategic value), then a short list of upgrades (garrison, depot, radar post, small factory, port, airstrip) with levels. A town can be promoted to a major city by growing its population and base level, which unlocks a compound.
+- **Towns:** smaller towns have no compound. They are **bought or built up through simple menus**: a town card offers Purchase (the owning state sells it, priced by population, Integrity and strategic value, with the town's local opinion able to veto or discount the sale, section 13.4a), then a short list of upgrades (garrison, depot, radar post, small factory, port, airstrip) with levels. A town can be promoted to a major city by growing its population and base level, which unlocks a compound.
 - Capital and major-city status is shown on the world map by the nameplate.
 
 **Last stand: base-level combat.** Defence is meant to happen on the map first, and the city is the last stand.
 - Armies fight on the map around the node as normal. Garrison, fortifications and air defence in the compound contribute from the start through the node's defence values and area fire.
 - **Breach:** when an attacker has broken or bypassed the map defenders and holds the node, the fight moves into the compound. A banner says "Base under assault". Attacking units enter through the gate or the weakest part of the perimeter, and the city view shows the fight with figures, fire and damage.
 - **Assault phases:** perimeter (fences, towers, bunkers), outer ring (supply and industry), inner ring (barracks, motor pool, hangar), command post. Structures act as defences: bunkers and towers shoot, anti-air hits aircraft, the garrison and any units inside defend with their stats. Each phase is auto-resolved with the same engagement rules (section 9), with terrain replaced by compound cover and fortification levels.
-- **Hands-on in a last stand:** the player can step in and issue a few limited orders (commit the reserve, train and deploy emergency units from the barracks, trigger demolition, evacuate staff, call for relief). Everything else is automatic. Entering the view does not slow the fight.
-- **Capture:** the base falls when the command post is taken or the garrison is destroyed. Structures drop a level as in V1, some are destroyed outright by the fighting, and the node enters Occupation (section 10). A capital falling triggers a national shock: morale and income drop, national structures are lost or seized, the player may relocate the capital to another major city at a cost, and unrest or breakaway states may follow. The game goes on.
+- **Both control modes (Justin):** in a last stand the player chooses at any moment between **Emergency orders** (the default automatic defence plus a few orders: commit the reserve, train and deploy emergency units from the barracks, trigger demolition, evacuate staff, call for relief) and **Take command** (full hands-on control: select units and structures inside the compound, move and place defenders, choose targets and rally points, using the same grid and the same engagement rules). Switching is instant and entering the view does not slow the fight. Take command is the larger build item (chunk 4B.8).
+- **Capture:** the base falls when the command post is taken or the garrison is destroyed. Structures drop a level as in V1, some are destroyed outright by the fighting, and the node enters Occupation (section 10). A capital falling triggers a national shock: morale and income drop, national structures are lost or seized, research is set back (the current project is lost and a share of banked research points and recent progress), the player may relocate the capital to another major city at a cost, and unrest or breakaway states may follow. The game goes on.
 - **Strikes without a ground assault:** artillery, bombs and missiles can damage compound structures from range using area damage (4B.1), which is what makes dispersal and air defence worth the space.
 - The AI assaults and defends compounds with the same rules, and weighs a city's structures and the capital's value in its gain and cost terms (section 12.4).
 
@@ -707,7 +732,7 @@ docs/                design docs, ADRs
 - **Data layout:** struct-of-arrays in typed arrays for units, nodes and edges (positions, HP, morale, fuel, ammo, owner, order index). Entity ids are indices with generation counts. This keeps memory small and snapshots cheap.
 - **System order per tick:** apply player commands → AI intents → orders → movement → sensing and fog → contact clustering → combat → supply → morale → events and log → publish snapshot. Hourly and daily systems run on their own cadence.
 - **Messaging:** UI sends commands (`{type, args}`) to the worker; the worker publishes a snapshot (transferable buffers plus a small event list) at the render rate. The UI never mutates sim state.
-- **Save:** the sim state serializes to a compact binary or JSON blob, compressed with `CompressionStream`, stored in IndexedDB (not localStorage), with a schema version and migrations (`MIGRATE[v]`) as in V1, a rolling backup before a new game version first loads a save, autosave every 60 real seconds and on hide.
+- **Save:** the sim state serializes to a compact binary or JSON blob, compressed with `CompressionStream`, stored in IndexedDB (not localStorage), with a schema version and migrations (`MIGRATE[v]`) as in V1, a rolling backup before a new game version first loads a save, autosave every 60 real seconds and on hide, into one of several named save slots (each shows a thumbnail, game day, state and last-played time), with export and import of a slot as a file.
 - **Time:** the host drives ticks. The worker runs as many ticks per frame as speed requires within a time budget and drops the speed if it cannot keep up (the interface shows "Sim can't keep up" and the cause).
 
 ### 17.4 Level of detail for 50 states
@@ -870,8 +895,8 @@ Acceptance: a nation's daily ledger matches a hand calculation; bankruptcy rules
 **4.2 Production, structures, research.** Queues, structure levels and build times, refit, research tree with tech effects.
 Acceptance: every unit's `needs` are enforced; research unlocks and bonuses apply; tier gates hold; UI for queues.
 
-**4.3 Market, trade, loans, missions.** V1 market ported, trade pacts and routes, loans with debt ceiling, missions.
-Acceptance: market formulas reproduce V1's price behaviour on a test table; loans accrue interest and bankruptcy has the stated consequences; three missions at a time with resource rewards.
+**4.3 Market, trade, taxes, missions.** V1 market ported, trade pacts and routes, tax rates with local-opinion effect, missions.
+Acceptance: market formulas reproduce V1's price behaviour on a test table; changing the tax rate changes income and local opinion as tuned; bankruptcy has the stated consequences; three missions at a time with resource rewards.
 
 ### Phase 4B: City interior (M3)
 
@@ -888,6 +913,9 @@ Acceptance: from the map, a new player can enter a city, place a barracks, train
 
 **4B.7 Base assault (last stand).** Breach trigger from the map fight, compound combat phases with structures as defences, limited hands-on orders, capture rules, capital shock and relocation, AI assault and defence of compounds, tier rules (capital, major city, town menus and purchase).
 Acceptance: an attacker that wins the map fight triggers a breach and the assault phases resolve in scenario tests; bunkers, towers and anti-air measurably change outcomes; capturing a capital applies the documented shock and the game continues; the player can relocate the capital; town purchase and upgrade menus work without a compound; the AI takes and defends compounds in soak runs.
+
+**4B.8 Take command (full hands-on last stand).** Compound-level unit movement and targeting in the sim, selection and orders UI inside the base, instant switching between Emergency orders and Take command, AI use of the same layer.
+Acceptance: a player can win a scenario last stand by hand that the automatic defence loses, and vice versa; switching modes mid-fight keeps state; no desync between the auto and hands-on resolution in replay tests; touch controls work at 390 px.
 
 **4B.4 Living city.** Ambient actors (workers, drilling troops by garrison count, vehicles, aircraft taxiing, radar, smoke, guards), construction effects, day and night from the game clock, damage and ruin states from Integrity, reconstruction work, gate animation, intel peek of an enemy compound at the right identification level.
 Acceptance: actor counts follow the sim state (garrison, queue, Integrity) in tests; a bombed city visibly shows damage that heals as Integrity recovers; peeking never shows more than the viewer's identification level; frame budget holds with 150 actors.
@@ -973,18 +1001,18 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 
 1. **Speeds.** Is Standard 60:1 (one real minute per game hour) the right default, and do you want a literal 1:1 "Live" speed as well? The constant is easy to change, but the choice shapes every balance number.
 2. **Pilot region.** Is Appalachia and Mid-Atlantic (11 states plus DC) acceptable, or do you want a different start (Texas and the Southwest, the Pacific coast, the Northeast, the Mississippi valley)?
-3. **Away mode.** Pause on close is decided. Do you also want the optional Away mode, default off, where the world runs on standing orders for up to 8 hours?
-4. **Starting nation.** One state of the player's choice, or a small multi-state start? And should the player see the real current political situation or a neutral sandbox with random personalities?
-5. **Real names.** Real states as nations is the plan. Are real cities, governors or real politicians acceptable in text? The plan says no real people and no real political parties.
+3. **Away mode and phone alerts.** Pause on close is decided. Justin wants phone alerts for border build-ups and attacks, which require the world to run while the app is closed (section 4). Is optional Away mode, where the world runs on standing orders for up to 8 hours with background alerts on Android, accepted? Should it be on by default?
+4. *Decided:* the player picks the starting state and starts with the capital plus a few cities and towns; the home state is safe and the rest must be explored. Still open: how long the safe opening lasts by default.
+5. *Decided:* real leaders are fine for AI nations (section 13.4a). Mitigation: personalities are assigned by the design, a toggle shows generic titles instead, and no real political parties. Still open: current governors only, or also past leaders?
 6. **Name.** Keep "Frontline USA", or rename the rebuild (for example "Frontline" or something else)?
 7. **Nuclear weapons.** Allowed with heavy consequences is the plan. Should they be locked behind an explicit "Sandbox: nuclear" setting for players who prefer a conventional game?
 8. **V1 retirement.** Keep `/classic/` indefinitely, or retire it once V2 reaches beta?
-9. **Difficulty.** Is competence-based difficulty (smarter AI, never extra income) right, or do you want an optional handicap mode?
+9. *Decided:* selectable AI difficulty and personalities, plus a sandbox tuning mode with sliders (games using it are marked Tuned).
 10. **Hosting for large packs.** If the full pack exceeds the Pages limit, is a free external bucket acceptable for downloads, or must everything stay on GitHub?
 11. **Imagery.** If public-domain imagery is too coarse to look good at city zoom, is a stylised satellite look (terrain plus land cover) acceptable?
 12. **Sound.** Confirmed as later. Is a basic alert sound set wanted at M5 or after?
 13. **iOS.** Keep the door open only, or plan an iOS build after Android?
-14. **Account and cloud save.** Local saves only for V2.0, or add an export and import file for backups and moving between devices?
+14. *Decided:* several save slots. Still open: export and import a slot as a file is planned, and cloud sync is not in V2.0.
 
 15. **Art sourcing.** The style is decided (slightly stylised modern military, readable on a phone). Are CC0 asset packs acceptable as a base, or do you plan to commission art or supply references?
 16. **Collecting.** Should resource structures need manual collection taps (as in the references), always collect automatically, or collect manually until an upgrade automates it (the current plan)?
