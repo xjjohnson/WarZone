@@ -34,8 +34,9 @@ export const KINDS = [
   { name: 'Patrol boat', kmh: 55, sight: 8000, cat: 'naval', decoy: false, rangeKm: 800 },
   { name: 'Destroyer', kmh: 60, sight: 15000, cat: 'naval', decoy: false, rangeKm: 6000 },
   { name: 'Submarine', kmh: 35, sight: 6000, cat: 'naval', decoy: false, rangeKm: 12000 },
+  { name: 'Cruise missile', kmh: 850, sight: 0, cat: 'missile', decoy: false, rangeKm: 1500 },
 ] as const;
-export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence', 'naval'] as const;
+export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence', 'naval', 'missile'] as const;
 
 /** Ships (design 4.3) sail only on water. The host builds this from the pack's water mask. */
 export interface SeaNav {
@@ -51,11 +52,13 @@ export const isShip = (kind: number): boolean => kind >= PATROL_BOAT && kind <= 
 export const PORT_REACH_M = 20000;
 
 /** Aircraft (design 2.4): they fly straight lines at the altitude they were ordered to (metres above sea level) and never use roads. */
+export const MISSILE = 13;
 export const TRANSPORT_HELI = 6, FIGHTER = 7, BOMBER = 8, SAM = 9;
 export const AIR: Record<number, { ceilingM: number; hoverM: number }> = {
   [TRANSPORT_HELI]: { ceilingM: 4500, hoverM: 2800 }, // cannot lift off or land above the hover ceiling, thin air
   [FIGHTER]: { ceilingM: 15000, hoverM: Infinity },
   [BOMBER]: { ceilingM: 12000, hoverM: Infinity },
+  [MISSILE]: { ceilingM: 3000, hoverM: Infinity },
 };
 export const isAir = (kind: number): boolean => kind in AIR;
 /** Radars that only look for aircraft: they see nothing on the ground. */
