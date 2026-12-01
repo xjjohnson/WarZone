@@ -172,6 +172,8 @@ Justin: states differ, and the player picks the starting state. Each state gets 
 
 The start screen shows the profile as a short list of strengths and weaknesses ("Strong: ports, farmland. Weak: open plains border, no refinery") so choosing a state is a strategy choice. Real leaders and local populations (section 13.4a) add flavour.
 
+**Start screen choices (Justin, 2026-12-01: yes).** Besides picking a state from the list, the start screen offers **Random state** and a **Recommended for beginners** pick, which is **Colorado** in the pilot region (mountain defence, few exposed borders, a forgiving opening). Both show the same profile card, so the choice is still explained.
+
 ### 5.4 Views
 
 Three map views, switched with one control, all using the same data.
@@ -692,6 +694,11 @@ Portrait phone first at 390 px wide, one thumb, no hover. Map takes the whole sc
 
 ### 16.3 Time controls and alerts
 
+**Away briefing, pace slider and haptics (Justin, 2026-12-01: all yes).**
+- **While you were away:** on return the game shows a briefing screen with an **event timeline** (what arrived, what finished, what was seen, what was attacked or deterred), newest or oldest first, each line tappable to jump to the place. This is the player-facing face of Away mode (section 4).
+- **Pace slider:** a per-game slider scales build, training and research times (for example 0.25x to 4x). Any game that moves it from 1x is flagged **Tuned**, like the other tuning options.
+- **Haptics:** light haptic feedback on key events (contact, order confirmed, build finished, ultimatum received) in the Android app now; sound comes later. Haptics are a setting, on by default, and part of the editable notification list.
+
 The top-right control cycles Pause, 1:1, 4:1, 15:1, 60:1, 240:1 and Skip to next event. A banner tells you why the game slowed ("Contact near Gainesville"). Alerts have three tiers: critical (contact, ultimatum, incident, loss of a node), important (a treaty answer, a project done) and info (log). Critical alerts pause if the setting is on. A notification inbox collects them. With Away mode on, important alerts also arrive as phone notifications while the app is closed (section 4); with Paused-when-closed there are none, because the game is paused.
 
 ### 16.4 Orders
@@ -719,6 +726,8 @@ This is a design input only. The build plan is unchanged: these controls inform 
 ### 16.5 Onboarding
 
 A short guided scenario in the pilot region teaches observe, assess, posture and signal, with the first neighbour tuned to test deterrence in about 20 real minutes. Every system has a one-tap "why" help card.
+
+**AI pace (Justin, 2026-12-01).** By default the AI is **slow and deliberate**: it builds up, watches and decides on the slow strategic cadence, so threats develop over days of game time at 1:1 and the player can read them. An **aggressive** setting (faster build-up, lower thresholds to attack) is selectable per game in the scenario setup. Either way, difficulty changes competence, never AI income.
 
 **Decided (Justin, 2026-12-01):** the tutorial is guided but skippable. AI neighbours start neutral, with personalities that shift over time with events and how you act.
 
