@@ -1,4 +1,4 @@
-import { KINDS, CATS } from './nav.js';
+import { KINDS, CATS, AIR_RADAR, isAir } from './nav.js';
 import type { World } from './world.js';
 
 /** Identification levels (design 6.1): a blip, a category, the exact type. */
@@ -51,19 +51,21 @@ export function sense(w: World): void {
     if (!ok || ok.sight <= 0) continue;
     const ox = w.x[o] as number, oy = w.y[o] as number, owner = w.owner[o] as number;
     const cx = Math.floor(ox / CELL), cy = Math.floor(oy / CELL);
-    for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const t of grid.get(key(cx + gx, cy + gy)) ?? []) {
+    const reach = Math.ceil(ok.sight / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number);
+    for (let gx = -reach; gx <= reach; gx++) for (let gy = -reach; gy <= reach; gy++) for (const t of grid.get(key(cx + gx, cy + gy)) ?? []) {
       const to = w.owner[t] as number;
       if (to === owner) continue;
       const tk = KINDS[w.kind[t] as number];
-      if (!tk) continue;
+      if (!tk || (airOnly && !isAir(w.kind[t] as number))) continue;
       const tn0 = w.node[t] as number, hide = !w.routes[t] && tn0 >= 0 && w.nav?.rugged ? 1 - CANYON_HIDE * w.nav.rugged(tn0) : 1;
-      const sig = (w.routes[t] ? 1 : STILL_SIGNATURE) * hide, range = ok.sight * sig, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
+      const sig = (w.routes[t] || isAir(w.kind[t] as number) ? 1 : STILL_SIGNATURE) * hide, range = ok.sight * sig, d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
       if (d > range) continue;
       // a sensor standing on a site with a horizon table cannot see over a ridge (design 6.3)
       if (w.nav?.los && w.nav.nodeElev && d > 1000) {
-        const on = w.node[o] as number, tn = w.node[t] as number;
-        if (on >= 0 && tn >= 0 && Math.hypot(ox - (w.nav.nodeX[on] as number), oy - (w.nav.nodeY[on] as number)) < SITE_M &&
-          !w.nav.los(on, (w.x[t] as number) - ox, (w.y[t] as number) - oy, (w.nav.nodeElev[tn] as number) - (w.nav.nodeElev[on] as number))) continue;
+        const on = w.node[o] as number, tn = w.node[t] as number, air = isAir(w.kind[t] as number);
+        // a flying target's height above the site is its altitude minus the site's ground; a ground target's is the difference of the two grounds
+        if (on >= 0 && (air || tn >= 0) && Math.hypot(ox - (w.nav.nodeX[on] as number), oy - (w.nav.nodeY[on] as number)) < SITE_M &&
+          !w.nav.los(on, (w.x[t] as number) - ox, (w.y[t] as number) - oy, (air ? (w.alt[t] as number) : (w.nav.nodeElev[tn] as number)) - (w.nav.nodeElev[on] as number))) continue;
       }
       const level = d <= 0.5 * range ? IDENTIFIED : d <= 0.8 * range ? CLASSIFIED : DETECTED;
       // a decoy passes for the real thing until a recon unit gets close; only then does Identified tell the truth

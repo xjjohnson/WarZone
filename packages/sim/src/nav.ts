@@ -25,8 +25,30 @@ export const KINDS = [
   { name: 'Recon vehicle', kmh: 80, sight: 10000, cat: 'recon', decoy: false, rangeKm: 700 },
   { name: 'Decoy column', kmh: 40, sight: 0, cat: 'armour', decoy: true, rangeKm: Infinity },
   { name: 'Engineer team', kmh: 50, sight: 2000, cat: 'logistics', decoy: false, rangeKm: 500 },
+  { name: 'Transport helicopter', kmh: 250, sight: 5000, cat: 'air', decoy: false, rangeKm: 500 },
+  { name: 'Fighter jet', kmh: 900, sight: 20000, cat: 'air', decoy: false, rangeKm: 1500 },
+  { name: 'Bomber', kmh: 800, sight: 8000, cat: 'air', decoy: false, rangeKm: 3000 },
+  { name: 'SAM battery', kmh: 0, sight: 60000, cat: 'defence', decoy: false, rangeKm: 0 },
 ] as const;
-export const CATS = ['logistics', 'armour', 'infantry', 'recon'] as const;
+export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence'] as const;
+
+/** Aircraft (design 2.4): they fly straight lines at the altitude they were ordered to (metres above sea level) and never use roads. */
+export const TRANSPORT_HELI = 6, FIGHTER = 7, BOMBER = 8, SAM = 9;
+export const AIR: Record<number, { ceilingM: number; hoverM: number }> = {
+  [TRANSPORT_HELI]: { ceilingM: 4500, hoverM: 2800 }, // cannot lift off or land above the hover ceiling, thin air
+  [FIGHTER]: { ceilingM: 15000, hoverM: Infinity },
+  [BOMBER]: { ceilingM: 12000, hoverM: Infinity },
+};
+export const isAir = (kind: number): boolean => kind in AIR;
+/** Radars that only look for aircraft: they see nothing on the ground. */
+export const AIR_RADAR = new Set<number>([SAM]);
+/** Elevation of the nearest graph node within `maxM` metres, 0 when there is none (open ground: used for lift-off checks). */
+export function groundNear(n: Nav, x: number, y: number, maxM = 15000): number {
+  if (!n.nodeElev) return 0;
+  let best = maxM * maxM, h = 0;
+  for (let i = 0; i < n.nodeX.length; i++) { const dx = (n.nodeX[i] as number) - x, dy = (n.nodeY[i] as number) - y, d = dx * dx + dy * dy; if (d < best) { best = d; h = n.nodeElev[i] as number; } }
+  return h;
+}
 
 /** Slowdown on climbs: metres of ascent per km, 0.4% slower per metre, at most 60% (same rule the route tool uses). */
 export function gradeFactor(up: number, len: number): number {

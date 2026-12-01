@@ -1,7 +1,7 @@
 import { createRng, type Rng } from './rng.js';
 import type { Command, Snapshot } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
-import { edgeSpeedMs, pointOnEdge, KINDS, type Nav } from './nav.js';
+import { edgeSpeedMs, pointOnEdge, KINDS, AIR, isAir, groundNear, type Nav } from './nav.js';
 import { sense, SENSE_EVERY, type Contact } from './sense.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
 
@@ -42,6 +42,8 @@ export interface World {
   /** Supply (design 2.3): fuel and supply stock per unit (percent), engineer work, depots as [owner, node], season state. */
   fuel: Float32Array;
   sup: Float32Array;
+  /** Aircraft altitude in metres above sea level (0 for ground units). Saved. */
+  alt: Float32Array;
   workEdge: Int32Array;
   workLeft: Int32Array;
   depots: [number, number][];
@@ -65,7 +67,7 @@ export function createWorld(seed: number): World {
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
-    fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
+    alt: new Float32Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
     depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true,
   };
 }
@@ -109,6 +111,11 @@ export function step(w: World): void {
     if (c.type === 'spawn' && w.count < CAP) {
       const i = w.count++;
       w.x[i] = w.tx[i] = c.x; w.y[i] = w.ty[i] = c.y; w.owner[i] = c.owner; w.kind[i] = c.kind ?? 0;
+    } else if (c.type === 'fly' && c.unit >= 0 && c.unit < w.count && isAir(w.kind[c.unit] as number)) {
+      const a = AIR[w.kind[c.unit] as number] as { ceilingM: number; hoverM: number };
+      const u = c.unit, hover = a.hoverM < Infinity;
+      // a helicopter cannot lift off from, or land on, ground above its hover ceiling
+      if (c.alt <= a.ceilingM && !(hover && w.nav && (groundNear(w.nav, w.x[u] as number, w.y[u] as number) > a.hoverM || groundNear(w.nav, c.x, c.y) > a.hoverM))) { w.tx[u] = c.x; w.ty[u] = c.y; w.alt[u] = c.alt; }
     } else if (c.type === 'move' && c.unit >= 0 && c.unit < w.count) {
       w.tx[c.unit] = c.x; w.ty[c.unit] = c.y;
     } else if (c.type === 'spawnAt' && w.nav && w.count < CAP && c.node >= 0 && c.node < w.nav.nodeX.length) {
@@ -134,7 +141,7 @@ export function step(w: World): void {
     }
   }
   w.queue.length = 0;
-  const d = SPEED * TICK_SECONDS;
+  const d0 = SPEED * TICK_SECONDS;
   for (let i = 0; i < w.count; i++) {
     if ((w.node[i] as number) >= 0 && w.nav) {
       if (w.routes[i]) { drive(w, i, TICK_SECONDS); const p = unitPos(w, i); w.x[i] = p[0]; w.y[i] = p[1]; }
@@ -142,6 +149,7 @@ export function step(w: World): void {
     }
     const dx = (w.tx[i] as number) - (w.x[i] as number), dy = (w.ty[i] as number) - (w.y[i] as number);
     const len = Math.hypot(dx, dy);
+    const d = isAir(w.kind[i] as number) ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS : d0;
     if (len <= d) { w.x[i] = w.tx[i] as number; w.y[i] = w.ty[i] as number; }
     else { w.x[i] = (w.x[i] as number) + (dx / len) * d; w.y[i] = (w.y[i] as number) + (dy / len) * d; }
   }
@@ -163,7 +171,7 @@ export function unitPos(w: World, u: number): [number, number] {
 export function hashWorld(w: World): string {
   const head = new Int32Array([w.tick, w.count, w.rng.state() | 0, w.queue.length]);
   let h = fnv1a(new Uint8Array(head.buffer));
-  for (const a of [w.x, w.y, w.tx, w.ty, w.owner, w.node, w.dest, w.leg, w.along]) h = fnv1a(new Uint8Array(a.buffer, 0, w.count * 4), h);
+  for (const a of [w.x, w.y, w.tx, w.ty, w.owner, w.node, w.dest, w.leg, w.along, w.alt]) h = fnv1a(new Uint8Array(a.buffer, 0, w.count * 4), h);
   h = fnv1a(Uint8Array.from(w.kind.subarray(0, w.count)), h);
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
   h = fnv1a(new Uint8Array(Int32Array.from([w.startDay, ...w.depots.flat(), -7, ...[...w.opened].sort((a, b) => a - b)]).buffer), h);
@@ -186,9 +194,9 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     id: Int32Array.from(ids),
     pos: Float32Array.from({ length: n * 2 }, (_, k) => (k % 2 ? w.y : w.x)[ids[k >> 1] as number] as number),
     owner: Int32Array.from(pick(w.owner)), kind: Uint8Array.from(pick(w.kind)), dest: Int32Array.from(pick(w.dest)), node: Int32Array.from(pick(w.node)),
-    state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] ? 1 : 0)),
+    state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] || (isAir(w.kind[i] as number) && (w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i])) ? 1 : 0)),
     sight: Float32Array.from(ids, (i) => (KINDS[w.kind[i] as number]?.sight ?? 0) * (w.routes[i] ? 1 : 0.6)),
-    fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), work: Int32Array.from(ids, (i) => w.workEdge[i] as number),
+    fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), work: Int32Array.from(ids, (i) => w.workEdge[i] as number), alt: Float32Array.from(ids, (i) => w.alt[i] as number),
     depots: w.depots.filter((d) => viewer < 0 || d[0] === viewer).map((d) => d[1]), closed: [...w.closedNow].filter((e) => !w.opened.has(e)).sort((a, b) => a - b), day: dayOfYear(w),
     contacts, blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),
   };

@@ -11,7 +11,9 @@ export type Command =
   /** A supply depot: units within reach of it by road are in supply. */
   | { type: 'depot'; owner: number; node: number }
   /** Send an engineer team to clear snow from a closed pass or rebuild a blown road. */
-  | { type: 'work'; unit: number; edge: number };
+  | { type: 'work'; unit: number; edge: number }
+  /** Order an aircraft to fly straight to a point at an altitude in metres above sea level. Refused above its ceiling, or for a helicopter lifting off or landing too high. */
+  | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 
 import type { Contact } from './sense.js';
 
@@ -37,6 +39,8 @@ export interface Snapshot {
   node: Int32Array;
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
   fuel: Float32Array; sup: Float32Array; work: Int32Array;
+  /** Altitude in metres above sea level per unit (0 on the ground). */
+  alt: Float32Array;
   /** Depot nodes of the viewer, edges closed by snow right now, and the day of the year (0 to 364). */
   depots: number[]; closed: number[]; day: number;
   /** Edges blown so far. */
