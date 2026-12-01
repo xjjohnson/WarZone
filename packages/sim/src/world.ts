@@ -12,6 +12,7 @@ import { repairTick, isOut, MOBILITY } from './systems.js';
 import { modulesTick, startFit, startLoadout, loadoutWhy, has, speedMul, offroadMul, burnMul, BRIDGING } from './modules.js';
 import { nearAirfield } from './transport.js';
 import { productionTick, buildWhy, trainWhy, startBuild, queueUnit, cancelUnit } from './production.js';
+import { researchTick, researchWhy, startResearch, researchRate, fxOf, type Research } from './research.js';
 import { economyTick, dormant, readinessWhy, setReadiness, ledgerOf, READY_BURN, TAX_RATES } from './economy.js';
 import { envAt } from './env.js';
 import { aboard, board, boardWhy, carrierWhy, startUnload, transportTick } from './transport.js';
@@ -84,6 +85,7 @@ export interface World {
   /** Treasury of each nation in millions (design 6.0c; the full budget arrives with the economy, Phase 4). Saved. */
   funds: Map<number, number>;
   /** Economy (design 11): readiness per unit (0 Reserve, 1 Ready, 2 Alert, 3 Combat) and ticks left waking from Reserve; tax-rate setting and hours of unpaid bills per nation. Saved. */
+  research: Map<number, Research>;
   ready: Uint8Array; wake: Int32Array; taxRate: Map<number, number>; broke: Map<number, number>;
   workEdge: Int32Array;
   workLeft: Int32Array;
@@ -116,7 +118,7 @@ export function createWorld(seed: number): World {
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
-    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), held: new Map(), rep: new Map(), funds: new Map(), ready: new Uint8Array(CAP).fill(1), wake: new Int32Array(CAP), taxRate: new Map(), broke: new Map(), carrier: new Int32Array(CAP).fill(-1), busy: new Int32Array(CAP), unloading: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), ammo: new Float32Array(CAP).fill(100), parts: new Float32Array(CAP).fill(100), cargo: new Float32Array(CAP), fallback: new Uint8Array(CAP).fill(FALLBACK_DEFAULT), fellBack: new Uint8Array(CAP), depotStock: [], reach: [], dis: new Int32Array(CAP * 4), mods: new Uint8Array(CAP * 2), load: new Uint8Array(CAP), fitLeft: new Int32Array(CAP), fitSlot: new Int8Array(CAP), fitMod: new Uint8Array(CAP), closedOnly: new Set(), emit: new Uint8Array(CAP).fill(NORMAL), pending: [], outbox: new Map(), link: new Uint8Array(0), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
+    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), held: new Map(), rep: new Map(), funds: new Map(), research: new Map(), ready: new Uint8Array(CAP).fill(1), wake: new Int32Array(CAP), taxRate: new Map(), broke: new Map(), carrier: new Int32Array(CAP).fill(-1), busy: new Int32Array(CAP), unloading: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), ammo: new Float32Array(CAP).fill(100), parts: new Float32Array(CAP).fill(100), cargo: new Float32Array(CAP), fallback: new Uint8Array(CAP).fill(FALLBACK_DEFAULT), fellBack: new Uint8Array(CAP), depotStock: [], reach: [], dis: new Int32Array(CAP * 4), mods: new Uint8Array(CAP * 2), load: new Uint8Array(CAP), fitLeft: new Int32Array(CAP), fitSlot: new Int8Array(CAP), fitMod: new Uint8Array(CAP), closedOnly: new Set(), emit: new Uint8Array(CAP).fill(NORMAL), pending: [], outbox: new Map(), link: new Uint8Array(0), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
     depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(), reports: [], agents: [], counterintel: new Map(), incidents: [], nextAgent: 1,
   };
 }
@@ -152,8 +154,8 @@ function drive(w: World, u: number, dt: number): void {
     if (e === undefined) { w.routes[u] = null; w.dest[u] = -1; w.node[u] = r.nodes[r.nodes.length - 1] as number; return; }
     if (blockedFor(w, u).has(e)) { plan(w, u, r.nodes[leg] as number); continue; }
     if ((w.fuel[u] as number) <= 0) return; // out of fuel: stalled until supply reaches it
-    const v = edgeSpeedMs(nav, e, w.kind[u] as number) * partsSpeed(w.parts[u] as number) * speedMul(w, u) * (w.blown.has(e) ? 0.25 : 1), left = (nav.edgeLen[e] as number) - (w.along[u] as number), need = left / v;
-    const burn = burnPerM(w.kind[u] as number, nav.edgeUp[e] as number, nav.edgeLen[e] as number) * burnMul(w, u) * (READY_BURN[w.ready[u] as number] ?? 1);
+    const v = edgeSpeedMs(nav, e, w.kind[u] as number) * partsSpeed(w.parts[u] as number) * speedMul(w, u) * fxOf(w, w.owner[u] as number, 'speed') * (w.blown.has(e) ? 0.25 : 1), left = (nav.edgeLen[e] as number) - (w.along[u] as number), need = left / v;
+    const burn = burnPerM(w.kind[u] as number, nav.edgeUp[e] as number, nav.edgeLen[e] as number) * burnMul(w, u) * (READY_BURN[w.ready[u] as number] ?? 1) * fxOf(w, w.owner[u] as number, 'fuel');
     // run out of fuel part-way along the edge when the tank cannot cover what remains of the step
     const reach = burn > 0 ? Math.max(0, w.fuel[u] as number) / burn : Infinity;
     if (need <= rem && left <= reach) { rem -= need; w.fuel[u] = (w.fuel[u] as number) - burn * left; w.along[u] = 0; w.leg[u] = leg + 1; w.node[u] = r.nodes[leg + 1] as number; }
@@ -182,6 +184,7 @@ export function step(w: World): void {
     if (c.type === 'build') { if (!buildWhy(w, c.owner, c.node, c.structure)) startBuild(w, c.node, c.structure); continue; }
     if (c.type === 'train') { if (!trainWhy(w, c.owner, c.node, c.kind)) queueUnit(w, c.node, c.kind); continue; }
     if (c.type === 'cancelTrain') { cancelUnit(w, c.owner, c.node, c.structure, c.index); continue; }
+    if (c.type === 'research') { if (w.funds.has(c.owner) && !researchWhy(w, c.owner, c.tech)) startResearch(w, c.owner, c.tech); continue; }
     if (c.type === 'taxRate') { if ((TAX_RATES as readonly number[]).includes(c.rate)) w.taxRate.set(c.owner, c.rate); continue; }
     if (c.type === 'emit') { if (c.unit >= 0 && c.unit < w.count) w.emit[c.unit] = Math.max(0, Math.min(2, Math.round(c.posture))); continue; }
     if (c.type === 'fallback') { if (c.unit >= 0 && c.unit < w.count) { w.fallback[c.unit] = Math.max(0, Math.min(90, Math.round(c.percent))); w.fellBack[c.unit] = 0; } continue; }
@@ -285,6 +288,7 @@ export function step(w: World): void {
   modulesTick(w);
   economyTick(w);
   productionTick(w);
+  researchTick(w);
   detonate(w);
   spiesTick(w);
   if (w.tick % ENGAGE_EVERY === 0) engage(w);
@@ -329,6 +333,7 @@ export function hashWorld(w: World): string {
   if (w.carrier.subarray(0, w.count).some((v) => v >= 0) || w.busy.subarray(0, w.count).some((v) => v)) { h = fnv1a(new Uint8Array(Int32Array.from(w.carrier.subarray(0, w.count)).buffer), h); h = fnv1a(new Uint8Array(Int32Array.from(w.busy.subarray(0, w.count)).buffer), h); h = fnv1a(Uint8Array.from(w.unloading.subarray(0, w.count)), h); }
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.ammo.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.parts.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.cargo.buffer, 0, w.count * 4), h); h = fnv1a(Uint8Array.from(w.fallback.subarray(0, w.count)), h); h = fnv1a(Uint8Array.from(w.fellBack.subarray(0, w.count)), h); h = fnv1a(Uint8Array.from(w.emit.subarray(0, w.count)), h); h = fnv1a(new Uint8Array(w.dis.buffer, 0, w.count * 16), h); h = fnv1a(Uint8Array.from(w.mods.subarray(0, w.count * 2)), h); h = fnv1a(Uint8Array.from(w.load.subarray(0, w.count)), h); h = fnv1a(new Uint8Array(w.fitLeft.buffer, 0, w.count * 4), h); h = fnv1a(Uint8Array.from(w.fitSlot.subarray(0, w.count), (v) => v & 255), h); h = fnv1a(Uint8Array.from(w.fitMod.subarray(0, w.count)), h); if (w.pending.length) h = fnv1a(new Uint8Array(Int32Array.from(w.pending.flatMap((p) => [p.owner, p.at, p.c.unit, Math.round(p.c.x), Math.round(p.c.y), p.c.t, p.c.level])).buffer), h); for (const [u, box] of w.outbox) { const a: number[] = [u]; for (const c of box.values()) a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); } if (w.depotStock.length) h = fnv1a(new Uint8Array(Int32Array.from(w.depotStock.flat().map((v) => Math.round(v * 100))).buffer), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
   { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) { a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); if (p.rep) for (const [k, v] of Object.entries(p.rep)) a.push(-2, Number(k), Math.round(v * 100)); } for (const [o, v] of [...w.funds].sort((x, y) => x[0] - y[0])) a.push(-3, o, Math.round(v * 100)); for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) if (p.b || p.bq || p.q) { a.push(-4, n, ...(p.b ?? []), -6, p.bq ? p.bq.s : -1, p.bq ? p.bq.left : 0); for (const k of Object.keys(p.q ?? {}).map(Number).sort((x, y) => x - y)) { a.push(-7, k); for (const j of (p.q as Record<number, { kind: number; left: number }[]>)[k] as { kind: number; left: number }[]) a.push(j.kind, j.left); } } h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
+  if (w.research.size) { const a: number[] = []; for (const [o, r] of [...w.research].sort((x, y) => x[0] - y[0])) a.push(-8, o, r.cur, Math.round(r.got * 100), ...r.done); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   { const a: number[] = [w.nextAgent]; for (const g of w.agents) a.push(g.id, g.owner, g.target, g.node, g.cover, (MODE_INDEX[g.mode] ?? 0)); for (const [n, v] of [...w.counterintel].sort((x, y) => x[0] - y[0])) a.push(-n - 1, v); a.push(w.incidents.length); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   { const a: number[] = [-9]; for (const [n, s] of [...w.held].sort((x, y) => x[0] - y[0])) a.push(n, ...[...s].sort((x, y) => x - y), -1); for (const [n, m] of [...w.rep].sort((x, y) => x[0] - y[0])) for (const [s, v] of [...m].sort((x, y) => x[0] - y[0])) a.push(n, s, v); if (a.length > 1) h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.ready.subarray(0, w.count).some((v) => v !== 1) || w.taxRate.size || w.broke.size) { h = fnv1a(Uint8Array.from(w.ready.subarray(0, w.count)), h); h = fnv1a(new Uint8Array(w.wake.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(Int32Array.from([...[...w.taxRate].sort((a, b) => a[0] - b[0])].flatMap(([o, r]) => [o, Math.round(r * 100)]).concat(-5, ...[...w.broke].sort((a, b) => a[0] - b[0]).flat())).buffer), h); }
@@ -377,7 +382,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), ammo: Float32Array.from(ids, (i) => w.ammo[i] as number), parts: Float32Array.from(ids, (i) => w.parts[i] as number), cargo: Float32Array.from(ids, (i) => w.cargo[i] as number), fallback: Uint8Array.from(ids, (i) => w.fallback[i] as number), fellBack: Uint8Array.from(ids, (i) => w.fellBack[i] as number), emit: Uint8Array.from(ids, (i) => w.emit[i] as number), link: Uint8Array.from(ids, (i) => (w.link[i] ?? LINK_NOW)), waiting: Uint16Array.from(ids, (i) => w.outbox.get(i)?.size ?? 0), mods: Uint8Array.from({ length: n * 2 }, (_, k) => w.mods[(ids[k >> 1] as number) * 2 + (k & 1)] as number), load: Uint8Array.from(ids, (i) => w.load[i] as number), fitHours: Float32Array.from(ids, (i) => ((w.fitLeft[i] as number) * TICK_SECONDS) / 3600), fitSlot: Int8Array.from(ids, (i) => w.fitSlot[i] as number), fitMod: Uint8Array.from(ids, (i) => w.fitMod[i] as number), disabled: Float32Array.from({ length: n * 4 }, (_, k) => ((w.dis[(ids[k >> 2] as number) * 4 + (k & 3)] as number) * TICK_SECONDS) / 3600), work: Int32Array.from(ids, (i) => w.workEdge[i] as number), alt: Float32Array.from(ids, (i) => w.alt[i] as number),
     depots: w.depots.filter((d) => viewer < 0 || d[0] === viewer).map((d) => d[1]), depotStock: w.depots.flatMap((d, i) => (viewer < 0 || d[0] === viewer ? (w.depotStock[i] as number[]).map((v) => Math.round(v)) : [])), closed: [...w.closedNow].filter((e) => !w.opened.has(e)).sort((a, b) => a - b), day: dayOfYear(w),
     places: placesView(w, viewer < 0 ? 0 : viewer), funds: w.funds.get(viewer < 0 ? 0 : viewer) ?? 0,
-    industry: industryView(w, viewer < 0 ? 0 : viewer),
+    industry: industryView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
     ready: Uint8Array.from(ids, (i) => w.ready[i] as number), wake: Float32Array.from(ids, (i) => ((w.wake[i] as number) * TICK_SECONDS) / 3600), ledger: ledgerOf(w, viewer < 0 ? 0 : viewer), taxRate: w.taxRate.get(viewer < 0 ? 0 : viewer) ?? 1, broke: w.broke.get(viewer < 0 ? 0 : viewer) ?? 0,
     holders: [...w.held].sort((a, b) => a[0] - b[0]).flatMap(([n, s]) => [...s].sort((a, b) => a - b).map((st) => [st, n] as [number, number])),
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),

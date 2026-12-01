@@ -4,6 +4,7 @@
 import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER } from './nav.js';
 import type { World } from './world.js';
 import type { Contact } from './sense.js';
+import { fxOf } from './research.js';
 import { READY_SIGNATURE } from './economy.js';
 import { isOut, SENSORS, COMMS, BLIND_M } from './systems.js';
 import { has, sightMul, sigMul, JAMMER, RELAY_KIT, DECOY_EMITTER, MODULE_JAM_M, MODULE_RELAY_M, DECOY_EMIT_M } from './modules.js';
@@ -40,7 +41,7 @@ const live = (w: World, i: number): boolean => (w.str[i] as number) > 0 && (w.ca
 
 /** Sight radius after posture: a radar off on Silent sees only with eyes, on Active it reaches farther. */
 export function sightOf(w: World, i: number): number {
-  const k = w.kind[i] as number, s0 = (KINDS[k]?.sight ?? 0) * sightMul(w, i), s = isOut(w, i, SENSORS) ? Math.min(s0, BLIND_M) : s0;
+  const k = w.kind[i] as number, s0 = (KINDS[k]?.sight ?? 0) * sightMul(w, i) * fxOf(w, w.owner[i] as number, 'sight'), s = isOut(w, i, SENSORS) ? Math.min(s0, BLIND_M) : s0;
   if (!RADAR.has(k)) return s;
   const e = w.emit[i] as number;
   return e === SILENT ? Math.min(s, EYE_M) : e === ACTIVE ? s * ACTIVE_RANGE : s;

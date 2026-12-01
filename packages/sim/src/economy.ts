@@ -3,6 +3,7 @@
 // Only nations with a treasury (a `funds` entry) are on the books; the others are free, as in tests and sandbox setups.
 import { upkeepOf } from './modules.js';
 import { placeRep, placeTier, CORE, MID, SMALL, PORT, AIRFIELD, BASE } from './places.js';
+import { fxOf } from './research.js';
 import { financeMul } from './production.js';
 import type { World } from './world.js';
 
@@ -58,12 +59,12 @@ export interface Ledger {
 export function ledgerOf(w: World, owner: number): Ledger {
   let tax = 0, units = 0, modules = 0;
   for (const [node, p] of w.places) if (p.owner === owner) tax += placeTax(w, node);
-  tax *= taxRateOf(w, owner);
+  tax *= taxRateOf(w, owner) * fxOf(w, owner, 'tax');
   const byReadiness = [0, 0, 0, 0], upkeepByReadiness = [0, 0, 0, 0];
   for (let u = 0; u < w.count; u++) {
     if (w.owner[u] !== owner || (w.str[u] as number) <= 0) continue;
     const r = w.ready[u] as number, c = upkeepKind(w.kind[u] as number) * (READY_UPKEEP[r] ?? 1);
-    units += c; byReadiness[r] = (byReadiness[r] ?? 0) + 1; upkeepByReadiness[r] = (upkeepByReadiness[r] ?? 0) + c;
+    units += c * fxOf(w, owner, 'upkeep'); /* research lowers it */ byReadiness[r] = (byReadiness[r] ?? 0) + 1; upkeepByReadiness[r] = (upkeepByReadiness[r] ?? 0) + c * fxOf(w, owner, 'upkeep');
     modules += upkeepOf(w, u);
   }
   const net = tax - units - modules;

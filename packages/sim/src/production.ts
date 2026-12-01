@@ -8,12 +8,13 @@ import { placeTier, type Place } from './places.js';
 const CORE = 0, MID = 1, SMALL = 2, AIRFIELD = 3, PORT = 4, BASE = 5;
 import { upkeepKind } from './economy.js';
 import { isShip } from './nav.js';
+import { unlockedFor, fxOf } from './research.js';
 import type { World } from './world.js';
 import { enqueue } from './world.js';
 
 const HOUR = 600;
 export const PROD_EVERY = 10;
-export const BARRACKS = 0, MOTOR = 1, AIRBASE = 2, SHIPYARD = 3, MISSILEWORKS = 4, FACTORY = 5, FINANCE = 6;
+export const BARRACKS = 0, MOTOR = 1, AIRBASE = 2, SHIPYARD = 3, MISSILEWORKS = 4, FACTORY = 5, FINANCE = 6, LABS = 7;
 export interface Structure { name: string; cost: number; hours: number; why: string; produces: boolean }
 /** Base cost in millions and hours for level 1. Level n costs n times as much and takes 1 + 0.6 (n - 1) times as long (as in V1). */
 export const STRUCTURES: Structure[] = [
@@ -24,11 +25,12 @@ export const STRUCTURES: Structure[] = [
   { name: 'Missile works', cost: 100, hours: 12, produces: true, why: 'Builds missiles, air defence batteries and ground radar.' },
   { name: 'Factory', cost: 60, hours: 10, produces: false, why: 'Speeds up every production line in the place by 25 % a level.' },
   { name: 'Finance centre', cost: 50, hours: 8, produces: false, why: 'Raises the taxes the place pays by 20 % a level.' },
+  { name: 'Research lab', cost: 70, hours: 10, produces: false, why: 'Adds 2 research points an hour per level.' },
 ];
 /** Which structures a kind of place can host, and the highest level it takes. */
 const HOSTS: Record<number, number[]> = {
-  [CORE]: [BARRACKS, MOTOR, AIRBASE, MISSILEWORKS, FACTORY, FINANCE],
-  [MID]: [BARRACKS, MOTOR, FACTORY, FINANCE],
+  [CORE]: [BARRACKS, MOTOR, AIRBASE, MISSILEWORKS, FACTORY, FINANCE, LABS],
+  [MID]: [BARRACKS, MOTOR, FACTORY, FINANCE, LABS],
   [SMALL]: [BARRACKS, FINANCE],
   [AIRFIELD]: [AIRBASE],
   [PORT]: [SHIPYARD],
@@ -76,6 +78,7 @@ export function trainWhy(w: World, owner: number, node: number, kind: number): s
   const p = w.places.get(node), need = NEEDS[kind]; if (!p || p.owner !== owner) return 'You do not hold it.';
   if (!need) return 'Unknown unit.';
   if (levelOf(p, need[0]) < need[1]) return `Needs a ${STRUCTURES[need[0]]?.name.toLowerCase()} of level ${need[1]} here.`;
+  if (!unlockedFor(w, owner, kind)) return 'Not researched yet.';
   if ((p.q?.[need[0]]?.length ?? 0) >= QUEUE_MAX) return 'The queue is full.';
   if (unitCost(kind) > (w.funds.get(owner) ?? 0)) return `It costs $${unitCost(kind)}M.`;
   return null;
@@ -88,7 +91,7 @@ export function startBuild(w: World, node: number, s: number): void {
 export function queueUnit(w: World, node: number, kind: number): void {
   const p = w.places.get(node) as Place, s = (NEEDS[kind] as [number, number])[0];
   w.funds.set(p.owner, (w.funds.get(p.owner) ?? 0) - unitCost(kind));
-  const q = (p.q ??= {}); (q[s] ??= []).push({ kind, left: unitTicks(p, kind) });
+  const q = (p.q ??= {}); (q[s] ??= []).push({ kind, left: Math.round(unitTicks(p, kind) * fxOf(w, p.owner, 'build')) });
 }
 /** Drop a queued unit (index in that structure's queue) and refund half its price. */
 export function cancelUnit(w: World, owner: number, node: number, s: number, index: number): void {
