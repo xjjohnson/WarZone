@@ -54,6 +54,8 @@ export interface Snapshot {
   node: Int32Array;
   /** Strength and morale (0 to 100) and the entrenchment multiplier (1 to ENTRENCH_MAX) per unit. */
   str: Float32Array; mor: Float32Array; dug: Float32Array;
+  /** Terrain class under each unit (index into ENV_NAMES, 0 = no terrain data) and its sight multiplier from high ground. */
+  env: Uint8Array; lift: Float32Array;
   /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
   reports: BattleEvent[];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
@@ -70,7 +72,7 @@ export interface Snapshot {
 export type ToWorker =
   | { kind: 'init'; seed: number; saved?: Uint8Array }
   | { kind: 'command'; command: Command }
-  | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array; sea?: Uint8Array } // the map pack's graph; the worker decodes it and attaches the road network
+  | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array; sea?: Uint8Array; terrain?: { grid: Uint16Array; w: number; h: number; cell: number; x0: number; y1: number; offset: number } } // the map pack's graph; the worker decodes it and attaches the road network
   | { kind: 'viewer'; nation: number } // whose view of the world to publish; -1 shows every unit (debug)
   | { kind: 'speed'; ratio: number } // 0 = paused; 1 = true real time
   | { kind: 'advance'; ticks: number } // run this many ticks at once (scenario setup), capped at 2000

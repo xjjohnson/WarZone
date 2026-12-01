@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, isAir, isShip, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -247,16 +247,22 @@ function tap(sx: number, sy: number): void {
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-let cardFor = -1;
-function showCard(html: string, unit = -1): void {
+let cardFor = -1, xcMode = false;
+function showCard(html: string, unit = -1, acts = ''): void {
   const c = $('card');
-  // a live card (the selected unit) only rewrites its body, and only when it changed, so the close button keeps working
-  if (unit >= 0 && unit === cardFor && !c.hidden) { const b = c.querySelector('.body'); if (b && b.innerHTML !== html) b.innerHTML = html; return; }
-  cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div>`; c.hidden = false;
+  // a live card (the selected unit) only rewrites its body and buttons, each only when it changed, so buttons stay put under a finger
+  if (unit >= 0 && unit === cardFor && !c.hidden) {
+    const b = c.querySelector('.body'), a = c.querySelector('.acts');
+    if (b && b.innerHTML !== html) b.innerHTML = html;
+    if (a && a.innerHTML !== acts) a.innerHTML = acts;
+    return;
+  }
+  cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div><div class="acts">${acts}</div>`; c.hidden = false;
 }
-$('card').addEventListener('click', (e) => { const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
+$('card').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-xc]')) { xcMode = !xcMode; const i = snap ? snap.id.indexOf(selUnit) : -1; if (i >= 0) unitCard(i); return; }
+  const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
   const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
-  if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selUnit = -1; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
+  if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selUnit = -1; xcMode = false; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
 $('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
   const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
@@ -295,7 +301,8 @@ function startSim(): void {
   const copy = gbytes.slice(); // the worker decodes its own copy of the road network
   sim.postMessage({ kind: 'init', seed: 1 } satisfies ToWorker);
   const hz = pack.horizon?.slice(), sb = pack.sea?.slice();
-  sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb } satisfies ToWorker, [copy.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : [])]);
+  const tg = elev.slice(), tm = man.terrain; // the worker gets its own copy of the elevation grid for terrain effects
+  sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb, terrain: { grid: tg, w: tm.w, h: tm.h, cell: tm.cell, x0: tm.x0, y1: tm.y1, offset: tm.offset } } satisfies ToWorker, [copy.buffer, tg.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : [])]);
   post({ kind: 'speed', ratio: simRatio });
 }
 const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W'];
@@ -372,11 +379,21 @@ function unitCard(i: number): void {
   if (!snap) return;
   const k = snap.kind[i] as number, str = snap.str[i] as number, mor = snap.mor[i] as number, dug = snap.dug[i] as number;
   const status = mor <= BROKEN ? 'Broken: it no longer fights and needs rest.' : snap.state[i] === 2 ? 'No open road to the destination (a blown bridge, a pass closed by snow, or an island).' : snap.state[i] === 1 ? 'On the move.' : dug > 1.02 ? `Holding and digging in: defence x${dug.toFixed(2)} (up to x1.8 after 2 hours still).` : 'Waiting for orders.';
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}</table><span class="k">${status} Tap a place or junction to send it there. Close this card to place more units.</span>`, snap.id[i] as number);
+  const env = snap.env[i] as number, lift = snap.lift[i] as number, xcK = (k === 2 ? XC_FOOT : XC_VEHICLE)[env] ?? 1;
+  const ground = !isAir(k) && !isShip(k);
+  const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
+  const xcBtn = canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '';
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}${envRow}</table><span class="k">${status} Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, xcBtn);
 }
 function unitTap(sx: number, sy: number, node: number): void {
   if (snap) for (let i = 0; i < snap.count; i++) {
     if (Math.hypot(X(snap.pos[i * 2] as number) - sx, Y(snap.pos[i * 2 + 1] as number) - sy) < 24) { selUnit = snap.id[i] as number; unitCard(i); dirty = true; return; }
+  }
+  if (xcMode && selUnit >= 0 && snap && snap.id.indexOf(selUnit) >= 0) {
+    // across country: straight to the tapped point at the speed the ground allows
+    const x = (sx - W / 2) / cam.scale + cam.cx, y = cam.cy - (sy - H / 2) / cam.scale;
+    post({ kind: 'command', command: { type: 'maneuver', unit: selUnit, x, y } }); xcMode = false;
+    const i = snap.id.indexOf(selUnit); unitCard(i); dirty = true; return;
   }
   if (node < 0) { showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); return; }
   const si = snap ? snap.id.indexOf(selUnit) : -1;

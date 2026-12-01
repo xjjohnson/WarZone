@@ -134,6 +134,8 @@ Terrain comes from elevation (USGS 3DEP or SRTM) and land cover (NLCD), both pub
 | Wetland | 0.2 | +5% | 0.9 | |
 | Water | 0 | n/a | 1.0 | bridges and ferries only |
 
+**In the build now (2026-12-01, Justin: "if you're in the mountains you could see further but if you're tucked back you're hidden"; "open plains should get a speed boost").** Until land cover is in the pack, the sim sorts ground by local relief from the elevation grid (`packages/sim/src/env.ts`): open plains (under 80 m of relief across about 1.5 km), rolling country, hills, mountains (700 m or more). Off-road speed is the 40% base times x1.25 on plains, x1 rolling, x0.7 hills, x0.4 mountains for vehicles (x1.1, x1, x0.85, x0.7 for infantry on foot). A ground unit or sensor standing above the ground around it sees and detects farther: +1% per 6 m above the local mean, up to +50%; one in a valley gets nothing and stays masked by the ridges (line of sight, section 5.2a). Roads are unaffected. The unit card shows the terrain, the off-road speed and any high-ground bonus.
+
 Night cuts visual sight by 60% unless thermal sensors are researched. This is a cheap, readable effect and is a later polish item, not a core system.
 
 ### 5.2a Mountains and the Rockies

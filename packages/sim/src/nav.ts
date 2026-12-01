@@ -13,6 +13,8 @@ export interface Nav {
   los?(node: number, dx: number, dy: number, heightAbove: number): boolean;
   /** Optional: how enclosed a site is, 0 (open) to 1 (deep canyon), from its horizon table. Enclosed sites hide units standing still (design 6.4). */
   rugged?(node: number): number;
+  /** Optional: ground height, mean height around and roughness (metres) under a point, from the pack's elevation grid. */
+  terrain?(x: number, y: number): { elev: number; around: number; relief: number } | null;
   route(from: number, to: number, blocked: ReadonlySet<number>): { nodes: number[]; edges: number[] } | null;
 }
 
