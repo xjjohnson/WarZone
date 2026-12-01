@@ -27,6 +27,10 @@ export type Command =
   | { type: 'maneuver'; unit: number; x: number; y: number }
   /** Halt: a road unit stops at the end of the segment it is on, anything else where it is. */
   | { type: 'stop'; unit: number }
+  /** Board a stopped transport within 1 km (truck, transport helicopter, transport aircraft at an airfield); refused when it has no room or cannot carry the unit. */
+  | { type: 'board'; unit: number; carrier: number }
+  /** A transport lets every unit aboard off where it stands, after its unloading time. */
+  | { type: 'unload'; unit: number }
   | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 
 import type { Contact } from './sense.js';
@@ -56,6 +60,8 @@ export interface Snapshot {
   str: Float32Array; mor: Float32Array; dug: Float32Array;
   /** Terrain class under each unit (index into ENV_NAMES, 0 = no terrain data) and its sight multiplier from high ground. */
   env: Uint8Array; lift: Float32Array;
+  /** Transport: the carrier id of a unit aboard (-1 none), seconds a carrier still needs to load or unload, 1 while unloading. */
+  carrier: Int32Array; busy: Float32Array; unloading: Uint8Array;
   /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
   reports: BattleEvent[];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */

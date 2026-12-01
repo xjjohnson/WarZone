@@ -24,7 +24,7 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
     const px = nav.nodeX[node] as number, py = nav.nodeY[node] as number;
     let fought = 0, mine = 0, hostile = 0;
     for (let i = 0; i < w.count; i++) {
-      if (!alive(w, i) || !fights(w.kind[i] as number)) continue;
+      if (!alive(w, i) || !fights(w.kind[i] as number) || (w.carrier[i] as number) >= 0) continue;
       const d = Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py);
       if (d <= FIGHT_M) fought += lost[i] as number;
       if (d <= NEAR_M && !broken(w, i)) { if (w.owner[i] === p.owner) mine++; else hostile++; }
@@ -34,7 +34,7 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
       p.occ += every; p.empty = 0;
       if (p.occ >= CAPTURE_TICKS) {
         // the occupier is the owner of the first hostile unit in range, in unit order
-        for (let i = 0; i < w.count; i++) if (alive(w, i) && fights(w.kind[i] as number) && w.owner[i] !== p.owner && Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py) <= NEAR_M && !broken(w, i)) { p.owner = w.owner[i] as number; break; }
+        for (let i = 0; i < w.count; i++) if (alive(w, i) && fights(w.kind[i] as number) && (w.carrier[i] as number) < 0 && w.owner[i] !== p.owner && Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py) <= NEAR_M && !broken(w, i)) { p.owner = w.owner[i] as number; break; }
         p.integrity *= 1 - CAPTURE_LOSS; p.occ = 0; p.empty = 0;
       }
     } else {
