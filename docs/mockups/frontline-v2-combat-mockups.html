@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frontline V2 Combat Mockups</title>
+<style>
+:root{--bg:#eef1ee;--fg:#15201a;--muted:#566960;--card:#fff;--line:#d2dbd5;--accent:#1d6b47;--accent-fg:#fff;
+--g0:#0a100d;--g1:#111a16;--g2:#192520;--gl:#2a3b32;--gt:#e8f1ec;--gd:#8ea599;--gold:#f2b83b;--blue:#4aa8ff;--red:#ff5d4f;--grn:#55e08c;--steel:#9db3c4;--amber:#ffa43a;
+--f:'Barlow Semi Condensed','Segoe UI',system-ui,sans-serif;--m:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0a100d;--fg:#e4ede7;--muted:#8da297;--card:#121b16;--line:#24332b;--accent:#5fcf8f;--accent-fg:#06130c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 var(--f);padding:20px 16px 48px}
+.wrap{max-width:1100px;margin:auto}
+h1{font-size:30px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.02em}
+.lede{color:var(--muted);margin:0 0 14px;max-width:60ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;font:600 15px var(--f);text-transform:uppercase;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;border-radius:6px;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stage{display:flex;flex-wrap:wrap;gap:24px 32px;justify-content:center;align-items:flex-start}
+.notes{flex:1 1 280px;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.notes h2{margin:0 0 6px;font-size:22px;text-transform:uppercase}
+.notes p{color:var(--muted);margin:0 0 8px}.notes ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.q{margin-top:28px}.q h2{text-transform:uppercase}
+.fig figcaption{font:12px var(--m);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 4px}
+.fig{margin:0}
+.phone{position:relative;width:360px;height:740px;border-radius:34px;overflow:hidden;background:var(--g0);color:var(--gt);font-size:13px;box-shadow:0 0 0 9px #161e1a,0 0 0 10px #34453c,0 16px 36px rgba(0,0,0,.35);user-select:none}
+.phone *{box-sizing:border-box}
+.sys{position:absolute;top:0;left:0;right:0;height:26px;display:flex;justify-content:space-between;padding:6px 20px;font:11px var(--m);color:var(--gd);z-index:30}
+.bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;z-index:20}
+.top{top:30px}.bot{bottom:10px}
+.chip{background:rgba(10,16,13,.82);border:1px solid var(--gl);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.2}
+.chip b{display:block;font-size:13px}
+.btn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;border:1px solid var(--gl);background:rgba(25,37,32,.92);border-radius:8px;font:600 14px var(--f);text-transform:uppercase;color:var(--gt)}
+.btn.go{background:var(--grn);color:#06130c;border-color:var(--grn)}.btn.red{background:var(--red);color:#1a0604;border-color:var(--red)}.btn.gold{background:var(--gold);color:#1a1200;border-color:var(--gold)}
+.sv{position:absolute;inset:0;width:100%;height:100%}
+.mini{position:absolute;left:8px;top:72px;width:84px;height:84px;border:1px solid var(--gl);border-radius:6px;background:#0d1511;z-index:20;overflow:hidden}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:rgba(14,22,18,.96);border-top:1px solid var(--gl);border-radius:16px 16px 0 0;padding:12px;z-index:20}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bar2{height:6px;border-radius:3px;background:#22302a;overflow:hidden}.bar2 i{display:block;height:100%}
+.mut{color:var(--gd)}.mono{font-family:var(--m)}
+table.t{width:100%;border-collapse:collapse;font-size:12px}table.t td,table.t th{padding:5px 4px;border-bottom:1px solid var(--gl);text-align:left}table.t th{color:var(--gd);font-weight:500}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;font:11px var(--m);border:1px solid var(--gl)}
+.sc{overflow-y:auto;position:absolute;inset:26px 0 0 0;padding:10px 12px 24px;scrollbar-width:none}
+@keyframes pulse{50%{opacity:.35}}.pl{animation:pulse 1.2s infinite}
+@keyframes fire{0%{stroke-dashoffset:40}100%{stroke-dashoffset:0}}.tr{stroke-dasharray:6 34;animation:fire 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.pl,.tr{animation:none}}
+</style></head><body><div class="wrap">
+<h1>Frontline V2 · Combat visuals</h1>
+<p class="lede">Design exploration only, no game code. Phone-sized (360×740). Tap a tab. Start with <b>Battle view</b>: three style options for the same fight, pick one.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<main id="main"></main>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const ph=(inner)=>`<div class="phone"><div class="sys"><span>9:41</span><span>5G 84%</span></div>${inner}</div>`;
+const fig=(cap,inner)=>`<figure class="fig"><figcaption>${cap}</figcaption>${inner}</figure>`;
+const notes=(h,p,li)=>`<div class="notes"><h2>${h}</h2><p>${p}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+
+/* ---- unit glyphs (original simple silhouettes), centred on 0,0, ~20px ---- */
+const G={
+ inf:c=>`<g fill="${c}"><circle cy="-7" r="3"/><path d="M-5 -3h10l2 9h-3l-1 5h-2l-1-5h-2l-1 5h-2l-1-5h-3z"/></g>`,
+ tank:c=>`<g fill="${c}"><rect x="-10" y="0" width="20" height="7" rx="3"/><rect x="-6" y="-5" width="12" height="6" rx="2"/><rect x="5" y="-4" width="10" height="2"/></g>`,
+ apc:c=>`<g fill="${c}"><path d="M-10 6V-2l4-4h12l4 4v8z"/><circle cx="-5" cy="7" r="2.6"/><circle cx="5" cy="7" r="2.6"/></g>`,
+ art:c=>`<g fill="${c}"><rect x="-8" y="2" width="14" height="5" rx="2"/><path d="M-2 2L12 -8l2 3L1 4z"/><circle cx="-5" cy="8" r="2.4"/></g>`,
+ heli:c=>`<g fill="${c}"><ellipse rx="8" ry="4"/><rect x="6" y="-1" width="9" height="2"/><rect x="-12" y="-7" width="24" height="1.6"/></g>`,
+ jet:c=>`<g fill="${c}"><path d="M0 -11L3 -2L12 4V7L3 4L2 10L0 8L-2 10L-3 4L-12 7V4L-3 -2z"/></g>`,
+ aa:c=>`<g fill="${c}"><rect x="-9" y="3" width="18" height="5" rx="2"/><path d="M-5 3L-1 -9h2l1 12zM3 3L6 -8h2l-1 11z"/></g>`};
+const gl=(k,x,y,c,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})">${G[k](c)}</g>`;
+/* NATO-style counter */
+const counter=(x,y,side,k,n,hp=1,sel=false)=>{const c=side==='b'?'#4aa8ff':'#ff5d4f',f=side==='b'?'#12304a':'#4a1612';
+ return `<g transform="translate(${x} ${y})"><rect x="-17" y="-13" width="34" height="26" rx="3" fill="${f}" stroke="${sel?'#f2b83b':c}" stroke-width="${sel?3:1.6}"/>${gl(k,0,0,c,.85)}
+ <rect x="-17" y="15" width="34" height="4" rx="2" fill="#0008"/><rect x="-17" y="15" width="${34*hp}" height="4" rx="2" fill="${hp>.5?'#55e08c':hp>.25?'#ffa43a':'#ff5d4f'}"/>
+ <text x="0" y="-16" text-anchor="middle" font-size="10" fill="${c}" font-family="monospace">${n}</text></g>`};
+const terrain=()=>`<defs><pattern id="gr" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M0 14L14 0" stroke="#fff1" /></pattern></defs>
+<rect width="360" height="740" fill="#1c2a1f"/><rect width="360" height="740" fill="url(#gr)"/>
+<path d="M0 520C80 470 150 540 230 480S330 430 360 450V740H0z" fill="#25361f"/>
+<path d="M200 0C190 120 230 180 210 300S150 420 170 740" stroke="#3b6b8a" stroke-width="22" fill="none" opacity=".75"/>
+<path d="M0 330C90 320 150 340 210 330S320 300 360 310" stroke="#8a7a55" stroke-width="7" fill="none"/>
+<g fill="none" stroke="#fff2" stroke-width="1"><path d="M20 120c40-40 100-40 130 0s-20 80-70 80-90-40-60-80z"/><path d="M45 125c30-25 70-25 90 0s-10 55-45 55-60-30-45-55z"/><path d="M250 560c30-30 80-20 90 10s-30 60-70 50-50-30-20-60z"/></g>
+<g fill="#2f4a2a"><circle cx="40" cy="260" r="16"/><circle cx="70" cy="280" r="12"/><circle cx="300" cy="200" r="15"/><circle cx="320" cy="225" r="11"/></g>`;
+
+/* ---------- BATTLE A: tactical map ---------- */
+function battleA(){return fig('A · Tactical map (top-down, NATO counters)',ph(`
+<svg class="sv" viewBox="0 0 360 740">${terrain()}
+<path d="M70 600L130 470L180 400" stroke="#4aa8ff" stroke-width="2" stroke-dasharray="5 5" fill="none"/>
+<g stroke="#ff5d4f" stroke-width="1.6" class="tr" fill="none"><path d="M262 250L190 330"/><path d="M280 270L205 345"/></g>
+<g stroke="#4aa8ff" stroke-width="1.6" class="tr" fill="none"><path d="M150 380L235 290"/></g>
+<circle cx="190" cy="345" r="60" fill="#f2b83b10" stroke="#f2b83b" stroke-dasharray="3 5"/>
+<text x="190" y="285" text-anchor="middle" fill="#f2b83b" font-size="11" font-family="monospace">BRIDGE · cover 1.2</text>
+${counter(150,390,'b','tank','2/4',.8,true)}${counter(105,430,'b','inf','1/9',.95)}${counter(190,430,'b','art','A/3',1)}${counter(70,480,'b','aa','B/1',.6)}
+${counter(255,255,'r','tank','~3',.5)}${counter(295,290,'r','inf','~2',.7)}${counter(225,215,'r','art','?',1)}
+<g fill="none" stroke="#ff5d4f" stroke-dasharray="2 4"><circle cx="330" cy="140" r="14"/></g><text x="330" y="144" text-anchor="middle" fill="#ff5d4f" font-size="12">?</text>
+</svg>
+<div class="bar top"><div class="chip" style="flex:1"><span class="mut">Objective</span><b>Hold the Red River bridge</b></div><div class="chip mono">1:1<b>14:32</b></div></div>
+<div class="mini"><svg viewBox="0 0 360 740" width="84" height="84" preserveAspectRatio="none"><rect width="360" height="740" fill="#1c2a1f"/><path d="M200 0C190 120 230 180 210 300S150 420 170 740" stroke="#3b6b8a" stroke-width="40" fill="none"/><circle cx="150" cy="390" r="14" fill="#4aa8ff"/><circle cx="255" cy="255" r="14" fill="#ff5d4f"/><rect x="60" y="150" width="240" height="380" fill="none" stroke="#fff" stroke-width="12"/></svg></div>
+<div class="sheet" style="padding-bottom:62px"><div class="row"><b>2nd Armour · tank company</b><span class="tag" style="color:var(--grn)">Holding</span></div>
+<div class="row mut" style="margin:4px 0 6px"><span>Strength 82 · Morale 74% · Fuel 61%</span><span>Supply 2h</span></div>
+<div class="bar2"><i style="width:82%;background:var(--grn)"></i></div></div>
+<div class="bar bot"><div class="btn">Select all</div><div class="btn go">Move</div><div class="btn">Stop</div><div class="btn red">Retreat</div></div>`))}
+
+/* ---------- BATTLE B: 2.5D diorama ---------- */
+function battleB(){
+ const T=(k,x,y,c,s,l)=>`<g>${gl(k,x,y,c,s)}${l?`<text x="${x}" y="${y+22*s}" text-anchor="middle" font-size="9" fill="#e8f1ec" font-family="monospace">${l}</text>`:''}</g>`;
+ return fig('B · 2.5D diorama (tilted ground, figures)',ph(`
+<svg class="sv" viewBox="0 0 360 740"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa6c9"/><stop offset="1" stop-color="#cfe0e8"/></linearGradient><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d5a33"/><stop offset="1" stop-color="#25361f"/></linearGradient></defs>
+<rect width="360" height="740" fill="url(#sk)"/>
+<path d="M0 190L60 140L110 175L170 120L240 170L300 130L360 175V250H0z" fill="#6b7f8a"/>
+<path d="M0 235H360V740H0z" fill="url(#gd)"/>
+<path d="M120 240L150 740H230L215 240z" fill="#3b6b8a" opacity=".8"/>
+<path d="M0 410H360L360 436H0z" fill="#8a7a55"/><rect x="108" y="404" width="134" height="40" fill="#6c6a60"/><path d="M108 404h134v6H108z" fill="#8b897d"/>
+<g stroke="#ff5d4f" stroke-width="2" class="tr"><path d="M284 300L226 400"/><path d="M300 330L240 410"/></g>
+<g stroke="#4aa8ff" stroke-width="2" class="tr"><path d="M120 470L250 330"/></g>
+<!-- enemy far (small) -->
+${T('tank',280,300,'#ff5d4f',.9)}${T('tank',310,325,'#ff5d4f',1)}${T('inf',250,290,'#ff5d4f',.9)}${T('art',320,270,'#ff5d4f',.8)}
+<!-- friendly near (big) -->
+${T('tank',110,520,'#7fc4ff',2.1)}${T('tank',215,545,'#7fc4ff',2.1)}${T('apc',60,600,'#7fc4ff',1.9)}${T('inf',160,610,'#7fc4ff',1.8)}${T('inf',190,640,'#7fc4ff',1.8)}${T('art',290,620,'#7fc4ff',1.8)}
+<circle cx="110" cy="540" r="34" fill="none" stroke="#f2b83b" stroke-width="2.5"/>
+<circle cx="224" cy="400" r="9" fill="#ffa43a" class="pl"/><circle cx="224" cy="400" r="18" fill="#ffa43a44" class="pl"/>
+</svg>
+<div class="bar top"><div class="chip" style="flex:1"><span class="mut">Red River bridge</span><b>Contact: 3 vehicles, 2 foot</b></div><div class="chip mono">1:1<b>14:32</b></div></div>
+<div class="mini"><svg viewBox="0 0 84 84"><rect width="84" height="84" fill="#1c2a1f"/><circle cx="35" cy="60" r="5" fill="#4aa8ff"/><circle cx="60" cy="28" r="5" fill="#ff5d4f"/><rect x="14" y="18" width="56" height="52" fill="none" stroke="#fff"/></svg></div>
+<div class="sheet"><div class="row"><b>Tank company A</b><span class="mut">Strength 82</span></div><div class="bar2" style="margin:6px 0 10px"><i style="width:82%;background:var(--grn)"></i></div>
+<div class="row"><div class="btn">Select all</div><div class="btn go">Move</div><div class="btn">Stop</div><div class="btn red">Retreat</div></div></div>`))}
+
+/* ---------- BATTLE C: drone / thermal feed ---------- */
+function battleC(){
+ const box=(x,y,w,h,l,c)=>`<g><path d="M${x} ${y+8}V${y}H${x+8}M${x+w-8} ${y}H${x+w}V${y+8}M${x+w} ${y+h-8}V${y+h}H${x+w-8}M${x+8} ${y+h}H${x}V${y+h-8}" stroke="${c}" stroke-width="2" fill="none"/><text x="${x}" y="${y-4}" font-size="9" fill="${c}" font-family="monospace">${l}</text></g>`;
+ const blob=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+ return fig('C · Drone feed (grey thermal, boxed contacts)',ph(`
+<svg class="sv" viewBox="0 0 360 740"><rect width="360" height="740" fill="#303631"/>
+<g opacity=".5" fill="#4a524b"><circle cx="60" cy="150" r="60"/><circle cx="300" cy="560" r="80"/><circle cx="90" cy="640" r="50"/></g>
+<path d="M200 0C190 120 230 180 210 300S150 420 170 740" stroke="#16191a" stroke-width="22" fill="none"/><path d="M0 330C90 320 150 340 210 330S320 300 360 310" stroke="#555b55" stroke-width="8" fill="none"/>
+${blob(262,255,9,'#fff')}${blob(296,292,8,'#fff')}${blob(225,222,6,'#ddd')}${blob(160,392,8,'#eee')}${blob(110,430,5,'#ddd')}${blob(188,430,6,'#ddd')}
+<circle cx="262" cy="255" r="22" fill="#fff2"/><circle cx="296" cy="292" r="20" fill="#fff2"/>
+${box(238,231,48,48,'T-1 ARMOUR · IDENT','#ff5d4f')}${box(272,270,48,44,'T-2 · CLASSIFIED','#ff5d4f')}${box(206,206,38,32,'UNK','#ffa43a')}
+${box(136,368,48,48,'OWN A/2','#55e08c')}${box(92,414,36,32,'OWN','#55e08c')}
+<g stroke="#ff5d4f" class="tr" stroke-width="2"><path d="M262 255L190 330"/></g><g stroke="#55e08c" class="tr" stroke-width="2"><path d="M160 392L240 290"/></g>
+<path d="M180 20v14M180 706v14M20 370h14M326 370h14" stroke="#55e08c" stroke-width="2"/>
+<g fill="#55e08c" font-family="monospace" font-size="10"><text x="14" y="52">REC ● UAV-2</text><text x="14" y="64">ALT 900m  SENS IR</text><text x="226" y="52">LINK 91%  FUEL 38m</text></g></svg>
+<div class="bar top"><div class="chip" style="flex:1"><span class="mut">Fog: 2 contacts unidentified</span><b>Send recon to confirm</b></div></div>
+<div class="mini"><svg viewBox="0 0 84 84"><rect width="84" height="84" fill="#303631"/><circle cx="35" cy="60" r="4" fill="#55e08c"/><circle cx="60" cy="28" r="4" fill="#ff5d4f"/></svg></div>
+<div class="sheet"><div class="row"><b>Enemy T-1 · armour company</b><span class="tag" style="color:var(--amber)">Size band 80 to 120</span></div>
+<div class="mut" style="margin:4px 0 8px">Identified by UAV-2 (Ident level 3). Vulnerable to: attack aircraft, artillery.</div>
+<div class="row"><div class="btn gold">Call strike</div><div class="btn go">Move</div><div class="btn">Stop</div></div></div>`))}
+
+function viewBattle(){return `<section class="stage">${battleA()}${battleB()}${battleC()}
+${notes('Pick a battle style','Same fight, three looks. All share: top objective banner, minimap top-left, Select all / Move / Stop along the bottom, 1:1 clock, tap to select, tap to move.',[
+ '<b>A Tactical map:</b> clearest on a small screen; counters show type, size, health. Cheapest to build, best for Take command.',
+ '<b>B Diorama:</b> most "wow", shows figures and tracers, but near units hide far ones and it costs more art and performance.',
+ '<b>C Drone feed:</b> fits the fog and sensor design (boxes show identification level). Less colourful; harder to read terrain.',
+ 'Mix is possible: A as the default, B as a "cinematic" toggle.'])}</section>`}
+
+/* ---------- UNITS & ECHELON ---------- */
+function viewUnits(){
+ const ech=[['Squad','6 to 10',1],['Platoon','18 to 50',2],['Company','60 to 200',3],['Battalion','100 to 1,000',4],['Brigade','2,000 to 5,000',5],['Division','10,000+',6]];
+ const sym=n=>{const d=['•','••','│','││','│││','XX'][n-1]||'';return d};
+ const banner=(side,k,name,ech,str,hp,fog)=>{const c=side==='b'?'#4aa8ff':'#ff5d4f';
+ return `<div style="display:flex;align-items:center;gap:8px;background:#15201b;border:1px solid ${c}55;border-radius:10px;padding:8px;margin-bottom:8px">
+ <svg width="46" height="52" viewBox="-23 -26 46 52"><path d="M0 -25L21 -13V13L0 25L-21 13V-13z" fill="#0d1511" stroke="${c}" stroke-width="2.5"/>${gl(k,0,2,c,1.2)}<text y="-14" text-anchor="middle" font-size="9" fill="${c}" font-family="monospace">${ech}</text></svg>
+ <div style="flex:1;min-width:0"><div class="row"><b>${name}</b><span class="mono">${fog?'~':''}${str}</span></div><div class="bar2" style="margin-top:5px"><i style="width:${hp*100}%;background:${hp>.5?'var(--grn)':'var(--amber)'}"></i></div></div></div>`};
+ return `<section class="stage">${fig('Army banners & figures',ph(`<div class="sc"><b style="font-size:16px">Army banners</b><div class="mut" style="margin:2px 0 8px">Hexagon with lead-element portrait, echelon mark, strength and health.</div>
+ ${banner('b','tank','2nd Armour','III',412,.82)}${banner('b','inf','Rifle battalion','II',640,.95)}${banner('b','art','Fire support battery','I',90,1)}${banner('b','heli','Air troop','I',40,.6)}
+ <div class="mut" style="margin:10px 0 6px">Enemy, seen through fog: size band only</div>
+ ${banner('r','tank','Contact T-1','II',"300 to 500",.7,true)}${banner('r','inf','Unknown foot','?','100 to 300',1,true)}
+ <b style="display:block;margin:12px 0 6px">Unit figure set (original art)</b>
+ <svg width="100%" viewBox="0 0 330 56"><g>${['inf','apc','tank','art','aa','heli','jet'].map((k,i)=>gl(k,24+i*46,28,'#9db3c4',1.5)).join('')}</g></svg></div>`))}
+ ${fig('Echelon chart & army composition',ph(`<div class="sc"><b style="font-size:16px">2nd Armour · battalion</b><div class="mut" style="margin-bottom:8px">Game unit = company-sized element. Tap a company to transfer.</div>
+ <div style="display:grid;gap:4px;margin-bottom:10px">${ech.map(([n,s,l])=>`<div style="display:flex;align-items:center;gap:8px;margin-left:${(6-l)*0}px;opacity:${l==4?1:.55}"><span class="mono" style="width:44px;color:var(--gold)">${sym(l)}</span><b style="width:84px">${n}</b><span class="mut">${s}</span>${l==4?'<span class="tag" style="color:var(--grn)">this army</span>':''}</div>`).join('')}</div>
+ <table class="t"><tr><th>Element</th><th>Str</th><th>Fuel</th><th></th></tr>
+ <tr><td>A Coy, armour</td><td>96</td><td>70%</td><td class="mut">›</td></tr><tr><td>B Coy, armour</td><td>88</td><td>64%</td><td class="mut">›</td></tr><tr><td>C Coy, mech infantry</td><td>74</td><td>61%</td><td class="mut">›</td></tr><tr><td>Fire support bty</td><td>60</td><td>55%</td><td class="mut">›</td></tr><tr><td>Air defence troop</td><td>52</td><td>80%</td><td class="mut">›</td></tr></table>
+ <div class="row" style="margin-top:10px"><div class="btn">Transfer</div><div class="btn">Stack into brigade</div></div>
+ <div class="mut" style="margin-top:10px">Why 412? Sum of elements after supply (0.9) and morale (0.74) [every number gets a why].</div></div>`))}
+ ${notes('Units and echelon','Banners follow the design doc: echelon mark, portrait, health, strength. Fog shows only a size band for enemies.',['Battalion is the usual marching army; companies are the smallest orderable element.','Brigade and above are named groupings you stack.','Tap any number for its "why".'])}</section>`}
+
+/* ---------- REPORT ---------- */
+function viewReport(){
+ const stat=(a,b,c)=>`<tr><td>${a}</td><td style="color:var(--blue)">${b}</td><td style="color:var(--red)">${c}</td></tr>`;
+ return `<section class="stage">${fig('Battle report: victory',ph(`<div class="sc">
+ <div style="text-align:center;padding:6px 0 10px"><div class="tag" style="color:var(--grn);border-color:var(--grn)">VICTORY · bridge held</div><div style="font-size:26px;font-weight:700;margin-top:6px">Red River bridge</div><div class="mut">14:32 to 15:41 · 1h 09m at 1:1</div></div>
+ <svg viewBox="0 0 336 120" width="100%" style="background:#14201a;border-radius:8px"><path d="M0 60H336" stroke="#3b6b8a" stroke-width="16"/><rect x="120" y="50" width="96" height="20" fill="#6c6a60"/>${counter(70,40,'b','tank','',.8)}${counter(110,95,'b','inf','',.9)}${counter(260,30,'r','tank','',.05)}${counter(290,85,'r','inf','',.15)}<path d="M255 40L215 55M285 80L225 62" stroke="#ff5d4f" stroke-dasharray="3 4"/><text x="8" y="14" fill="#8ea599" font-size="10" font-family="monospace">REPLAY ▶ 4x</text></svg>
+ <table class="t" style="margin-top:10px"><tr><th></th><th>You</th><th>Enemy</th></tr>${stat('Strength before','412','~380')}${stat('Strength after','338','~40')}${stat('Casualties (killed)','18','96')}${stat('Wounded, recover 3d','31','n/a')}${stat('Prisoners','0','24')}${stat('Vehicles lost','2','9')}${stat('Ammo used','38%','n/a')}</table>
+ <b style="display:block;margin:12px 0 4px">Why you won</b>
+ <div style="display:grid;gap:5px"><div class="row"><span>Cover at bridge</span><b style="color:var(--grn)">+20%</b></div><div class="row"><span>Dug in 42 min</span><b style="color:var(--grn)">+13%</b></div><div class="row"><span>Spotter on hill: artillery hit</span><b style="color:var(--grn)">+25%</b></div><div class="row"><span>Enemy supply low</span><b style="color:var(--amber)">enemy −30%</b></div><div class="row"><span>Enemy air superiority</span><b style="color:var(--red)">−8%</b></div></div>
+ <div class="mut" style="margin:10px 0">Deterrence note: enemy intent dropped to <b style="color:var(--gold)">Low</b>. Your border strength was seen. Ledger +1 attack called off.</div>
+ <div class="row"><div class="btn">Replay</div><div class="btn go">Continue</div></div></div>`))}
+ ${fig('Battle report: defeat and retreat',ph(`<div class="sc">
+ <div style="text-align:center;padding:6px 0 10px"><div class="tag" style="color:var(--red);border-color:var(--red)">DEFEAT · forced retreat</div><div style="font-size:26px;font-weight:700;margin-top:6px">Ridgeline pass</div><div class="mut">Retreating along supply line to Amarillo</div></div>
+ <table class="t"><tr><th></th><th>You</th><th>Enemy</th></tr>${stat('Strength before','210','~320')}${stat('Strength after','74','~250')}${stat('Casualties','61','38')}${stat('Wounded, recover 3d','40','n/a')}${stat('Equipment lost','6 vehicles','2')}</table>
+ <b style="display:block;margin:12px 0 4px">What went wrong</b>
+ <div style="display:grid;gap:5px"><div class="row"><span>Outnumbered 3 to 2 (frontage)</span><b style="color:var(--red)">−20%</b></div><div class="row"><span>Out of ammo after 40 min</span><b style="color:var(--red)">−35%</b></div><div class="row"><span>Morale broke at 25%</span><b style="color:var(--red)">retreat</b></div></div>
+ <div class="sheet" style="position:static;border-radius:10px;margin-top:12px;border:1px solid var(--gl)"><b>Suggested</b><div class="mut">Resupply depot is 2 h away. Pull back, bring reserves from Lubbock, call the ceasefire.</div></div>
+ <div class="row" style="margin-top:10px"><div class="btn">Request ceasefire</div><div class="btn gold">Reinforce</div></div></div>`))}
+ ${notes('Report screen','Every result has a "why" breakdown, matching the rule that every number has an explanation.',['Replay is optional, at 4x.','Shows wounded versus permanent losses and prisoners (used in peace talks).','Ties back to deterrence: the ledger and Intent meter react to the result.'])}</section>`}
+
+/* ---------- LAST STAND ---------- */
+function viewLast(){
+ const cwall=`<path d="M40 150H320V610H40z" fill="#1a2a20" stroke="#8ea599" stroke-width="5" stroke-dasharray="14 4"/>`;
+ const bld=(x,y,w,h,l,c='#2a3b32')=>`<g><path d="M${x} ${y}h${w}v${h}h-${w}z" fill="${c}" stroke="#8ea599"/><path d="M${x} ${y}l8 -8h${w}l-8 8z" fill="#3a4f43"/><text x="${x+w/2}" y="${y+h/2+3}" text-anchor="middle" font-size="9" fill="#e8f1ec" font-family="monospace">${l}</text></g>`;
+ const compound=(mode)=>ph(`<svg class="sv" viewBox="0 0 360 740"><rect width="360" height="740" fill="#16231b"/><g transform="translate(22 78) scale(.88)">${cwall}
+ ${bld(70,180,70,44,'TOWER')}${bld(220,180,70,44,'AA SITE')}${bld(80,300,90,56,'BARRACKS')}${bld(210,300,90,56,'MOTOR POOL')}${bld(80,420,90,56,'HANGAR')}${bld(210,430,90,70,'COMMAND','#3b2a2a')}
+ <path d="M155 150H205" stroke="#f2b83b" stroke-width="8"/><text x="180" y="140" text-anchor="middle" fill="#f2b83b" font-size="10" font-family="monospace">GATE</text>
+ <g stroke="#ff5d4f" stroke-width="2" class="tr"><path d="M120 40L155 148"/><path d="M240 30L210 148"/><path d="M300 90L230 190"/></g>
+ ${gl('tank',150,95,'#ff5d4f',1.6)}${gl('apc',250,70,'#ff5d4f',1.6)}${gl('inf',120,110,'#ff5d4f',1.2)}
+ <g stroke="#4aa8ff" stroke-width="2" class="tr"><path d="M105 200L130 120"/><path d="M255 200L245 100"/></g>
+ ${gl('inf',115,252,'#7fc4ff',1.3)}${gl('inf',140,262,'#7fc4ff',1.3)}${gl('tank',250,272,'#7fc4ff',1.5)}${gl('aa',255,205,'#7fc4ff',1)}
+ <path d="M60 170H300" stroke="#ff5d4f" stroke-width="3" stroke-dasharray="3 6" opacity=".6"/>
+ ${mode==='take'?`<circle cx="250" cy="272" r="22" fill="none" stroke="#f2b83b" stroke-width="2.5"/><path d="M250 272L180 200" stroke="#f2b83b" stroke-dasharray="4 4"/><circle cx="180" cy="200" r="6" fill="#f2b83b"/>`:''}
+ </g></svg>
+ <div class="bar top"><div class="chip" style="flex:1;border-color:var(--red)"><span style="color:var(--red)">BASE UNDER ASSAULT</span><b>Perimeter breached · Phase 1 of 4</b></div></div>
+ <div class="bar" style="top:78px"><div class="chip" style="flex:1"><div class="row"><span>Perimeter</span><span class="mono">34%</span></div><div class="bar2"><i style="width:34%;background:var(--amber)"></i></div></div><div class="chip" style="flex:1"><div class="row"><span>Garrison</span><span class="mono">212</span></div><div class="bar2"><i style="width:68%;background:var(--grn)"></i></div></div></div>
+ <div class="bar" style="bottom:64px;left:8px;right:8px;display:flex;gap:4px"><div class="btn" style="flex:1;${mode==='auto'?'background:var(--gold);color:#1a1200':''}">Emergency orders</div><div class="btn" style="flex:1;${mode==='take'?'background:var(--gold);color:#1a1200':''}">Take command</div></div>
+ <div class="bar bot">${mode==='auto'?'<div class="btn go">Commit reserve</div><div class="btn">Train emergency</div><div class="btn red">Demolish</div><div class="btn">Evacuate</div>':'<div class="btn">Select all</div><div class="btn go">Move</div><div class="btn">Target</div><div class="btn">Rally</div>'}</div>`);
+ return `<section class="stage">${fig('Last stand · Emergency orders',compound('auto'))}${fig('Last stand · Take command',compound('take'))}
+ ${fig('Capital falls: shock screen',ph(`<div class="sc" style="display:flex;flex-direction:column;justify-content:center;gap:12px;text-align:center"><div style="color:var(--red);font-size:13px;letter-spacing:.2em" class="mono">CAPITAL LOST</div><div style="font-size:30px;font-weight:700">Austin has fallen</div><div class="mut">Not game over. The war goes on from a new seat.</div>
+ <table class="t" style="text-align:left"><tr><td>Research progress</td><td style="color:var(--red)">−25%</td></tr><tr><td>National structures</td><td style="color:var(--red)">disabled</td></tr><tr><td>Morale, all armies</td><td style="color:var(--amber)">−15% for 6h</td></tr><tr><td>Opinion of neighbours</td><td style="color:var(--amber)">weaker</td></tr></table>
+ <div class="btn gold" style="flex:none">Relocate capital to Dallas</div><div class="btn" style="flex:none">Seek ceasefire</div><div class="btn" style="flex:none">Fight on</div></div>`))}
+ ${notes('Last stand','Defence happens on the map first; if attackers hold the node, the compound is the last stand.',['<b>Emergency orders</b> (default): the fight auto-resolves, you commit the reserve, train, demolish, evacuate, call for relief.','<b>Take command:</b> select defenders and structures, move, choose targets and rally. Switch instantly, no slowdown.','Four phases: perimeter, outer ring, inner ring, command post.','Losing the capital is a shock with set costs, never a game over.'])}</section>`}
+
+const VIEWS={'Battle view':viewBattle,'Units & echelon':viewUnits,'Battle report':viewReport,'Last stand':viewLast};
+const names=Object.keys(VIEWS);
+function show(n){$('#main').innerHTML=VIEWS[n]();document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.textContent===n));try{location.hash=encodeURIComponent(n)}catch(e){}}
+$('#tabs').innerHTML=names.map(n=>`<button role="tab">${n}</button>`).join('');
+$('#tabs').onclick=e=>{if(e.target.tagName==='BUTTON')show(e.target.textContent)};
+show(names.find(n=>n===decodeURIComponent(location.hash.slice(1)))||names[0]);
+</script></body></html>
