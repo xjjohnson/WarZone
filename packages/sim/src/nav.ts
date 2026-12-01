@@ -9,6 +9,8 @@ export interface Nav {
   adj: { start: Uint32Array; edge: Uint32Array };
   /** Optional terrain mask (design 6.3): can a sensor on site `node` see a point (dx, dy) metres away that stands `heightAbove` metres above the site? */
   los?(node: number, dx: number, dy: number, heightAbove: number): boolean;
+  /** Optional: how enclosed a site is, 0 (open) to 1 (deep canyon), from its horizon table. Enclosed sites hide units standing still (design 6.4). */
+  rugged?(node: number): number;
   route(from: number, to: number, blocked: ReadonlySet<number>): { nodes: number[]; edges: number[] } | null;
 }
 
@@ -32,10 +34,17 @@ export function gradeFactor(up: number, len: number): number {
   return 1 / (1 + Math.min(0.6, climb * 0.004));
 }
 
+/** Heavy vehicles slow down on high roads (thin air, ice, tight bends): armour loses a quarter above 2,500 m. Foot troops are unaffected, so they cross a snowed-up pass the column cannot. */
+export const HIGH_ROAD_M = 2500;
+export function highGround(n: Nav, e: number, kind: number): number {
+  if (!n.nodeElev || (KINDS[kind] ?? KINDS[0]).cat !== 'armour') return 1;
+  return Math.max(n.nodeElev[n.edgeA[e] as number] as number, n.nodeElev[n.edgeB[e] as number] as number) >= HIGH_ROAD_M ? 0.75 : 1;
+}
+
 /** Metres per second a unit of this kind makes on this edge. */
 export function edgeSpeedMs(n: Nav, e: number, kind: number): number {
   const kmh = Math.min((KINDS[kind] ?? KINDS[0]).kmh, n.edgeSpeed[e] as number);
-  return (kmh / 3.6) * gradeFactor(n.edgeUp[e] as number, n.edgeLen[e] as number);
+  return (kmh / 3.6) * gradeFactor(n.edgeUp[e] as number, n.edgeLen[e] as number) * highGround(n, e, kind);
 }
 
 /** Point `along` metres from the start of node `from` over edge e, following its shape. */
