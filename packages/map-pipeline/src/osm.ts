@@ -57,6 +57,13 @@ export class OsmReader {
   private stateAt: (lon: number, lat: number) => number;
   constructor(stateAt: (lon: number, lat: number) => number) { this.stateAt = stateAt; }
 
+  /** Adds a base unless one installation already stands within BASE_MERGE_M; then the better name wins (a main base name, else the shorter). */
+  private addBase(b: Site): void {
+    const near = this.data.sites.findIndex((x) => x.kind === NODE_KIND.base && (x.name === b.name || Math.hypot(x.p[0] - b.p[0], x.p[1] - b.p[1]) < BASE_MERGE_M));
+    if (near < 0) { this.data.sites.push(b); return; }
+    const old = this.data.sites[near] as Site, rank = (n: string): number => (MAIN_BASE.test(n) ? 0 : 1);
+    if (rank(b.name) < rank(old.name) || (rank(b.name) === rank(old.name) && b.name.length < old.name.length)) this.data.sites[near] = b;
+  }
   add(f: OsmFeature): void {
     const t = f.properties ?? {}, g = f.geometry;
     if (!g) return;
@@ -91,12 +98,19 @@ export class OsmReader {
     }
     if (t['aeroway'] === 'aerodrome' && name && (t['iata'] || t['military'] === 'airfield')) { this.data.sites.push({ p, kind: NODE_KIND.airfield, name, pop: 0, flag: 0, state: st }); return; }
     // military bases (design 6.0c: they can be bought): named installations, not armouries or offices
-    if (name && (t['military'] === 'base' || t['military'] === 'barracks' || t['landuse'] === 'military') && BASE_NAME.test(name) && !NOT_BASE.test(name)) { if (this.data.sites.some((x) => x.kind === NODE_KIND.base && x.name === name)) return; this.data.sites.push({ p, kind: NODE_KIND.base, name, pop: 0, flag: 0, state: st }); return; }
+    if (name && (t['military'] === 'base' || t['military'] === 'barracks' || t['landuse'] === 'military' || t['boundary'] === 'military') && isBase(name, g.type !== 'Point')) { this.addBase({ p, kind: NODE_KIND.base, name, pop: 0, flag: 0, state: st }); return; }
     if (name && (t['harbour'] === 'yes' || t['landuse'] === 'port' || t['industrial'] === 'port' || t['military'] === 'naval_base')) this.data.sites.push({ p, kind: NODE_KIND.port, name, pop: 0, flag: 0, state: st });
   }
 }
 
 const BASE_NAME = /\b(Fort|Base|Camp|Army|AFB|Air Force|Naval|Navy|Marine|Arsenal|Depot|Proving Ground|Joint|Barracks|Range)\b/i;
-const NOT_BASE = /Armory|Recruit|Reserve Center|Memorial|Museum|Cemetery|Park|Housing|School|Golf/i;
+/** Names that are clearly a whole installation: kept even when OSM has them only as a point. */
+export const MAIN_BASE = /^(Fort|Camp) [A-Z]|\b(Air Force Base|Space Force Base|Air National Guard Base|Air Reserve Base|Naval Air Station|Air Force Station|Army Airfield|Arsenal|Proving Ground|Army Depot|Ammunition Plant|Maneuver Training Center|Joint Base|Chemical Depot)\b/;
+/** Parts of a base, ranges, offices and things that only sound military. */
+export const NOT_BASE = /Armory|Recruit|Reserve Center|Memorial|Museum|Cemetery|Park|Housing|School|Golf|Gate|Shooting|Police|Skeet|Pistol|Rifle|\bRange \d|Career Center|Terminal|Dock|Corps of Engineers|Observatory|Heliport|Drop Zone|Target|Spoke|Annex|Admin|Office|Hospital|Clinic|Chapel|Club|Exchange|Commissary|Fitness|Lodge|Hotel|Building|Barracks$|EOD|Response/i;
+/** A named installation: a main base name, or an area with a military-sounding name. */
+export const isBase = (name: string, area: boolean): boolean => !NOT_BASE.test(name) && (MAIN_BASE.test(name) || (area && BASE_NAME.test(name)));
+/** Bases closer than this are one installation (its ranges, cantonment and airfield are mapped separately). */
+export const BASE_MERGE_M = 10000;
 
 export { fromMerc };
