@@ -12,3 +12,4 @@ export type { Clock } from './clock.js';
 export { SAVE_V, MIGRATE, toSave, fromSave, saveWhy, encodeSave, decodeSave } from './save.js';
 export type { SaveData } from './save.js';
 export type { Command, Snapshot, ToWorker, FromWorker } from './protocol.js';
+export { SUPPLY_KM, SUPPLY_EVERY, PASS_CLOSE_M, WORK_TICKS, ENGINEER, dayOfYear, winter, inSupply, burnPerM } from './supply.js';

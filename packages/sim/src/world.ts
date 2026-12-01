@@ -3,6 +3,7 @@ import type { Command, Snapshot } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
 import { edgeSpeedMs, pointOnEdge, KINDS, type Nav } from './nav.js';
 import { sense, SENSE_EVERY, type Contact } from './sense.js';
+import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
 
 /** Game seconds per sim tick (design section 4). */
 export const TICK_SECONDS = 6;
@@ -38,6 +39,22 @@ export interface World {
   nav: Nav | null;
   /** Per nation: what it knows of other nations' units (design 6.1). */
   contacts: Map<number, Map<number, Contact>>;
+  /** Supply (design 2.3): fuel and supply stock per unit (percent), engineer work, depots as [owner, node], season state. */
+  fuel: Float32Array;
+  sup: Float32Array;
+  workEdge: Int32Array;
+  workLeft: Int32Array;
+  depots: [number, number][];
+  /** Snow-closed passes that engineers have cleared for this winter. Saved. */
+  opened: Set<number>;
+  /** Day of the year at tick 0 (0 to 364). Saved. */
+  startDay: number;
+  /** Derived, rebuilt after loading: snow-closed edges, every unusable edge, which day those were computed for, supply reach per nation. */
+  closedNow: Set<number>;
+  blockedAll: Set<number>;
+  dayKey: number;
+  supply: Map<number, Map<number, number>>;
+  supplyDirty: boolean;
   queue: Command[];
 }
 
@@ -48,15 +65,17 @@ export function createWorld(seed: number): World {
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
+    fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
+    depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true,
   };
 }
 
-export function attachNav(w: World, nav: Nav): void { w.nav = nav; }
+export function attachNav(w: World, nav: Nav): void { w.nav = nav; w.dayKey = -1; rebuildBlocked(w); }
 
 function plan(w: World, u: number, from: number): void {
   const nav = w.nav;
   if (!nav || w.dest[u] === from) { w.routes[u] = null; w.dest[u] = -1; w.blocked[u] = 0; return; }
-  const r = nav.route(from, w.dest[u] as number, w.blown);
+  const r = nav.route(from, w.dest[u] as number, w.blockedAll);
   w.routes[u] = r; w.leg[u] = 0; w.along[u] = 0; w.node[u] = from;
   w.blocked[u] = r ? 0 : 1;
 }
@@ -70,10 +89,14 @@ function drive(w: World, u: number, dt: number): void {
     if (!r) return;
     const leg = w.leg[u] as number, e = r.edges[leg];
     if (e === undefined) { w.routes[u] = null; w.dest[u] = -1; w.node[u] = r.nodes[r.nodes.length - 1] as number; return; }
-    if (w.blown.has(e)) { plan(w, u, r.nodes[leg] as number); continue; }
+    if (w.blockedAll.has(e)) { plan(w, u, r.nodes[leg] as number); continue; }
+    if ((w.fuel[u] as number) <= 0) return; // out of fuel: stalled until supply reaches it
     const v = edgeSpeedMs(nav, e, w.kind[u] as number), left = (nav.edgeLen[e] as number) - (w.along[u] as number), need = left / v;
-    if (need <= rem) { rem -= need; w.along[u] = 0; w.leg[u] = leg + 1; w.node[u] = r.nodes[leg + 1] as number; }
-    else { w.along[u] = (w.along[u] as number) + v * rem; rem = 0; }
+    const burn = burnPerM(w.kind[u] as number, nav.edgeUp[e] as number, nav.edgeLen[e] as number);
+    // run out of fuel part-way along the edge when the tank cannot cover what remains of the step
+    const reach = burn > 0 ? Math.max(0, w.fuel[u] as number) / burn : Infinity;
+    if (need <= rem && left <= reach) { rem -= need; w.fuel[u] = (w.fuel[u] as number) - burn * left; w.along[u] = 0; w.leg[u] = leg + 1; w.node[u] = r.nodes[leg + 1] as number; }
+    else { const m = Math.min(v * rem, reach); w.along[u] = (w.along[u] as number) + m; w.fuel[u] = Math.max(0, (w.fuel[u] as number) - burn * m); rem = 0; }
   }
 }
 
@@ -95,7 +118,19 @@ export function step(w: World): void {
       const at = w.routes[c.unit] ? (w.routes[c.unit] as { nodes: number[] }).nodes[w.leg[c.unit] as number] as number : w.node[c.unit] as number;
       w.dest[c.unit] = c.node; plan(w, c.unit, at);
     } else if (c.type === 'blow' && w.nav && c.edge >= 0 && c.edge < w.nav.edgeA.length) {
-      w.blown.add(c.edge);
+      w.blown.add(c.edge); rebuildBlocked(w);
+    } else if (c.type === 'depot' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.depots.some((d) => d[0] === c.owner && d[1] === c.node)) {
+      w.depots.push([c.owner, c.node]); w.supplyDirty = true;
+    } else if (c.type === 'work' && w.nav && c.unit >= 0 && c.unit < w.count && w.kind[c.unit] === ENGINEER && (w.node[c.unit] as number) >= 0 && c.edge >= 0 && c.edge < w.nav.edgeA.length && (w.blown.has(c.edge) || w.blockedAll.has(c.edge))) {
+      const u = c.unit, at = w.routes[u] ? (w.routes[u] as { nodes: number[] }).nodes[w.leg[u] as number] as number : w.node[u] as number;
+      w.workEdge[u] = c.edge; w.workLeft[u] = workTime(w, c.edge);
+      // go to the nearer reachable end of the edge; if already at one, work starts at once
+      let go = at === w.nav.edgeA[c.edge] || at === w.nav.edgeB[c.edge] ? at : -1;
+      if (go < 0) {
+        const ra = w.nav.route(at, w.nav.edgeA[c.edge] as number, w.blockedAll), rb = w.nav.route(at, w.nav.edgeB[c.edge] as number, w.blockedAll);
+        go = ra && (!rb || ra.edges.length <= rb.edges.length) ? w.nav.edgeA[c.edge] as number : rb ? w.nav.edgeB[c.edge] as number : -1;
+      }
+      if (go < 0) w.workEdge[u] = -1; else if (go !== at) { w.dest[u] = go; plan(w, u, at); }
     }
   }
   w.queue.length = 0;
@@ -110,6 +145,9 @@ export function step(w: World): void {
     if (len <= d) { w.x[i] = w.tx[i] as number; w.y[i] = w.ty[i] as number; }
     else { w.x[i] = (w.x[i] as number) + (dx / len) * d; w.y[i] = (w.y[i] as number) + (dy / len) * d; }
   }
+  seasonUpdate(w);
+  workTick(w);
+  if (w.tick % SUPPLY_EVERY === 0) supplyTick(w);
   if (w.tick % SENSE_EVERY === 0) sense(w);
   w.tick++;
 }
@@ -127,6 +165,8 @@ export function hashWorld(w: World): string {
   let h = fnv1a(new Uint8Array(head.buffer));
   for (const a of [w.x, w.y, w.tx, w.ty, w.owner, w.node, w.dest, w.leg, w.along]) h = fnv1a(new Uint8Array(a.buffer, 0, w.count * 4), h);
   h = fnv1a(Uint8Array.from(w.kind.subarray(0, w.count)), h);
+  h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
+  h = fnv1a(new Uint8Array(Int32Array.from([w.startDay, ...w.depots.flat(), -7, ...[...w.opened].sort((a, b) => a - b)]).buffer), h);
   if (w.blown.size) h = fnv1a(new Uint8Array(Int32Array.from([...w.blown].sort((a, b) => a - b)).buffer), h);
   for (const [o, book] of w.contacts) { const a: number[] = [o]; for (const c of book.values()) a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level, c.cat, c.kind, c.owner); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   return hex(h);
@@ -148,6 +188,8 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     owner: Int32Array.from(pick(w.owner)), kind: Uint8Array.from(pick(w.kind)), dest: Int32Array.from(pick(w.dest)), node: Int32Array.from(pick(w.node)),
     state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] ? 1 : 0)),
     sight: Float32Array.from(ids, (i) => (KINDS[w.kind[i] as number]?.sight ?? 0) * (w.routes[i] ? 1 : 0.6)),
+    fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), work: Int32Array.from(ids, (i) => w.workEdge[i] as number),
+    depots: w.depots.filter((d) => viewer < 0 || d[0] === viewer).map((d) => d[1]), closed: [...w.closedNow].filter((e) => !w.opened.has(e)).sort((a, b) => a - b), day: dayOfYear(w),
     contacts, blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),
   };
 }

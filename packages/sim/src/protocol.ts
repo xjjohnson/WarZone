@@ -7,7 +7,11 @@ export type Command =
   /** Order a road unit to a node; it takes the fastest route and reroutes if a bridge on it is blown. */
   | { type: 'moveTo'; unit: number; node: number }
   /** Demolish a bridge, tunnel or road segment: no unit can use the edge. */
-  | { type: 'blow'; edge: number };
+  | { type: 'blow'; edge: number }
+  /** A supply depot: units within reach of it by road are in supply. */
+  | { type: 'depot'; owner: number; node: number }
+  /** Send an engineer team to clear snow from a closed pass or rebuild a blown road. */
+  | { type: 'work'; unit: number; edge: number };
 
 import type { Contact } from './sense.js';
 
@@ -31,6 +35,10 @@ export interface Snapshot {
   kind: Uint8Array; dest: Int32Array; state: Uint8Array;
   /** Current graph node of each road unit (the last one passed while moving), -1 for free-moving demo units. */
   node: Int32Array;
+  /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
+  fuel: Float32Array; sup: Float32Array; work: Int32Array;
+  /** Depot nodes of the viewer, edges closed by snow right now, and the day of the year (0 to 364). */
+  depots: number[]; closed: number[]; day: number;
   /** Edges blown so far. */
   blown: number[];
   hash: string;

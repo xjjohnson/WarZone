@@ -7,7 +7,7 @@ const KM = 1000;
 /** Attach a graph the way the worker does: the pack's arrays plus a route function. */
 function withNav(w: World, g: ReturnType<typeof makeGraph>): void {
   const adj = buildAdjacency(g);
-  attachNav(w, Object.assign(g, { route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
+  attachNav(w, Object.assign(g, { adj, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
 }
 /** Ticks until the unit is idle at its destination (or limit). */
 function runUntilIdle(w: World, u: number, limit = 100000): number {
