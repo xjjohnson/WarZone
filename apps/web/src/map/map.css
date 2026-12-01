@@ -24,3 +24,4 @@
 #legend .d.air { background: #556; border-radius: 0; }
 #legend .l { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: 2px; margin-right: 4px; }
 #legend .ih { background: #b0302a; } #legend .hw { background: #d9822b; } #legend .st { background: #6b5b45; }
+#legend .tn { background: repeating-linear-gradient(90deg, #1b1b1b 0 5px, transparent 5px 8px); } #legend .br { background: #f4f1e8; border: 1px solid #555; }
