@@ -219,6 +219,7 @@ Detection chance per tick is a function of sensor range, target signature (size,
 - Satellites (research tier 5) give a periodic snapshot of a whole region, one pass every 8 game hours.
 - Sonar and coastal radar cover the sea; submarines are hard to find.
 - **Radars set what you can see, and also what you reveal:** a radar emits, and enemy electronic warfare can find and map it.
+- **Emission posture (Justin, 2026-12-01, from the Command research):** each army is set to Silent, Normal or Active. Silent turns radars and active sonar off and lowers signature, so the army sees only with its own eyes. Active gives full radar range and makes the army visible to passive receivers (EW units, AWACS) at about twice its radar range. Showing your radar is a signal in the deterrence game.
 
 ### 6.3 Spies and counter-spies
 
@@ -241,6 +242,16 @@ Each agent has a Cover value; each target has Counterintel from counter-spy offi
 - **Parades and alerts:** a parade is a deliberate showing of force in a city, visible to every nation with sensors or spies in range. It costs fuel and readiness for a few hours and increases Perceived Strength for as long as it is seen, then decays. Raising alert level (Normal, Elevated, High, Maximum) raises readiness and visible activity at the price of upkeep and civilian morale.
 - **Camouflage and emission control:** units can hold radio silence and stay still to cut signature, which hides strength but also removes its deterrent value. Hiding is a choice with a cost.
 
+### 6.5 Communications
+
+Added 2026-12-01 (Justin approved, from `docs/RESEARCH-COMMAND-MECHANICS.md`). Information has to travel.
+
+- A unit's contacts reach the national picture only through a link: in range of an HQ unit, an owned city, a radio relay (unit or module), an AWACS, or (research tier 5) a satellite.
+- Link tiers: satellite or AWACS deliver at once; a relay or HQ chain delivers within a few game minutes; a unit that is cut off keeps a local picture and delivers it only when it reconnects. A relayed contact shows its age like any ghost (6.1).
+- Jammers (EW units or the jammer module) cut links inside their radius; units inside fall back to their own sensors.
+- Shooters may fire on a relayed contact only if it is Classified or better when it arrives (see 9.1). HQs, relays and AWACS are therefore targets worth protecting.
+- No link-by-link network building or bandwidth numbers: one reach rule and a map overlay.
+
 ## 7. Supply and logistics
 
 War is decided by who can keep moving, and the map is real so the routes are real.
@@ -252,6 +263,9 @@ War is decided by who can keep moving, and the map is real so the routes are rea
 - **Interdiction:** bridges can be blown by engineers and rebuilt; roads can be cut by air or artillery for hours; passes can be mined. Cutting a single edge is often better than killing a stack.
 - **Encirclement:** a force cut from supply for 12 game hours is "pocketed": morale falls, it can surrender below 10% morale.
 - **Sea and air lines:** ports and airlifts can bypass land edges at a cost. A blockade of a port stops its flow.
+- **Three stocks per unit: Fuel, Ammo and Parts (Justin, 2026-12-01).** These replace the single supply value. Fuel burns with movement (already built); Ammo burns with firing at a rate set by unit type (artillery and missile units fast, infantry slow); Parts wear with hours moved and with damage taken. Out of Fuel: the unit stops. Out of Ammo: attack falls to 25%. Out of Parts: readiness drops and strength erodes slowly. Each shows as a thin bar on the counter only when low.
+- **Depot stocks.** Depots, ports and airfields hold finite stocks of Fuel, Ammo and Parts, refilled from national materiel (11.1) and sent forward along the edge capacities above; trucks and convoys (7.1) can carry extra forward. Hitting a depot or the one pass in front of it is a real blow.
+- **Special stores by count.** A few high-value stores are counted, not percentages: SAM interceptor reloads, precision munitions at airfields, sonobuoys. Everything else is Ammo %.
 
 ### 7.1 Transport and airlift
 
@@ -277,6 +291,16 @@ Stat columns:
 - **Sight:** own detection radius in km (radar units list radar range).
 - **Cost:** purchase price in millions. **Upk:** upkeep per game day in thousands, at Ready readiness (section 11.2).
 - **T:** tech tier 1 to 5.
+
+### 8.0 Equipment and loadouts
+
+Added 2026-12-01 (Justin: "I like the fact that you can add on different sensors and things to units to give them different abilities"; research in `docs/RESEARCH-COMMAND-MECHANICS.md`).
+
+- **Module slots.** Ground units and ships have 1 or 2 slots. About 12 modules: recon mast, jammer, anti-drone kit, extra armour, mine plough, bridging kit, medic team, radio relay, decoy emitter, sonar array, point defence, extra fuel tanks. Each changes abilities (sight, signature, protection, a new action) and adds upkeep.
+- **Fitting.** A module is fitted at a city with the right structure, costs money and materiel and takes game hours, like a refit (11.4). Removing one is quicker and refunds part of the cost.
+- **Aircraft loadouts.** Each aircraft has 3 or 4 presets (Air-to-air, Strike, Anti-ship, Recon pod, Long range with tanks). A preset sets its S/H/A/N attack, combat radius and what it can find. Switching happens at an airfield that holds the stores and takes rearm time. No per-pylon editing.
+- **Drones** have one payload slot: camera, jammer or strike. One drone type with a payload choice instead of three drone units.
+- Generic role names only, never real model names. The AI picks modules and loadouts from its own fog-limited view of the enemy mix.
 
 ### 8.1 Ground, support and special
 
@@ -427,6 +451,7 @@ dmg = Atk[class] × strength × dt × Kd × terrain × entrench × supply × mor
 - **Indirect fire and air strikes need a spotter.** Artillery, rockets, missiles and bombers hit a target only if some friendly sensor has it at Classified or better. Without that they can only suppress an area at low effect. Fog therefore changes combat directly.
 - **Ignoring defences:** artillery, special forces and missiles ignore part of entrenchment and terrain (as `ign` did in V1).
 - **Loss and recovery:** HP falls as strength falls. A fraction of losses are wounded and return at hospitals within a few days; the rest are permanent. Experience grows with surviving fights and lifts damage up to +20%.
+- **Disabled systems (2026-12-01).** A damaging hit has a chance to disable one of Sensors, Weapons, Mobility or Comms for a few game hours, shown as a red icon on the counter and named in the battle report. Repair uses Parts and is faster in a friendly city. Ships and depots can suffer a rare magazine explosion.
 
 ### 9.2 Morale and retreat
 
@@ -730,6 +755,7 @@ Both modes Justin asked for:
 
 - **Standing posture:** Garrison (hold, dig in), Defend sector (react within a radius, counterattack, return to post), Patrol (a loop of waypoints, engages per rules), Screen (recon withdraws on contact and reports), Interdict (air and artillery fire at spotted targets in range), Escort, Reserve. Each carries rules of engagement and readiness.
 - **Hands-on:** Move, Attack-move, Assault node, Raid, Retreat, Embark and land, Sortie, Strike target, Airlift. Group and split armies. Queue waypoints.
+- **Standing doctrine per army (2026-12-01):** fall back to the nearest depot or airfield when Fuel, Ammo or strength drops below a chosen threshold (default 25%). Works in Away mode.
 
 A new nation starts with sensible default postures so the game is playable at once and learns from the player's changes.
 
@@ -1159,7 +1185,7 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 22. *Decided (2026-12-01):* in the battle view (style A) NATO-style counters are the default zoom level; zoomed in far enough (including in the last-stand view) the counters give way to the individual units drawn as figures. The build has three zoom bands: map symbols, counters with echelon marks, individual unit figures.
 23. *Decided (2026-12-01):* on the HUD the lower speed buttons (1:1, 4:1, 15:1) stay visible and the high ones (60:1, 240:1, Skip) are tucked behind one button to save room. The city base needs a better-looking art pass than the placeholder blocks; it follows once the mockup screens are finished.
 24. *Decided (2026-12-01):* the city compound art direction is **base art style A, clean modern low-poly** (mockup `docs/mockups/frontline-v2-start-mockups.html`, Base art tab), replacing the placeholder blocks.
-25. *Decided (2026-12-01):* five mechanics from `docs/RESEARCH-COMMAND-MECHANICS.md` are approved: (a) equipment modules (1-2 slots on ground and sea units, about 12 modules) and aircraft loadout presets (3-4, no per-pylon editing); (b) Fuel, Ammo and Parts stocks per unit plus finite depot stocks, with a standing fall-back threshold per army (default 25%); (c) comms reach: contacts reach the national picture only through links (HQ, city, relay, AWACS, later satellite), and jammers cut links; (d) emission posture per army (Silent, Normal, Active); (e) disabled systems (Sensors, Weapons, Mobility, Comms) from damaging hits, repaired with Parts. The AI uses all five from its own fog-limited picture; difficulty changes how well, never what it gets. Section 4 of the research note holds the section-by-section text to merge; the roadmap chunks are 2.2b, 2.3b, 3.1b and 3.4.
+25. *Decided (2026-12-01):* five mechanics from `docs/RESEARCH-COMMAND-MECHANICS.md` are approved: (a) equipment modules (1-2 slots on ground and sea units, about 12 modules) and aircraft loadout presets (3-4, no per-pylon editing); (b) Fuel, Ammo and Parts stocks per unit plus finite depot stocks, with a standing fall-back threshold per army (default 25%); (c) comms reach: contacts reach the national picture only through links (HQ, city, relay, AWACS, later satellite), and jammers cut links; (d) emission posture per army (Silent, Normal, Active); (e) disabled systems (Sensors, Weapons, Mobility, Comms) from damaging hits, repaired with Parts. The AI uses all five from its own fog-limited picture; difficulty changes how well, never what it gets. The text is merged into sections 6.2, 6.5, 7, 8.0, 9.1 and 16.4; the roadmap chunks are 2.2b, 2.3b, 3.1b and 3.4.
 
 ## 24. Changes to CLAUDE.md
 
