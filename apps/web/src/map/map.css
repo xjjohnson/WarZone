@@ -13,3 +13,14 @@
 #card td:last-child { text-align: right; }
 #foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); font-size: .72rem; background: #000a; color: #dde; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #foot a { color: #9cf; }
+
+#card .x { position: absolute; right: 6px; top: 4px; width: 36px; height: 36px; border: 0; background: none; color: var(--muted); font-size: 1.5rem; line-height: 1; }
+#card { position: absolute; }
+#legend { position: absolute; right: 8px; top: 62px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: .8rem; display: grid; gap: 4px; box-shadow: 0 4px 18px #0006; }
+#legend[hidden] { display: none; }
+#legend .d { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 1.5px solid #111; margin-right: 6px; vertical-align: -1px; }
+#legend .d.pass { background: #7a2d7a; border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); border: 0; }
+#legend .d.port { background: #1b5e8c; border-color: #fff; }
+#legend .d.air { background: #556; border-radius: 0; }
+#legend .l { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: 2px; margin-right: 4px; }
+#legend .ih { background: #b0302a; } #legend .hw { background: #d9822b; } #legend .st { background: #6b5b45; }

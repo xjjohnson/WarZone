@@ -2,36 +2,32 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { loadTerrain, paintRelief, type TerrainMeta } from './terrain.js';
+import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
+import { paintRelief } from './terrain.js';
 import { findRoute, type Route } from './route.js';
 
 // The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
-const PACK = (await fetch('./packs/pilot-osm/pack.json', { method: 'HEAD' }).then((r) => r.ok, () => false)) ? './packs/pilot-osm/' : './packs/pilot/';
+// When offline, a copy of the OSM pack saved earlier still counts.
+const OSM = './packs/pilot-osm/';
+const PACK = (await fetch(OSM + 'pack.json', { method: 'HEAD' }).then((r) => r.ok, () => false)) || (await hasSaved(OSM)) ? OSM : './packs/pilot/';
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
 
-interface Manifest { bounds: [number, number, number, number]; terrain: TerrainMeta; overlay: string; attribution: string; graph: { file: string } }
 interface Overlay { borders: number[][]; states: { postal: string; name: string; x: number; y: number }[] }
 
-/** The OSM pack ships graph.bin.gz (the host does not compress .bin files); the prototype pack ships plain graph.bin. */
-async function loadGraphBytes(): Promise<Uint8Array> {
-  const z = await fetch(PACK + 'graph.bin.gz').catch(() => null);
-  if (z?.ok && !(z.headers.get('content-type') ?? '').includes('html')) return gunzipSync(new Uint8Array(await z.arrayBuffer()));
-  const r = await fetch(PACK + 'graph.bin');
-  return new Uint8Array(await r.arrayBuffer());
-}
-const [man, overlay, gbytes] = await Promise.all([
-  fetch(PACK + 'pack.json').then((r) => r.json() as Promise<Manifest>),
-  fetch(PACK + 'overlay.json').then((r) => r.json() as Promise<Overlay>),
-  loadGraphBytes(),
-]);
+const loading = document.getElementById('loading');
+const pack = await loadPack(PACK, (d, t) => { if (loading) loading.textContent = `Loading map data ${(d / 1e6).toFixed(0)} of ${(Math.max(t, d) / 1e6).toFixed(0)} MB`; });
+loading?.remove();
+const man = pack.manifest, overlay = pack.overlay as Overlay, gbytes = pack.graph;
+void pruneOldPacks(PACK, man.graph.checksum);
 const t0 = performance.now();
 const g: Graph = decodeGraph(gbytes);
 const adj = buildAdjacency(g);
 const loadMs = Math.round(performance.now() - t0);
-const relief = paintRelief(man.terrain, await loadTerrain(PACK, man.terrain));
+const tbytes = gunzipSync(pack.terrainGz);
+const relief = paintRelief(man.terrain, new Uint16Array(tbytes.buffer, tbytes.byteOffset, man.terrain.w * man.terrain.h));
 $('attr').textContent = man.attribution;
-$('stats').textContent = `${PACK.includes('osm') ? 'OpenStreetMap data' : 'Prototype data'}: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms`;
+$('stats').textContent = `${PACK.includes('osm') ? 'OpenStreetMap data' : 'Prototype data'}: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms${pack.fromCache ? ' (saved on this device)' : ''}`;
 
 // Edge index, built once: bounding boxes, edges grouped by road class, and a coarse grid so drawing and tapping only
 // touch the roads near the screen (the OSM pack has hundreds of thousands of segments).
@@ -106,7 +102,7 @@ const css = (): { dark: boolean } => ({ dark: matchMedia('(prefers-color-scheme:
 
 // ---------- drawing ----------
 const CLASS_STYLE: { w: number; col: string; minZ: number }[] = [
-  { w: 3.2, col: '#b0302a', minZ: 0 }, { w: 2.2, col: '#d9822b', minZ: 0.8 }, { w: 1.3, col: '#6b5b45', minZ: 1.8 }, { w: 1.6, col: '#3b7ea1', minZ: 0 }, { w: 1, col: '#888', minZ: 3.5 },
+  { w: 3.2, col: '#b0302a', minZ: 0 }, { w: 2.2, col: '#d9822b', minZ: 1.3 }, { w: 1.3, col: '#6b5b45', minZ: 2.6 }, { w: 1.6, col: '#3b7ea1', minZ: 0 }, { w: 1, col: '#888', minZ: 3.5 },
 ];
 const KIND_NAME = ['Junction', 'City', 'Town', 'Port', 'Airfield', 'Mountain pass'];
 
@@ -142,12 +138,21 @@ function draw(): void {
   // nodes
   ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif';
   const placed: [number, number, number, number][] = [];
+  // collapse crowded places into the biggest one: a smaller place within a few pixels of a bigger one is skipped
+  const dots = new Map<number, [number, number][]>();
+  const crowded = (x: number, y: number, r: number): boolean => {
+    const cx = Math.floor(x / 16), cy = Math.floor(y / 16);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, py] of dots.get((cx + a) * 100003 + (cy + b)) ?? []) if (Math.hypot(px - x, py - y) < r) return true;
+    return false;
+  };
+  const markDot = (x: number, y: number): void => { const k = Math.floor(x / 16) * 100003 + Math.floor(y / 16); (dots.get(k) ?? dots.set(k, []).get(k) as [number, number][]).push([x, y]); };
   const free = (x: number, y: number, w: number): boolean => !placed.some(([a, b, c, d]) => x - w / 2 < c && x + w / 2 > a && y - 8 < d && y + 8 > b);
   for (const i of placeOrder) {
     const x = X(g.nodeX[i] as number), y = Y(g.nodeY[i] as number);
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     const kind = g.nodeKind[i] as number, pop = g.nodePop[i] as number;
-    if (kind === NODE_KIND.pass) { if (z < 1.2 && selNode !== i) continue; tri(x, y, 6); }
+    if (kind !== NODE_KIND.pass) { if (crowded(x, y, kind === NODE_KIND.city ? 22 : 16)) continue; markDot(x, y); }
+    if (kind === NODE_KIND.pass) { if (z < 0.9 && selNode !== i) continue; tri(x, y, 6); }
     else if (kind === NODE_KIND.airfield) { if (z < 2) continue; ctx.fillStyle = '#556'; ctx.fillRect(x - 3, y - 3, 6, 6); }
     else if (kind === NODE_KIND.port) { if (z < 1.5) continue; ctx.fillStyle = '#1b5e8c'; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke(); }
     else {
@@ -157,7 +162,7 @@ function draw(): void {
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
     }
     const nm = g.header.names[g.nodeName[i] as number] as string;
-    const showLabel = nm && (kind === NODE_KIND.city || (kind === NODE_KIND.town && z > (pop > 50000 ? 1.8 : 3)) || (kind === NODE_KIND.pass && z > 2.2) || ((kind === NODE_KIND.port || kind === NODE_KIND.airfield) && z > 3.5));
+    const showLabel = nm && (kind === NODE_KIND.city || (kind === NODE_KIND.town && z > (pop > 50000 ? 1.8 : 3)) || (kind === NODE_KIND.pass && z > 1.3) || ((kind === NODE_KIND.port || kind === NODE_KIND.airfield) && z > 3.5));
     if (showLabel) { const w = ctx.measureText(nm).width + 6; if (free(x, y - 12, w)) { label(nm, x, y - 12, 1); placed.push([x - w / 2, y - 20, x + w / 2, y - 4]); } }
     if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
   }
@@ -227,7 +232,9 @@ function tap(sx: number, sy: number): void {
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-function showCard(html: string): void { const c = $('card'); c.innerHTML = html; c.hidden = false; }
+function showCard(html: string): void { const c = $('card'); c.innerHTML = `<button class="x" aria-label="Close">×</button>${html}`; c.hidden = false; }
+$('card').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
+$('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
   const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
   const st = g.nodeState[i] === 255 ? '' : (g.header.states[g.nodeState[i] as number] as string);

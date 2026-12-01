@@ -8,10 +8,12 @@
 </head>
 <body class="mapbody">
 <canvas id="map"></canvas>
+<div id="loading" style="position:fixed;inset:0;display:grid;place-items:center;color:#fff;font:600 15px system-ui;background:#28507a">Loading map data</div>
 <div id="bar">
   <div class="seg" id="views"><button data-v="terrain" class="on">Terrain</button><button data-v="dash">Dashboard</button><button data-v="sat" disabled title="Imagery arrives in chunk 1.2">Satellite</button></div>
-  <div class="seg"><button id="route">Route</button><button id="fit">Fit</button></div>
+  <div class="seg"><button id="route">Route</button><button id="fit">Fit</button><button id="key">Key</button></div>
 </div>
+<div id="legend" hidden><b>Key</b><div><i class="d city"></i> City (yellow: state capital)</div><div><i class="d town"></i> Town</div><div><i class="d pass"></i> Mountain pass</div><div><i class="d port"></i> Port</div><div><i class="d air"></i> Airfield</div><div><i class="l ih"></i> Interstate &nbsp;<i class="l hw"></i> Highway &nbsp;<i class="l st"></i> State road</div></div>
 <div id="card" hidden></div>
 <div id="foot"><a href="./">Back</a> · <span id="stats"></span> · <span id="attr"></span></div>
 <script type="module" src="./src/map/main.ts"></script>
