@@ -5,3 +5,4 @@ export * from './graph.js';
 export * from './route.js';
 export * from './testgraph.js';
 export * from './horizon.js';
+export * from './sea.js';

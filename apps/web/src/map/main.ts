@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, isAir, isShip, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -283,8 +283,8 @@ function startSim(): void {
   };
   const copy = gbytes.slice(); // the worker decodes its own copy of the road network
   sim.postMessage({ kind: 'init', seed: 1 } satisfies ToWorker);
-  const hz = pack.horizon?.slice();
-  sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz } satisfies ToWorker, hz ? [copy.buffer, hz.buffer] : [copy.buffer]);
+  const hz = pack.horizon?.slice(), sb = pack.sea?.slice();
+  sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb } satisfies ToWorker, [copy.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : [])]);
   post({ kind: 'speed', ratio: simRatio });
 }
 const CAT_LETTER = ['L', 'A', 'I', 'R'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E'];
@@ -362,14 +362,26 @@ function unitTap(sx: number, sy: number, node: number): void {
   const si = snap ? snap.id.indexOf(selUnit) : -1;
   if (selUnit >= 0 && snap && si >= 0) {
     const from = snap.node[si] as number, kind = snap.kind[si] as number;
+    if (isShip(kind)) {
+      post({ kind: 'command', command: { type: 'sail', unit: selUnit, x: g.nodeX[node] as number, y: g.nodeY[node] as number } });
+      showCard(`<h3>${KINDS[kind]?.name} ordered</h3><span class="k">Ships sail only on water and go around coasts. A destination more than 20 km from the sea is refused. Tap a port to send it there.</span>`);
+      dirty = true; return;
+    }
+    if (isAir(kind)) {
+      const alt = kind === 6 ? 1500 : 8000, tx = g.nodeX[node] as number, ty = g.nodeY[node] as number, dist = Math.hypot(tx - (snap.pos[si * 2] as number), ty - (snap.pos[si * 2 + 1] as number)), kmh = (KINDS[kind] as { kmh: number }).kmh;
+      post({ kind: 'command', command: { type: 'fly', unit: selUnit, x: tx, y: ty, alt } });
+      showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${(dist / 1000).toFixed(0)} km straight`)}${row('Flight time at 1:1', hmin(dist / (kmh / 3.6)))}${row('Altitude', `${alt} m`)}</table><span class="k">Aircraft fly straight over any terrain. A helicopter refuses to lift off or land above 2,800 m.</span>`);
+      dirty = true; return;
+    }
     post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node } });
     const r = from >= 0 ? findRoute(g, adj, from, node, new Set(snap.blown)) : null;
     if (!r) showCard('<h3>No route</h3><span class="k">There is no road path left to that place.</span>');
     else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row('Drive time at 1:1', hmin(secs))}</table><span class="k">Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
     dirty = true; return;
   }
-  if (kindSel === 6) { post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">Units within 250 km of it by open road are supplied. Turn on Supply to see the reach.</span>'); return; }
-  post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
+  if (kindSel === KINDS.length) { post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">Units within 250 km of it by open road are supplied. Turn on Supply to see the reach.</span>'); return; }
+  if (isAir(kindSel) || isShip(kindSel)) post({ kind: 'command', command: { type: 'spawn', owner: sideSel, x: g.nodeX[node] as number, y: g.nodeY[node] as number, kind: kindSel } });
+  else post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
   showCard(`<h3>${KINDS[kindSel]?.name} placed${sideSel ? ' (enemy)' : ''}</h3><span class="k">${sideSel && !god ? 'Enemy units are hidden by fog: turn on All to see and order them, or find them with your own units. ' : ''}Tap a unit, then tap a destination.</span>`);
 }
 $('units').addEventListener('click', () => {
@@ -379,7 +391,7 @@ $('units').addEventListener('click', () => {
   dirty = true;
 });
 document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => { simRatio = Number(b.dataset['r']); post({ kind: 'speed', ratio: simRatio }); document.querySelectorAll('#sim button[data-r]').forEach((x) => x.classList.toggle('on', x === b)); }));
-$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Depot'][kindSel] as string; });
+$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
 $('god').addEventListener('click', () => { god = !god; $('god').classList.toggle('on', god); post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; });

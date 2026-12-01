@@ -5,7 +5,8 @@ import { gzipSync } from 'fflate';
 import { PILOT_REGION, encodeGraph, NODE_KIND, EDGE_CLASS, EDGE_FLAG, buildAdjacency, decodeGraph, type GraphInput } from '@frontline/data';
 import { toMerc, fromMerc, type Pt, type Poly } from './geo.ts';
 import { downsample, type Dem } from './terrain.ts';
-import { encodeHorizon, rayHorizon, encodeAngle, HORIZON_AZ } from '@frontline/data';
+import { oceanGrid } from './sea.ts';
+import { encodeSea, encodeHorizon, rayHorizon, encodeAngle, HORIZON_AZ } from '@frontline/data';
 import type { Region } from './region.ts';
 
 export interface Line { pts: Pt[]; tag: ({ kind: number; name: string } | null)[]; name: string; cls: number; flags?: number }
@@ -300,6 +301,13 @@ console.log(`terrain ${t.w}x${t.h} ${(tb.length / 1024).toFixed(0)} KB`);
   writeFileSync(OUT + 'horizon.bin.gz', hb);
   console.log(`horizon tables for ${sites.length} sites ${(hb.length / 1024).toFixed(0)} KB`);
 }
+// water mask for ships (design 4.3)
+{
+  const sg = await oceanGrid([mx0, my0, mx1, my1], [ox, oy]);
+  const sb = gzipSync(encodeSea(sg), { level: 9 });
+  writeFileSync(OUT + 'sea.bin.gz', sb);
+  console.log(`sea grid ${sg.w}x${sg.h} ${(sb.length / 1024).toFixed(0)} KB`);
+}
 const simplify = (pts: Pt[], tol: number): Pt[] => {
   if (pts.length < 3) return pts;
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
@@ -323,6 +331,7 @@ const manifest = {
   graph: { file: 'graph.bin', nodes: g.header.nodes, edges: g.header.edges, checksum: g.header.checksum },
   overlay: 'overlay.json',
   horizon: { file: 'horizon.bin.gz', az: HORIZON_AZ },
+  sea: { file: 'sea.bin.gz' },
   attribution: inp.attribution,
 };
 writeFileSync(OUT + 'pack.json', JSON.stringify(manifest, null, 1));

@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { createWorld, enqueue, step, snapshot, newClock, ticksDue, toSave, fromSave, encodeSave, decodeSave, attachNav } from '@frontline/sim';
-import { decodeGraph, buildAdjacency, findRoute, decodeHorizon, visibleFrom, horizonDeg } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, decodeHorizon, visibleFrom, horizonDeg, decodeSea, isWater, nearestWater, seaRoute } from '@frontline/data';
 import type { FromWorker, ToWorker, World } from '@frontline/sim';
 
 // The worker owns the simulation. The host (UI) sends commands and a speed; the worker publishes snapshots.
@@ -22,7 +22,9 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
     const los = hz ? (n: number, dx: number, dy: number, h: number): boolean => visibleFrom(hz, hz.row(n), dx, dy, h) : undefined;
     // enclosure from the table: mean horizon angle, 0 at flat ground and 1 at 12 degrees or more
     const rugged = hz ? (n: number): number => { const r = hz.row(n); if (r < 0) return 0; let t = 0; for (let b = 0; b < 16; b++) t += horizonDeg(hz, r, b); return Math.max(0, Math.min(1, t / 16 / 12)); } : undefined;
-    attachNav(world, Object.assign(g, { adj, los, rugged, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
+    const sg = m.sea ? decodeSea(m.sea) : null;
+    const sea = sg ? { isWater: (x: number, y: number) => isWater(sg, x, y), nearest: (x: number, y: number, r?: number) => nearestWater(sg, x, y, r), route: (a: number, b: number, c: number, d: number) => seaRoute(sg, a, b, c, d) } : undefined;
+    attachNav(world, Object.assign(g, { adj, los, rugged, sea, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
   }
   else if (m.kind === 'command') enqueue(world, m.command);
   else if (m.kind === 'viewer') viewer = m.nation;
