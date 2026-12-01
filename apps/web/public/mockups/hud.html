@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frontline V2 HUD and Zoom Mockups</title>
+<style>
+:root{--bg:#eef1ee;--fg:#15201a;--muted:#566960;--card:#fff;--line:#d2dbd5;--accent:#1d6b47;--accent-fg:#fff;
+--g0:#0a100d;--g1:#111a16;--g2:#192520;--gl:#2a3b32;--gt:#e8f1ec;--gd:#8ea599;--gold:#f2b83b;--blue:#4aa8ff;--red:#ff5d4f;--grn:#55e08c;--steel:#9db3c4;--amber:#ffa43a;
+--f:'Barlow Semi Condensed','Segoe UI',system-ui,sans-serif;--m:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0a100d;--fg:#e4ede7;--muted:#8da297;--card:#121b16;--line:#24332b;--accent:#5fcf8f;--accent-fg:#06130c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 var(--f);padding:20px 16px 48px}
+.wrap{max-width:1100px;margin:auto}
+h1{font-size:30px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.02em}
+.lede{color:var(--muted);margin:0 0 14px;max-width:60ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;font:600 15px var(--f);text-transform:uppercase;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;border-radius:6px;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stage{display:flex;flex-wrap:wrap;gap:24px 32px;justify-content:center;align-items:flex-start}
+.notes{flex:1 1 280px;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.notes h2{margin:0 0 6px;font-size:22px;text-transform:uppercase}
+.notes p{color:var(--muted);margin:0 0 8px}.notes ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.q{margin-top:28px}.q h2{text-transform:uppercase}
+.fig figcaption{font:12px var(--m);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 4px}
+.fig{margin:0}
+.phone{position:relative;width:360px;height:740px;border-radius:34px;overflow:hidden;background:var(--g0);color:var(--gt);font-size:13px;box-shadow:0 0 0 9px #161e1a,0 0 0 10px #34453c,0 16px 36px rgba(0,0,0,.35);user-select:none}
+.phone *{box-sizing:border-box}
+.sys{position:absolute;top:0;left:0;right:0;height:26px;display:flex;justify-content:space-between;padding:6px 20px;font:11px var(--m);color:var(--gd);z-index:30}
+.bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;z-index:20}
+.top{top:30px}.bot{bottom:10px}
+.chip{background:rgba(10,16,13,.82);border:1px solid var(--gl);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.2}
+.chip b{display:block;font-size:13px}
+.btn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;border:1px solid var(--gl);background:rgba(25,37,32,.92);border-radius:8px;font:600 14px var(--f);text-transform:uppercase;color:var(--gt)}
+.btn.go{background:var(--grn);color:#06130c;border-color:var(--grn)}.btn.red{background:var(--red);color:#1a0604;border-color:var(--red)}.btn.gold{background:var(--gold);color:#1a1200;border-color:var(--gold)}
+.sv{position:absolute;inset:0;width:100%;height:100%}
+.mini{position:absolute;left:8px;top:72px;width:84px;height:84px;border:1px solid var(--gl);border-radius:6px;background:#0d1511;z-index:20;overflow:hidden}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:rgba(14,22,18,.96);border-top:1px solid var(--gl);border-radius:16px 16px 0 0;padding:12px;z-index:20}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bar2{height:6px;border-radius:3px;background:#22302a;overflow:hidden}.bar2 i{display:block;height:100%}
+.mut{color:var(--gd)}.mono{font-family:var(--m)}
+table.t{width:100%;border-collapse:collapse;font-size:12px}table.t td,table.t th{padding:5px 4px;border-bottom:1px solid var(--gl);text-align:left}table.t th{color:var(--gd);font-weight:500}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;font:11px var(--m);border:1px solid var(--gl)}
+.sc{overflow-y:auto;position:absolute;inset:26px 0 0 0;padding:10px 12px 24px;scrollbar-width:none}
+@keyframes pulse{50%{opacity:.35}}.pl{animation:pulse 1.2s infinite}
+@keyframes fire{0%{stroke-dashoffset:40}100%{stroke-dashoffset:0}}.tr{stroke-dasharray:6 34;animation:fire 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.pl,.tr{animation:none}}
+.btn.s{min-height:38px;font-size:11px;padding:0 2px}</style></head><body><div class="wrap">
+<h1>Frontline V2 · World HUD, zoom levels</h1>
+<p class="lede">Design exploration only, no game code. Phone-sized (360×740). Tap a tab. World map HUD, then the zoom ladder (banner, counters, individual units).</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<main id="main"></main>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const ph=(inner)=>`<div class="phone"><div class="sys"><span>9:41</span><span>5G 84%</span></div>${inner}</div>`;
+const fig=(cap,inner)=>`<figure class="fig"><figcaption>${cap}</figcaption>${inner}</figure>`;
+const notes=(h,p,li)=>`<div class="notes"><h2>${h}</h2><p>${p}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+
+/* ---- unit glyphs (original simple silhouettes), centred on 0,0, ~20px ---- */
+const G={
+ inf:c=>`<g fill="${c}"><circle cy="-7" r="3"/><path d="M-5 -3h10l2 9h-3l-1 5h-2l-1-5h-2l-1 5h-2l-1-5h-3z"/></g>`,
+ tank:c=>`<g fill="${c}"><rect x="-10" y="0" width="20" height="7" rx="3"/><rect x="-6" y="-5" width="12" height="6" rx="2"/><rect x="5" y="-4" width="10" height="2"/></g>`,
+ apc:c=>`<g fill="${c}"><path d="M-10 6V-2l4-4h12l4 4v8z"/><circle cx="-5" cy="7" r="2.6"/><circle cx="5" cy="7" r="2.6"/></g>`,
+ art:c=>`<g fill="${c}"><rect x="-8" y="2" width="14" height="5" rx="2"/><path d="M-2 2L12 -8l2 3L1 4z"/><circle cx="-5" cy="8" r="2.4"/></g>`,
+ heli:c=>`<g fill="${c}"><ellipse rx="8" ry="4"/><rect x="6" y="-1" width="9" height="2"/><rect x="-12" y="-7" width="24" height="1.6"/></g>`,
+ jet:c=>`<g fill="${c}"><path d="M0 -11L3 -2L12 4V7L3 4L2 10L0 8L-2 10L-3 4L-12 7V4L-3 -2z"/></g>`,
+ aa:c=>`<g fill="${c}"><rect x="-9" y="3" width="18" height="5" rx="2"/><path d="M-5 3L-1 -9h2l1 12zM3 3L6 -8h2l-1 11z"/></g>`};
+const gl=(k,x,y,c,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})">${G[k](c)}</g>`;
+/* NATO-style counter */
+const counter=(x,y,side,k,n,hp=1,sel=false)=>{const c=side==='b'?'#4aa8ff':'#ff5d4f',f=side==='b'?'#12304a':'#4a1612';
+ return `<g transform="translate(${x} ${y})"><rect x="-17" y="-13" width="34" height="26" rx="3" fill="${f}" stroke="${sel?'#f2b83b':c}" stroke-width="${sel?3:1.6}"/>${gl(k,0,0,c,.85)}
+ <rect x="-17" y="15" width="34" height="4" rx="2" fill="#0008"/><rect x="-17" y="15" width="${34*hp}" height="4" rx="2" fill="${hp>.5?'#55e08c':hp>.25?'#ffa43a':'#ff5d4f'}"/>
+ <text x="0" y="-16" text-anchor="middle" font-size="10" fill="${c}" font-family="monospace">${n}</text></g>`};
+const terrain=()=>`<defs><pattern id="gr" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M0 14L14 0" stroke="#fff1" /></pattern></defs>
+<rect width="360" height="740" fill="#1c2a1f"/><rect width="360" height="740" fill="url(#gr)"/>
+<path d="M0 520C80 470 150 540 230 480S330 430 360 450V740H0z" fill="#25361f"/>
+<path d="M200 0C190 120 230 180 210 300S150 420 170 740" stroke="#3b6b8a" stroke-width="22" fill="none" opacity=".75"/>
+<path d="M0 330C90 320 150 340 210 330S320 300 360 310" stroke="#8a7a55" stroke-width="7" fill="none"/>
+<g fill="none" stroke="#fff2" stroke-width="1"><path d="M20 120c40-40 100-40 130 0s-20 80-70 80-90-40-60-80z"/><path d="M45 125c30-25 70-25 90 0s-10 55-45 55-60-30-45-55z"/><path d="M250 560c30-30 80-20 90 10s-30 60-70 50-50-30-20-60z"/></g>
+<g fill="#2f4a2a"><circle cx="40" cy="260" r="16"/><circle cx="70" cy="280" r="12"/><circle cx="300" cy="200" r="15"/><circle cx="320" cy="225" r="11"/></g>`;
+
+const cs='#4aa8ff',cr='#ff5d4f';
+const hex=(x,y,c,k,e,n,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 -22L19 -11V11L0 22L-19 11V-11z" fill="#0d1511" stroke="${c}" stroke-width="2.5"/>${gl(k,0,3,c,.95)}<text y="-11" text-anchor="middle" fill="${c}" font-size="8" font-family="monospace">${e}</text><rect x="-14" y="26" width="28" height="12" rx="3" fill="#0d1511" stroke="${c}"/><text y="35" text-anchor="middle" fill="#e8f1ec" font-size="9" font-family="monospace">${n}</text></g>`;
+const plate=(x,y,t,name,sz=1)=>`<g transform="translate(${x} ${y})"><rect x="-34" y="-11" width="68" height="22" rx="4" fill="#0a100dcc" stroke="${t==='cap'?'#f2b83b':'#8ea599'}" stroke-width="${t==='cap'?2:1}"/><text y="4" text-anchor="middle" fill="#e8f1ec" font-size="10">${t==='cap'?'★ ':''}${name}</text></g>`;
+const land=()=>`<rect width="360" height="740" fill="#2a3a2a"/><path d="M0 0H360V120C300 150 250 110 200 140S60 120 0 150z" fill="#33482f"/><path d="M0 470C80 440 160 500 230 460S330 420 360 440V740H0z" fill="#3a4a2c"/><path d="M110 0L130 140L170 300L130 480L190 740" stroke="#3b6b8a" stroke-width="7" fill="none"/><path d="M0 330C90 300 170 360 250 320S340 290 360 300" stroke="#8a7a55" stroke-width="3" fill="none"/><path d="M60 600C140 520 200 420 280 200" stroke="#8a7a55" stroke-width="3" fill="none"/><g fill="none" stroke="#fff2"><path d="M250 60c30-20 70-10 80 20s-30 50-60 40-40-40-20-60z"/></g><path d="M0 150Q120 135 215 188T360 170" stroke="#ff5d4f88" stroke-width="2" stroke-dasharray="6 4" fill="none"/>`;
+function worldHud(){return fig('World map HUD · portrait',ph(`<svg class="sv" viewBox="0 0 360 740">${land()}
+<path d="M120 420L170 330L230 300L270 220" stroke="#4aa8ff" stroke-width="2.5" stroke-dasharray="3 6" fill="none"/><circle cx="270" cy="220" r="5" fill="none" stroke="#f2b83b" stroke-width="2"/><text x="214" y="212" fill="#8ea599" font-size="10" font-family="monospace">ETA 3h 10m</text>
+${plate(120,470,'cap','Austin')}${plate(220,380,'','Dallas')}${plate(270,160,'','Wichita')}${plate(70,330,'','Lubbock')}${plate(300,300,'','Tulsa')}
+${hex(120,420,cs,'tank','III','412')}${hex(170,330,cs,'inf','II','640')}${hex(255,255,cr,'tank','II','~300')}${hex(300,340,'#f2b83b','inf','·','neutral')}
+<g transform="translate(236 276)"><rect x="-44" y="-12" width="88" height="24" rx="12" fill="#f2b83b"/><text y="4" text-anchor="middle" fill="#1a1200" font-size="11" font-weight="700">Zoom to battle</text></g>
+<g fill="#ff5d4f22" stroke="#ff5d4f88"><circle cx="300" cy="80" r="40"/></g><text x="300" y="84" text-anchor="middle" fill="#ff5d4f" font-size="10" font-family="monospace">radar</text></svg>
+<div class="bar top"><div class="chip" style="flex:1"><div class="row mono" style="font-size:11px"><span>$ 48.2k</span><span>👥 6.1k</span><span>⛽ 61%</span><span>▤ 2d</span></div><div class="row" style="margin-top:3px"><span class="mut">Power</span><b>12,480</b></div></div></div>
+<div class="bar" style="top:88px;left:auto;right:8px;width:auto;flex-direction:column;align-items:flex-end;gap:6px"><div class="chip mono">Day 14 · 09:42<b style="color:var(--grn)">1:1</b></div><div class="chip" style="border-color:var(--red);color:var(--red)">⚠ 2 alerts</div></div>
+<div class="mini" style="top:92px"><svg viewBox="0 0 360 740" width="84" height="84" preserveAspectRatio="none"><rect width="360" height="740" fill="#2a3a2a"/><circle cx="120" cy="420" r="18" fill="#4aa8ff"/><circle cx="255" cy="255" r="18" fill="#ff5d4f"/><rect x="40" y="120" width="260" height="400" fill="none" stroke="#fff" stroke-width="12"/></svg></div>
+<div class="bar" style="bottom:62px;left:8px;right:8px;gap:4px"><div class="btn s">1:1</div><div class="btn s">4:1</div><div class="btn s">15:1</div><div class="btn s">60:1</div><div class="btn s">240:1</div><div class="btn s gold">Skip ▸</div></div>
+<div class="bar bot" style="gap:4px"><div class="btn s" style="background:var(--grn);color:#06130c">Map</div><div class="btn s">Forces</div><div class="btn s">Diplo</div><div class="btn s">Intel</div><div class="btn s">Cities</div></div>`))}
+
+function zoom(level){
+ const hw=[[130,340,cs,'tank','III','412'],[200,430,cs,'inf','II','640']],he=[[250,230,cr,'tank','II','~300']];
+ let inner='';
+ if(level===1)inner=`<svg class="sv" viewBox="0 0 360 740">${land()}${hex(150,420,cs,'tank','III','412')}${hex(200,500,cs,'inf','II','640')}${hex(250,230,cr,'tank','II','~300')}<text x="180" y="700" text-anchor="middle" fill="#8ea599" font-size="11" font-family="monospace">ZOOM 1 · region · banners</text></svg>`;
+ if(level===2)inner=`<svg class="sv" viewBox="0 0 360 740">${terrain()}<path d="M70 600L130 470L180 400" stroke="#4aa8ff" stroke-dasharray="5 5" fill="none"/>${counter(150,390,'b','tank','2/4',.8,true)}${counter(105,430,'b','inf','1/9',.95)}${counter(190,430,'b','art','A/3',1)}${counter(255,255,'r','tank','~3',.5)}${counter(295,290,'r','inf','~2',.7)}<text x="180" y="700" text-anchor="middle" fill="#8ea599" font-size="11" font-family="monospace">ZOOM 2 · battle · counters</text></svg>`;
+ if(level===3){
+  const T=(x,y,c,s=1,a=0)=>`<g transform="translate(${x} ${y}) rotate(${a}) scale(${s})"><rect x="-13" y="-6" width="26" height="12" rx="3" fill="${c}"/><rect x="-6" y="-9" width="14" height="8" rx="2" fill="${c}"/><rect x="6" y="-6" width="16" height="2.4" fill="${c}"/><path d="M-12 7h24" stroke="#0007" stroke-width="3"/></g>`;
+  const S=(x,y,c)=>`<g transform="translate(${x} ${y})"><circle cy="-6" r="3" fill="${c}"/><path d="M-4 -2h8l2 9h-3v6h-2v-6h-2v6h-2v-6h-3z" fill="${c}"/></g>`;
+  const hp=(x,y,v)=>`<rect x="${x-14}" y="${y}" width="28" height="3" fill="#0008"/><rect x="${x-14}" y="${y}" width="${28*v}" height="3" fill="${v>.5?'#55e08c':'#ffa43a'}"/>`;
+  inner=`<svg class="sv" viewBox="0 0 360 740"><rect width="360" height="740" fill="#2d3f27"/><path d="M200 0C185 140 240 220 205 330S150 460 175 740" stroke="#3b6b8a" stroke-width="64" fill="none"/><path d="M0 355H360V395H0z" fill="#7a6e55"/><rect x="128" y="345" width="104" height="60" fill="#6c6a60"/><path d="M0 375H360" stroke="#fff3" stroke-dasharray="14 12"/><g fill="#1f2e1a"><circle cx="40" cy="520" r="26"/><circle cx="318" cy="180" r="22"/></g>
+  <g stroke="#ff5d4f" stroke-width="2" class="tr"><path d="M262 220L190 340"/><path d="M290 250L215 350"/></g><g stroke="#4aa8ff" stroke-width="2" class="tr"><path d="M150 430L240 270"/></g>
+  ${T(262,230,'#e0574a',1.3,120)}${hp(262,246,.5)}${T(300,262,'#e0574a',1.3,130)}${hp(300,278,.7)}${S(236,212,'#e0574a')}${S(250,205,'#e0574a')}${S(318,240,'#e0574a')}
+  ${T(150,430,'#5fb4ff',1.4,-60)}${hp(150,448,.8)}<circle cx="150" cy="430" r="26" fill="none" stroke="#f2b83b" stroke-width="2.5"/>${T(110,470,'#5fb4ff',1.4,-70)}${hp(110,488,.9)}${T(195,480,'#5fb4ff',1.4,-80)}${hp(195,498,1)}${S(90,420,'#5fb4ff')}${S(104,432,'#5fb4ff')}${S(120,415,'#5fb4ff')}${S(230,510,'#5fb4ff')}
+  <circle cx="190" cy="345" r="8" fill="#ffa43a" class="pl"/><circle cx="190" cy="345" r="17" fill="#ffa43a44" class="pl"/><text x="180" y="700" text-anchor="middle" fill="#8ea599" font-size="11" font-family="monospace">ZOOM 3 · close · individual units</text></svg>`;}
+ const names=['Region · banners','Battle · counters','Close · individual units'];
+ return fig('Zoom '+level+' · '+names[level-1],ph(`${inner}<div class="bar top"><div class="chip" style="flex:1"><span class="mut">Red River bridge</span><b>${level===1?'Contact ahead: tap Zoom to battle':'Hold the bridge'}</b></div><div class="chip mono">1:1<b>14:32</b></div></div>${level>1?`<div class="mini"><svg viewBox="0 0 84 84"><rect width="84" height="84" fill="#2a3a2a"/><circle cx="35" cy="60" r="4" fill="#4aa8ff"/><circle cx="60" cy="28" r="4" fill="#ff5d4f"/></svg></div>`:''}<div class="bar bot"><div class="btn">Select all</div><div class="btn go">Move</div><div class="btn">Stop</div><div class="btn red">Retreat</div></div>`))}
+function viewHud(){return `<section class="stage">${worldHud()}${notes('World map HUD','Planner-style controls on the strategic map, matching the hybrid controls decision.',['Top: cash, manpower, fuel, supply days and a Power number.','Clock and speed buttons (1:1 to 240:1, Skip to next event) always one tap away.','Hex banners with echelon and strength; march paths dotted with ETA.','Zoom to battle button appears on contact.','Alerts badge for border build-ups; radar rings show who sees you.','Bottom tabs: Map, Forces, Diplo, Intel, Cities.'])}</section>`}
+function viewZoom(){return `<section class="stage">${zoom(1)}${zoom(2)}${zoom(3)}${notes('Zoom ladder','The same battle at three zoom levels. Pinch to move between them.',['<b>Region:</b> hex banners only, as on the world map.','<b>Battle:</b> NATO-style counters (style A you picked).','<b>Close:</b> each unit drawn individually (tanks, infantry) with its own health bar, tracers and impact flashes. Counters fade out as figures fade in.','Same selection and orders at every level.','Cost note: close zoom draws only what is on screen, capped at a few hundred figures.'])}</section>`}
+function lastStand(close){const B=(x,y,w,h,l)=>`<g><path d="M${x} ${y}h${w}v${h}h-${w}z" fill="#2a3b32" stroke="#8a9a90"/><path d="M${x} ${y}l8 -8h${w}l-8 8z" fill="#3a4f43"/><text x="${x+w/2}" y="${y+h/2+3}" text-anchor="middle" font-size="9" fill="#e8f1ec" font-family="monospace">${l}</text></g>`;
+ const S=(x,y,c)=>`<g transform="translate(${x} ${y})"><circle cy="-6" r="3" fill="${c}"/><path d="M-4 -2h8l2 9h-3v6h-2v-6h-2v6h-2v-6h-3z" fill="${c}"/></g>`;
+ const T=(x,y,c,a=0)=>`<g transform="translate(${x} ${y}) rotate(${a})"><rect x="-13" y="-6" width="26" height="12" rx="3" fill="${c}"/><rect x="-6" y="-9" width="14" height="8" rx="2" fill="${c}"/><rect x="6" y="-6" width="16" height="2.4" fill="${c}"/></g>`;
+ const units=close?`${T(150,110,'#e0574a',90)}${T(250,80,'#e0574a',90)}${S(120,120,'#e0574a')}${S(200,100,'#e0574a')}${T(250,272,'#5fb4ff',-90)}${S(115,252,'#5fb4ff')}${S(140,262,'#5fb4ff')}${S(170,250,'#5fb4ff')}${S(255,215,'#5fb4ff')}`:`${counter(150,110,'r','tank','~3',.9)}${counter(250,80,'r','apc','~2',.9)}${counter(125,255,'b','inf','1/9',.7)}${counter(250,272,'b','tank','2/4',.8,true)}`;
+ return fig('Last stand · '+(close?'zoomed in, individual units':'compound, counters'),ph(`<svg class="sv" viewBox="0 0 360 740"><rect width="360" height="740" fill="#16231b"/><g transform="translate(${close?'-60 -90':'22 78'}) scale(${close?1.3:.88})"><path d="M40 150H320V610H40z" fill="#1a2a20" stroke="#8ea599" stroke-width="5" stroke-dasharray="14 4"/>${B(70,180,70,44,'TOWER')}${B(220,180,70,44,'AA SITE')}${B(80,300,90,56,'BARRACKS')}${B(210,300,90,56,'MOTOR POOL')}${B(80,420,90,56,'HANGAR')}${B(210,430,90,70,'COMMAND')}<path d="M155 150H205" stroke="#f2b83b" stroke-width="8"/><g stroke="#ff5d4f" stroke-width="2" class="tr"><path d="M150 110L165 148"/><path d="M250 80L205 150"/></g>${units}</g></svg>
+<div class="bar top"><div class="chip" style="flex:1;border-color:var(--red)"><span style="color:var(--red)">BASE UNDER ASSAULT</span><b>Perimeter breached · Phase 1 of 4</b></div></div>
+<div class="bar bot"><div class="btn">Select all</div><div class="btn go">Move</div><div class="btn">Target</div><div class="btn" style="background:var(--gold);color:#1a1200">Take command</div></div>`))}
+function viewLast(){return `<section class="stage">${lastStand(false)}${lastStand(true)}${notes('Last stand, same ladder','Compound view uses counters; pinch in and the defenders and attackers appear as individual units, same as the field.',['Counters at base level, figures when close.','Emergency orders and Take command bars unchanged.','Buildings stay the same size on both; units scale.'])}</section>`}
+const VIEWS={'World HUD':viewHud,'Zoom ladder':viewZoom,'Last stand zoom':viewLast};
+const names=Object.keys(VIEWS);
+function show(n){$('#main').innerHTML=VIEWS[n]();document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.textContent===n));try{location.hash=encodeURIComponent(n)}catch(e){}}
+$('#tabs').innerHTML=names.map(n=>`<button role="tab">${n}</button>`).join('');
+$('#tabs').onclick=e=>{if(e.target.tagName==='BUTTON')show(e.target.textContent)};
+show(names.find(n=>n===decodeURIComponent(location.hash.slice(1)))||names[0]);
+</script></body></html>
