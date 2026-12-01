@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -259,7 +259,10 @@ function showCard(html: string, unit = -1, acts = ''): void {
   }
   cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div><div class="acts">${acts}</div>`; c.hidden = false;
 }
-$('card').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-xc]')) { xcMode = !xcMode; const i = snap ? snap.id.indexOf(selUnit) : -1; if (i >= 0) unitCard(i); return; }
+$('card').addEventListener('click', (e) => {
+  const bd = (e.target as HTMLElement).closest<HTMLElement>('[data-board]'); if (bd) { post({ kind: 'command', command: { type: 'board', unit: selUnit, carrier: Number(bd.dataset['board']) } }); toast('Boarding: the transport waits while units load.'); return; }
+  if ((e.target as HTMLElement).closest('[data-unload]')) { post({ kind: 'command', command: { type: 'unload', unit: selUnit } }); toast('Unloading: the units step off when it is done.'); return; }
+  if ((e.target as HTMLElement).closest('[data-xc]')) { xcMode = !xcMode; const i = snap ? snap.id.indexOf(selUnit) : -1; if (i >= 0) unitCard(i); return; }
   const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
   const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
   if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selUnit = -1; xcMode = false; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
@@ -305,7 +308,7 @@ function startSim(): void {
   sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb, terrain: { grid: tg, w: tm.w, h: tm.h, cell: tm.cell, x0: tm.x0, y1: tm.y1, offset: tm.offset } } satisfies ToWorker, [copy.buffer, tg.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : [])]);
   post({ kind: 'speed', ratio: simRatio });
 }
-const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W'];
+const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W', 'C'];
 let fogLayer: HTMLCanvasElement | null = null;
 /** Dim everything the player's units cannot currently see, with a hole around each unit's sight radius. */
 function drawFog(s: Snapshot): void {
@@ -356,6 +359,7 @@ function drawUnits(): void {
     if ((snap.mor[i] as number) <= BROKEN) { ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.stroke(); }
     ctx.fillStyle = '#fff'; ctx.fillText(KIND_LETTER[snap.kind[i] as number] ?? '?', x, y + 0.5);
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
+    { const n = aboardOf(snap, snap.id[i] as number).length; if (n) { ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(`+${n}`, x + 13, y + 10); ctx.fillText(`+${n}`, x + 13, y + 10); } }
   }
 }
 /**
@@ -367,6 +371,7 @@ function markerLayout(s: Snapshot): Float32Array {
   const n = s.count, out = new Float32Array(n * 2), group: number[][] = [], gx: number[] = [], gy: number[] = [];
   for (let i = 0; i < n; i++) {
     const x = X(s.pos[i * 2] as number), y = Y(s.pos[i * 2 + 1] as number); out[i * 2] = x; out[i * 2 + 1] = y;
+    if ((s.carrier[i] as number) >= 0) { out[i * 2] = out[i * 2 + 1] = -1e4; continue; } // inside a transport: not drawn on its own
     let k = 0;
     for (; k < group.length; k++) if (Math.hypot(x - (gx[k] as number), y - (gy[k] as number)) < CROWD_PX) break;
     if (k === group.length) { group.push([i]); gx.push(x); gy.push(y); } else (group[k] as number[]).push(i);
@@ -379,6 +384,33 @@ function markerLayout(s: Snapshot): Float32Array {
   });
   return out;
 }
+
+/** Snapshot indices of the units aboard the carrier with this id. */
+function aboardOf(s: Snapshot, id: number): number[] { const out: number[] = []; for (let i = 0; i < s.count; i++) if (s.carrier[i] === id) out.push(i); return out; }
+/** Transport rows and buttons for a unit card: what a carrier holds, or the nearest own transport this unit can board. */
+function transportBits(s: Snapshot, i: number): { rows: string; acts: string; status: string } {
+  const k = s.kind[i] as number, spec = CARRIERS[k], id = s.id[i] as number, busy = s.busy[i] as number;
+  const status = busy > 0 ? `${s.unloading[i] ? 'Unloading' : 'Loading'}: ${Math.ceil(busy / 60)} min left, it holds still meanwhile. ` : '';
+  if ((s.carrier[i] as number) >= 0) { const c = s.id.indexOf(s.carrier[i] as number); return { rows: '', status: `Aboard a ${(KINDS[s.kind[c] as number]?.name ?? 'transport').toLowerCase()}: it rides along and shares its fate. `, acts: '' }; }
+  if (spec) {
+    const on = aboardOf(s, id), used = on.reduce((a, j) => a + (spec.takes[s.kind[j] as number] ?? 0), 0);
+    const rows = row('Carrying', `${used} of ${spec.slots} slots${on.length ? ': ' + on.map((j) => KINDS[s.kind[j] as number]?.name).join(', ') : ''}`);
+    return { rows, status, acts: on.length && !s.unloading[i] ? `<button class="blow" data-unload="1">Unload here</button>` : '' };
+  }
+  // the nearest own transport within reach that takes this kind and has room
+  let best = -1, bd = BOARD_M;
+  for (let c = 0; c < s.count; c++) {
+    const cs = CARRIERS[s.kind[c] as number]; if (!cs || c === i || s.unloading[c] || (s.carrier[c] as number) >= 0) continue;
+    const need = cs.takes[k]; if (!need) continue;
+    const used = aboardOf(s, s.id[c] as number).reduce((a, j) => a + (cs.takes[s.kind[j] as number] ?? 0), 0); if (used + need > cs.slots) continue;
+    const d = Math.hypot((s.pos[c * 2] as number) - (s.pos[i * 2] as number), (s.pos[c * 2 + 1] as number) - (s.pos[i * 2 + 1] as number)); if (d <= bd) { bd = d; best = c; }
+  }
+  if (best < 0) return { rows: '', status, acts: '' };
+  const name = KINDS[s.kind[best] as number]?.name ?? 'transport';
+  if (s.kind[best] === TRANSPORT_AIR && !nearAirfield(s.pos[best * 2] as number, s.pos[best * 2 + 1] as number)) return { rows: '', status: `${status}A ${name.toLowerCase()} is close by but can only load at an airfield. `, acts: '' };
+  return { rows: '', status, acts: `<button class="blow" data-board="${s.id[best]}">Board ${name.toLowerCase()}</button>` };
+}
+function nearAirfield(x: number, y: number): boolean { for (let n = 0; n < g.header.nodes; n++) if (g.nodeKind[n] === NODE_KIND.airfield && Math.hypot((g.nodeX[n] as number) - x, (g.nodeY[n] as number) - y) <= AIRFIELD_M) return true; return false; }
 
 /** Green lines on roads within reach of a depot (road distance 250 km, avoiding blown and snow-closed edges). */
 function drawSupply(s: Snapshot): void {
@@ -407,7 +439,8 @@ function unitCard(i: number): void {
   const ground = !isAir(k) && !isShip(k);
   const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
   const xcBtn = canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '';
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}${envRow}</table><span class="k">${status} Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, xcBtn);
+  const tb = transportBits(snap, i);
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn);
 }
 function unitTap(sx: number, sy: number, node: number): void {
   const at = snap ? markerLayout(snap) : null;
@@ -439,7 +472,7 @@ function unitTap(sx: number, sy: number, node: number): void {
     post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node } });
     const r = from >= 0 ? findRoute(g, adj, from, node, new Set([...snap.blown, ...snap.closed])) : null;
     if (!r) showCard('<h3>No route</h3><span class="k">There is no open road to that place: a bridge may be blown, a pass closed by snow, or the place is on an island. The unit waits where it is (red ! on its marker).</span>');
-    else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row(kind === 2 ? 'Marching time at 1:1' : 'Drive time at 1:1', hmin(secs))}</table><span class="k">${kind === 2 ? 'On foot at about 5 km/h without rest. ' : ''}Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
+    else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row(kind === 2 ? 'Marching time at 1:1' : 'Drive time at 1:1', hmin(secs))}</table><span class="k">${kind === 2 ? 'On foot at about 5 km/h without rest; a truck or helicopter carries foot troops much faster (Board on the unit card). ' : ''}Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
     dirty = true; return;
   }
   if (kindSel === KINDS.length) { post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">Units within 250 km of it by open road are supplied. Turn on Supply to see the reach.</span>'); return; }
@@ -464,7 +497,7 @@ const setSpeed = (b: HTMLElement): void => {
 };
 document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => setSpeed(b)));
 moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
-$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Depot'][kindSel] as string; });
+$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
 $('god').addEventListener('click', () => { god = !god; $('god').classList.toggle('on', god); post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; });

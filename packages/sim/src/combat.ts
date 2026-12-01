@@ -45,7 +45,7 @@ export function engage(w: World): void {
   for (let i = 0; i < n; i++) {
     const idle = !w.routes[i] && w.x[i] === w.tx[i] && w.y[i] === w.ty[i];
     w.still[i] = idle ? (w.still[i] as number) + ENGAGE_EVERY : 0;
-    if (!fights(w.kind[i] as number) || !alive(w, i)) continue;
+    if (!fights(w.kind[i] as number) || !alive(w, i) || (w.carrier[i] as number) >= 0) continue;
     const cl = rangeOf(w.kind[i] as number), k = key(Math.floor((w.x[i] as number) / cl), Math.floor((w.y[i] as number) / cl)) * 2 + (isShip(w.kind[i] as number) ? 1 : 0);
     const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]);
   }
@@ -53,7 +53,7 @@ export function engage(w: World): void {
   const foes: number[] = [];
   for (let e = 0; e < n; e++) {
     const k = w.kind[e] as number;
-    if (!fights(k) || !alive(w, e)) continue;
+    if (!fights(k) || !alive(w, e) || (w.carrier[e] as number) >= 0) continue;
     const ex = w.x[e] as number, ey = w.y[e] as number, CELL = rangeOf(k), ship = isShip(k) ? 1 : 0, cx = Math.floor(ex / CELL), cy = Math.floor(ey / CELL);
     foes.length = 0;
     for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const u of grid.get(key(cx + gx, cy + gy) * 2 + ship) ?? []) {

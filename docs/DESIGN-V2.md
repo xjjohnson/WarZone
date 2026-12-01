@@ -243,6 +243,17 @@ War is decided by who can keep moving, and the map is real so the routes are rea
 - **Encirclement:** a force cut from supply for 12 game hours is "pocketed": morale falls, it can surrender below 10% morale.
 - **Sea and air lines:** ports and airlifts can bypass land edges at a cost. A blockade of a port stops its flow.
 
+### 7.1 Transport and airlift
+
+Added 2026-12-01 from Justin: "Foot patrols should be able to link up with transports to move quicker, same with loading onto a plane. Eventually I want to have paratroopers that can parachute. Most will just transport via like a C-17."
+
+- **Who carries whom.** Trucks carry foot troops on roads. Transport helicopters carry foot troops and engineers anywhere they can land (not above their hover ceiling). Transport aircraft (a large military airlifter) carry foot troops, engineers, recon vehicles, trucks and armour, but only between airfields. APCs will carry their own infantry once they are in the roster (section 8.1).
+- **Capacity in slots.** Foot troops take 1 slot, engineers and recon vehicles 2, trucks 3, armour 4. A truck column has 2 slots, a transport helicopter 2, a transport aircraft 8.
+- **Loading time.** Loading and unloading take time and the carrier cannot move meanwhile: truck 10 min to load and 5 min to unload, helicopter 5 and 5, transport aircraft 30 and 30. A unit boards from within 1 km of a stopped carrier.
+- **Loaded units.** While aboard, a unit moves with its carrier at the carrier's speed, cannot fight, sees nothing and cannot be spotted on its own. It shares the carrier's fate: whatever strength the carrier loses, the units inside lose too, and a carrier that is destroyed (a truck ambushed, an aircraft shot down by a SAM) takes everything inside with it. That risk is the price of speed.
+- **Unloading** puts the units on the nearest road junction within 1.5 km, or on open ground if there is none.
+- **Later: paratroopers.** Airborne units dropped from transport aircraft over any point without landing, scattered by wind and vulnerable while descending (roster G05). Not in the first transport chunk.
+
 ## 8. Unit roster
 
 58 units at launch, each a formation (a battalion, a battery, a flight, a ship or a small group) with strength from 0 to 100%, experience, morale, fuel and ammo. A nation fields tens to a few hundred.
@@ -1038,6 +1049,9 @@ Acceptance: catch chance matches the formula over 1,000 trials; exposed decoys r
 ### Phase 6: Interface and onboarding (M4 to M5)
 
 **6.0 Battlefield view (done 2026-12-01).** `/battle.html` runs a skirmish on a practice range in style A with the three zoom bands (map symbols, counters with echelon marks, unit figures with health bars), tap to select, tap to move across country (`maneuver`, 40% of road speed), Select all, Stop, minimap, objective banner, fire tracers, fog from own sight and a battle report from the sim's battle events. Next: open it from a contact on the real map ("Zoom to battle"), with that place's roads and relief.
+
+**6.0a Transport and airlift (2026-12-01).** Board and unload orders, carrier capacity in slots, loading and unloading times, units aboard moving with and sharing the fate of their carrier, transport aircraft between airfields (section 7.1); Board and Unload buttons on the map's unit card. Later in the same lane: APCs with their own infantry, and paratroopers who drop from transport aircraft.
+Acceptance: a foot patrol in a truck reaches a town 50 km away many times sooner than on foot; a truck cannot carry more than its slots; a carrier that is destroyed destroys its passengers; a transport aircraft refuses to load away from an airfield.
 
 **6.1 Command interface.** Selection, standing postures, hands-on orders, army splitting and merging, route and ETA, time controls and auto-slow, alerts and inbox.
 Acceptance: every order type is reachable in at most three taps from the map; playtest script runs without a dead end; works at 390 px.

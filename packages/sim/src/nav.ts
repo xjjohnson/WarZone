@@ -5,6 +5,8 @@ export interface Nav {
   edgeShapeStart: Uint32Array; shapeX: Float32Array; shapeY: Float32Array;
   /** Optional road attributes: bridge, tunnel and pass flags, and node heights (metres). */
   edgeFlags?: Uint8Array; nodeElev?: Int16Array;
+  /** Optional node kinds (city, town, port, airfield...) from the pack; transport aircraft load only at airfields. */
+  nodeKind?: Uint8Array;
   /** Neighbour lists (CSR), built by the host. */
   adj: { start: Uint32Array; edge: Uint32Array };
   /** Optional terrain mask (design 6.3): can a sensor on site `node` see a point (dx, dy) metres away that stands `heightAbove` metres above the site? */
@@ -39,6 +41,7 @@ export const KINDS = [
   { name: 'Cruise missile', kmh: 850, sight: 0, cat: 'missile', decoy: false, rangeKm: 1500 },
   { name: 'Ground radar', kmh: 0, sight: 80000, cat: 'defence', decoy: false, rangeKm: 0 },
   { name: 'AWACS', kmh: 750, sight: 300000, cat: 'air', decoy: false, rangeKm: 6000 },
+  { name: 'Transport aircraft', kmh: 800, sight: 8000, cat: 'air', decoy: false, rangeKm: 8000 },
 ] as const;
 export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence', 'naval', 'missile'] as const;
 
@@ -57,13 +60,14 @@ export const PORT_REACH_M = 20000;
 
 /** Aircraft (design 2.4): they fly straight lines at the altitude they were ordered to (metres above sea level) and never use roads. */
 export const MISSILE = 13, GROUND_RADAR = 14, AWACS = 15;
-export const TRANSPORT_HELI = 6, FIGHTER = 7, BOMBER = 8, SAM = 9;
+export const TRANSPORT_HELI = 6, FIGHTER = 7, BOMBER = 8, SAM = 9, TRANSPORT_AIR = 16;
 export const AIR: Record<number, { ceilingM: number; hoverM: number }> = {
   [TRANSPORT_HELI]: { ceilingM: 4500, hoverM: 2800 }, // cannot lift off or land above the hover ceiling, thin air
   [FIGHTER]: { ceilingM: 15000, hoverM: Infinity },
   [BOMBER]: { ceilingM: 12000, hoverM: Infinity },
   [MISSILE]: { ceilingM: 3000, hoverM: Infinity },
   [AWACS]: { ceilingM: 12000, hoverM: Infinity },
+  [TRANSPORT_AIR]: { ceilingM: 12000, hoverM: Infinity },
 };
 export const isAir = (kind: number): boolean => kind in AIR;
 /** Radars that only look for aircraft: they see nothing on the ground. */

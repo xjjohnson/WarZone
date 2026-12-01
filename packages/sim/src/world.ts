@@ -7,6 +7,7 @@ import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
 import { envAt } from './env.js';
+import { aboard, board, boardWhy, carrierWhy, startUnload, transportTick } from './transport.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
 
 /** Game seconds per sim tick (design section 4). */
@@ -57,6 +58,8 @@ export interface World {
   str: Float32Array; mor: Float32Array; still: Int32Array;
   /** 1 when a ground unit has left the roads to move across country in a battle (design 16.4, battlefield view). Saved. */
   xc: Uint8Array;
+  /** Transport (design 7.1): the unit carrying this one (-1 none), ticks a carrier still needs to load or unload, 1 while it unloads. Saved. */
+  carrier: Int32Array; busy: Int32Array; unloading: Uint8Array;
   workEdge: Int32Array;
   workLeft: Int32Array;
   depots: [number, number][];
@@ -88,13 +91,13 @@ export function createWorld(seed: number): World {
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
-    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
+    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), carrier: new Int32Array(CAP).fill(-1), busy: new Int32Array(CAP), unloading: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
     depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(), reports: [], agents: [], counterintel: new Map(), incidents: [], nextAgent: 1,
   };
 }
 
 /** The graph node closest to a point (a linear scan: only used when a unit leaves or rejoins the roads). */
-function nearestNode(nav: Nav, x: number, y: number): number {
+export function nearestNode(nav: Nav, x: number, y: number): number {
   let best = 0, bd = Infinity;
   for (let k = 0; k < nav.nodeX.length; k++) { const dx = (nav.nodeX[k] as number) - x, dy = (nav.nodeY[k] as number) - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = k; } }
   return best;
@@ -136,6 +139,10 @@ export function enqueue(w: World, c: Command): void { w.queue.push(c); }
 /** One fixed step. Order: commands, AI intents (none yet), orders, movement. */
 export function step(w: World): void {
   for (const c of w.queue) {
+    // a unit aboard a transport takes no orders of its own until it is unloaded
+    if ('unit' in c && c.unit >= 0 && c.unit < w.count && aboard(w, c.unit)) continue;
+    if (c.type === 'board') { if (!boardWhy(w, c.unit, c.carrier)) board(w, c.unit, c.carrier); continue; }
+    if (c.type === 'unload') { if (c.unit >= 0 && c.unit < w.count && !carrierWhy(w, c.unit) && w.carrier.subarray(0, w.count).includes(c.unit)) startUnload(w, c.unit); continue; }
     if (c.type === 'spawn' && w.count < CAP) {
       // ships appear on water: a port on land launches into the nearest water, and nothing is created if there is none
       let sx = c.x, sy = c.y;
@@ -204,6 +211,8 @@ export function step(w: World): void {
   w.queue.length = 0;
   const d0 = SPEED * TICK_SECONDS;
   for (let i = 0; i < w.count; i++) {
+    // units aboard ride with their carrier (transportTick); a carrier holds still while it loads or unloads
+    if (aboard(w, i) || (w.busy[i] as number) > 0) continue;
     if ((w.node[i] as number) >= 0 && w.nav) {
       if (w.routes[i]) { drive(w, i, TICK_SECONDS); const p = unitPos(w, i); w.x[i] = p[0]; w.y[i] = p[1]; }
       continue;
@@ -227,6 +236,7 @@ export function step(w: World): void {
   detonate(w);
   spiesTick(w);
   if (w.tick % ENGAGE_EVERY === 0) engage(w);
+  transportTick(w, nearestNode);
   if (w.tick % SENSE_EVERY === 0) sense(w);
   w.tick++;
 }
@@ -264,6 +274,7 @@ export function hashWorld(w: World): string {
   for (const a of [w.x, w.y, w.tx, w.ty, w.owner, w.node, w.dest, w.leg, w.along, w.alt, w.str, w.mor, w.still]) h = fnv1a(new Uint8Array(a.buffer, 0, w.count * 4), h);
   h = fnv1a(Uint8Array.from(w.kind.subarray(0, w.count)), h);
   if (w.xc.subarray(0, w.count).some((v) => v)) h = fnv1a(Uint8Array.from(w.xc.subarray(0, w.count)), h);
+  if (w.carrier.subarray(0, w.count).some((v) => v >= 0) || w.busy.subarray(0, w.count).some((v) => v)) { h = fnv1a(new Uint8Array(Int32Array.from(w.carrier.subarray(0, w.count)).buffer), h); h = fnv1a(new Uint8Array(Int32Array.from(w.busy.subarray(0, w.count)).buffer), h); h = fnv1a(Uint8Array.from(w.unloading.subarray(0, w.count)), h); }
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
   { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   { const a: number[] = [w.nextAgent]; for (const g of w.agents) a.push(g.id, g.owner, g.target, g.node, g.cover, (MODE_INDEX[g.mode] ?? 0)); for (const [n, v] of [...w.counterintel].sort((x, y) => x[0] - y[0])) a.push(-n - 1, v); a.push(w.incidents.length); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
@@ -288,7 +299,8 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     pos: Float32Array.from({ length: n * 2 }, (_, k) => (k % 2 ? w.y : w.x)[ids[k >> 1] as number] as number),
     owner: Int32Array.from(pick(w.owner)), kind: Uint8Array.from(pick(w.kind)), dest: Int32Array.from(pick(w.dest)), node: Int32Array.from(pick(w.node)),
     state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] || ((isAir(w.kind[i] as number) || isShip(w.kind[i] as number) || w.xc[i]) && (w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i])) ? 1 : 0)),
-    sight: Float32Array.from(ids, (i) => (KINDS[w.kind[i] as number]?.sight ?? 0) * (w.routes[i] ? 1 : 0.6) * envAt(w, i).lift),
+    sight: Float32Array.from(ids, (i) => (KINDS[w.kind[i] as number]?.sight ?? 0) * (w.routes[i] ? 1 : 0.6) * envAt(w, i).lift * (aboard(w, i) ? 0 : 1)),
+    carrier: Int32Array.from(ids, (i) => w.carrier[i] as number), busy: Float32Array.from(ids, (i) => (w.busy[i] as number) * TICK_SECONDS), unloading: Uint8Array.from(ids, (i) => w.unloading[i] as number),
     env: Uint8Array.from(ids, (i) => envAt(w, i).cls), lift: Float32Array.from(ids, (i) => envAt(w, i).lift),
     str: Float32Array.from(ids, (i) => w.str[i] as number), mor: Float32Array.from(ids, (i) => w.mor[i] as number), dug: Float32Array.from(ids, (i) => dugIn(w, i)),
     reports: w.reports.filter((r) => viewer < 0 || r.owner === viewer || ((w.contacts.get(viewer)?.get(r.unit)?.level ?? 0) >= IDENTIFIED)).slice(-40).map((r) => ({ ...r, mods: { ...r.mods } })),
