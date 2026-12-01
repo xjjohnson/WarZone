@@ -14,6 +14,8 @@ export type Command =
   | { type: 'work'; unit: number; edge: number }
   /** Order an aircraft to fly straight to a point at an altitude in metres above sea level. Refused above its ceiling, or for a helicopter lifting off or landing too high. */
   /** Order a ship to a point on (or beside) the water; it sails around coasts and is refused when no water route exists. */
+  /** Give a place (city, town, port, airfield) to a nation at the start: it can then be fought over. */
+  | { type: 'claim'; owner: number; node: number }
   | { type: 'sail'; unit: number; x: number; y: number }
   | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 

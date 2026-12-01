@@ -2,6 +2,7 @@
 // strength; losses, being outnumbered and being flanked wear down morale; a unit whose morale is gone is broken
 // and no longer fights. Entrenching (standing still) multiplies defence up to ENTRENCH_MAX.
 import { isAir, isShip, SAM, KINDS } from './nav.js';
+import { placesTick } from './places.js';
 import type { World } from './world.js';
 
 export const ENGAGE_M = 3000;
@@ -55,6 +56,7 @@ export function engage(w: World): void {
     const spread = 1 - Math.hypot(vx, vy) / foes.length; // 0: all enemies on one side, towards 1: surrounded
     loss[e] = taken * ENGAGE_EVERY; mloss[e] = taken * ENGAGE_EVERY * MORALE_PER_STR * (1 + 1.5 * spread);
   }
+  placesTick(w, loss, ENGAGE_EVERY);
   for (let i = 0; i < n; i++) {
     if (loss[i]) { w.str[i] = Math.max(0, (w.str[i] as number) - (loss[i] as number)); w.mor[i] = Math.max(0, (w.mor[i] as number) - (mloss[i] as number)); }
     else if (fights(w.kind[i] as number) && (w.mor[i] as number) < 100) w.mor[i] = Math.min(100, (w.mor[i] as number) + 0.02 * ENGAGE_EVERY);

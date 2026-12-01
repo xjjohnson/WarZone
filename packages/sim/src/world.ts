@@ -2,6 +2,7 @@ import { createRng, type Rng } from './rng.js';
 import type { Command, Snapshot } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
 import { edgeSpeedMs, pointOnEdge, KINDS, AIR, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
+import type { Place } from './places.js';
 import { engage, ENGAGE_EVERY } from './combat.js';
 import { sense, SENSE_EVERY, type Contact } from './sense.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
@@ -62,6 +63,8 @@ export interface World {
   supplyDirty: boolean;
   /** Derived: remaining waypoints of each sailing ship (rebuilt from position and target when missing, e.g. after a load). */
   seaPath: Map<number, [number, number][]>;
+  /** Tracked places by graph node (design 3.2). Saved. */
+  places: Map<number, Place>;
   queue: Command[];
 }
 
@@ -73,7 +76,7 @@ export function createWorld(seed: number): World {
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
     alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
-    depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(),
+    depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(),
   };
 }
 
@@ -119,6 +122,8 @@ export function step(w: World): void {
       if (isShip(c.kind ?? 0) && w.nav?.sea) { const q = w.nav.sea.isWater(c.x, c.y) ? ([c.x, c.y] as [number, number]) : w.nav.sea.nearest(c.x, c.y, PORT_REACH_M); if (!q) continue; [sx, sy] = q; }
       const i = w.count++;
       w.x[i] = w.tx[i] = sx; w.y[i] = w.ty[i] = sy; w.owner[i] = c.owner; w.kind[i] = c.kind ?? 0;
+    } else if (c.type === 'claim' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.places.has(c.node)) {
+      w.places.set(c.node, { owner: c.owner, first: c.owner, integrity: 100, occ: 0, empty: 0 });
     } else if (c.type === 'sail' && c.unit >= 0 && c.unit < w.count && isShip(w.kind[c.unit] as number)) {
       const u = c.unit, sea = w.nav?.sea;
       if (!sea) { w.tx[u] = c.x; w.ty[u] = c.y; w.seaPath.delete(u); }
@@ -211,6 +216,7 @@ export function hashWorld(w: World): string {
   for (const a of [w.x, w.y, w.tx, w.ty, w.owner, w.node, w.dest, w.leg, w.along, w.alt, w.str, w.mor, w.still]) h = fnv1a(new Uint8Array(a.buffer, 0, w.count * 4), h);
   h = fnv1a(Uint8Array.from(w.kind.subarray(0, w.count)), h);
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
+  { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   h = fnv1a(new Uint8Array(Int32Array.from([w.startDay, ...w.depots.flat(), -7, ...[...w.opened].sort((a, b) => a - b)]).buffer), h);
   if (w.blown.size) h = fnv1a(new Uint8Array(Int32Array.from([...w.blown].sort((a, b) => a - b)).buffer), h);
   for (const [o, book] of w.contacts) { const a: number[] = [o]; for (const c of book.values()) a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level, c.cat, c.kind, c.owner); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
