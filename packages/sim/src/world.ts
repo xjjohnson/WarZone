@@ -1,9 +1,9 @@
 import { createRng, type Rng } from './rng.js';
 import type { Command, Snapshot } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
-import { edgeSpeedMs, pointOnEdge, KINDS, AIR, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
+import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
 import type { Place } from './places.js';
-import { engage, ENGAGE_EVERY, type BattleEvent } from './combat.js';
+import { engage, detonate, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, type Contact } from './sense.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
 
@@ -123,7 +123,7 @@ export function step(w: World): void {
       let sx = c.x, sy = c.y;
       if (isShip(c.kind ?? 0) && w.nav?.sea) { const q = w.nav.sea.isWater(c.x, c.y) ? ([c.x, c.y] as [number, number]) : w.nav.sea.nearest(c.x, c.y, PORT_REACH_M); if (!q) continue; [sx, sy] = q; }
       const i = w.count++;
-      w.x[i] = w.tx[i] = sx; w.y[i] = w.ty[i] = sy; w.owner[i] = c.owner; w.kind[i] = c.kind ?? 0;
+      w.x[i] = w.tx[i] = sx; w.y[i] = w.ty[i] = sy; w.owner[i] = c.owner; w.kind[i] = c.kind ?? 0; if (w.kind[i] === MISSILE) w.str[i] = MISSILE_STRENGTH;
     } else if (c.type === 'claim' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.places.has(c.node)) {
       w.places.set(c.node, { owner: c.owner, first: c.owner, integrity: 100, occ: 0, empty: 0 });
     } else if (c.type === 'sail' && c.unit >= 0 && c.unit < w.count && isShip(w.kind[c.unit] as number)) {
@@ -180,6 +180,7 @@ export function step(w: World): void {
   seasonUpdate(w);
   workTick(w);
   if (w.tick % SUPPLY_EVERY === 0) supplyTick(w);
+  detonate(w);
   if (w.tick % ENGAGE_EVERY === 0) engage(w);
   if (w.tick % SENSE_EVERY === 0) sense(w);
   w.tick++;

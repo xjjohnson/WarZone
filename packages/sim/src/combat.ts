@@ -1,7 +1,7 @@
 // Engagement and morale (design 3.1). Units within ENGAGE_M of an enemy exchange fire every tick. Damage falls on
 // strength; losses, being outnumbered and being flanked wear down morale; a unit whose morale is gone is broken
 // and no longer fights. Entrenching (standing still) multiplies defence up to ENTRENCH_MAX.
-import { isAir, isShip, SAM } from './nav.js';
+import { isAir, isShip, SAM, MISSILE } from './nav.js';
 import { contactsOf } from './sense.js';
 import { placesTick } from './places.js';
 import type { World } from './world.js';
@@ -101,5 +101,21 @@ export function samFire(w: World): void {
       if (!alive(w, u) || !isAir(w.kind[u] as number) || w.tick - c.t > ENGAGE_EVERY + 1) continue;
       if (Math.hypot((w.x[u] as number) - (w.x[s] as number), (w.y[u] as number) - (w.y[s] as number)) <= SAM_RANGE_M) w.str[u] = Math.max(0, (w.str[u] as number) - SAM_DAMAGE);
     }
+  }
+}
+
+/** A cruise missile has little strength (a SAM sweep or two kills it) and, on reaching its target point, blasts everything within BLAST_M. */
+export const BLAST_M = 1500, BLAST_DAMAGE = 45, MISSILE_STRENGTH = 10;
+export const PLACE_BLAST_M = 2500, PLACE_BLAST_INTEGRITY = 12;
+export function detonate(w: World): void {
+  for (let m = 0; m < w.count; m++) {
+    if (w.kind[m] !== MISSILE || !alive(w, m) || w.x[m] !== w.tx[m] || w.y[m] !== w.ty[m]) continue;
+    const mx = w.x[m] as number, my = w.y[m] as number;
+    for (let i = 0; i < w.count; i++) {
+      if (i === m || !alive(w, i) || w.owner[i] === w.owner[m] || isAir(w.kind[i] as number)) continue;
+      if (Math.hypot((w.x[i] as number) - mx, (w.y[i] as number) - my) <= BLAST_M) { w.str[i] = Math.max(0, (w.str[i] as number) - BLAST_DAMAGE); w.mor[i] = Math.max(0, (w.mor[i] as number) - BLAST_DAMAGE); }
+    }
+    if (w.nav) for (const [node, p] of w.places) if (Math.hypot((w.nav.nodeX[node] as number) - mx, (w.nav.nodeY[node] as number) - my) <= PLACE_BLAST_M) p.integrity = Math.max(0, p.integrity - PLACE_BLAST_INTEGRITY);
+    w.str[m] = 0;
   }
 }

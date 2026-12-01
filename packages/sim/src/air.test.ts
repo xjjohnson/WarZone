@@ -106,3 +106,29 @@ describe('SAM interception', () => {
   it('a bomber flying high over the battery is shot down', () => expect(pass(9000)).toBe(0));
   it('the same bomber flying low behind the ridge line gets through untouched', () => expect(pass(1400)).toBe(100));
 });
+
+describe('cruise missiles', () => {
+  const MISSILE = 13;
+  it('blasts the units at the target point and the place beside it, and is spent', () => {
+    const g = makeGraph([[40000, 0]], [], [100]);
+    const w = createWorld(1); attachNav(w, nav(g));
+    enqueue(w, { type: 'claim', owner: 1, node: 0 });
+    enqueue(w, { type: 'spawn', owner: 1, x: 40500, y: 0, kind: 2 }); // foot patrol 500 m from the aim point
+    enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: MISSILE });
+    enqueue(w, { type: 'fly', unit: 1, x: 40000, y: 0, alt: 200 });
+    run(w, 120); // 40 km at 850 km/h takes about 3 minutes
+    expect(w.str[1]).toBe(0); // missile spent
+    expect(w.str[0]).toBe(55);
+    expect(w.places.get(0)!.integrity).toBeLessThan(90);
+  });
+  it('a SAM battery can shoot it down on the way', () => {
+    const w = createWorld(1);
+    enqueue(w, { type: 'spawn', owner: 1, x: 0, y: 0, kind: SAM });
+    enqueue(w, { type: 'spawn', owner: 1, x: 40500, y: 0, kind: 2 });
+    enqueue(w, { type: 'spawn', owner: 0, x: -50000, y: 0, kind: MISSILE });
+    enqueue(w, { type: 'fly', unit: 2, x: 40000, y: 0, alt: 200 });
+    run(w, 400);
+    expect(w.str[2]).toBe(0);
+    expect(w.str[1]).toBe(100); // the target was spared
+  });
+});
