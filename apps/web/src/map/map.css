@@ -1,8 +1,8 @@
 .mapbody { overflow: hidden; height: 100dvh; position: fixed; inset: 0; width: 100%; --ink: #14202e; }
 #map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; background: #0b1424; }
-#bar { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; }
+#bar { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; justify-content: space-between; gap: 6px; pointer-events: none; }
 .seg { display: flex; pointer-events: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.seg button { border: 0; border-radius: 0; min-height: 40px; padding: 6px 10px; background: transparent; font-size: .9rem; }
+.seg button { border: 0; border-radius: 0; min-height: 40px; padding: 6px 7px; background: transparent; font-size: .82rem; }
 .seg button.on { background: var(--accent); color: #fff; }
 .seg button:disabled { opacity: .45; }
 #card { position: absolute; left: 8px; right: 8px; bottom: calc(34px + env(safe-area-inset-bottom)); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; max-height: 38dvh; overflow: auto; box-shadow: 0 4px 18px #0006; }
@@ -25,3 +25,9 @@
 #legend .l { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: 2px; margin-right: 4px; }
 #legend .ih { background: #b0302a; } #legend .hw { background: #d9822b; } #legend .st { background: #6b5b45; }
 #legend .tn { background: repeating-linear-gradient(90deg, #1b1b1b 0 5px, transparent 5px 8px); } #legend .br { background: #f4f1e8; border: 1px solid #555; }
+#sim { position: absolute; left: 8px; top: 62px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 100px); }
+#sim[hidden] { display: none; }
+#sim button { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; min-height: 36px; font: inherit; font-size: .8rem; color: inherit; }
+#sim button.on { background: #b0302a; color: #fff; border-color: #b0302a; }
+#sim #clk { background: #000a; color: #fff; border-radius: 8px; padding: 6px 9px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+#card .blow { margin-top: 6px; padding: 8px 12px; border-radius: 8px; border: 1px solid #b0302a; background: none; color: #b0302a; font: inherit; }

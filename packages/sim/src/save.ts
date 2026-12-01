@@ -2,8 +2,11 @@ import { createWorld, type World } from './world.js';
 import { createRng } from './rng.js';
 
 /** Current save schema. Bump it when the layout changes and add MIGRATE[old] that upgrades one step. */
-export const SAVE_V = 1;
-export const MIGRATE: Record<number, (s: SaveData) => SaveData> = {};
+export const SAVE_V = 2;
+/** v1 had only free-moving demo units; v2 adds road units and blown edges. */
+export const MIGRATE: Record<number, (s: SaveData) => SaveData> = {
+  1: (s) => ({ ...s, v: 2, kind: s.x.map(() => 0), node: s.x.map(() => -1), dest: s.x.map(() => -1), leg: s.x.map(() => 0), along: s.x.map(() => 0), routes: s.x.map(() => null), blown: [] }),
+};
 
 export interface SaveData {
   v: number;
@@ -13,11 +16,16 @@ export interface SaveData {
   rng: number;
   count: number;
   x: number[]; y: number[]; tx: number[]; ty: number[]; owner: number[];
+  kind: number[]; node: number[]; dest: number[]; leg: number[]; along: number[];
+  routes: ({ nodes: number[]; edges: number[] } | null)[];
+  blown: number[];
+  /** Checksum of the map pack the road units were on, so a different map is noticed. */
+  graph?: string;
 }
 
 export function toSave(w: World, build = 'dev'): SaveData {
-  const f = (a: Float32Array | Int32Array): number[] => Array.from(a.subarray(0, w.count));
-  return { v: SAVE_V, build, seed: w.seed, tick: w.tick, rng: w.rng.state(), count: w.count, x: f(w.x), y: f(w.y), tx: f(w.tx), ty: f(w.ty), owner: f(w.owner) };
+  const f = (a: Float32Array | Int32Array | Uint8Array): number[] => Array.from(a.subarray(0, w.count));
+  return { v: SAVE_V, build, seed: w.seed, tick: w.tick, rng: w.rng.state(), count: w.count, x: f(w.x), y: f(w.y), tx: f(w.tx), ty: f(w.ty), owner: f(w.owner), kind: f(w.kind), node: f(w.node), dest: f(w.dest), leg: f(w.leg), along: f(w.along), routes: w.routes.slice(0, w.count), blown: [...w.blown].sort((a, b) => a - b) };
 }
 
 /** Why a save cannot load, or null. */
@@ -36,6 +44,10 @@ export function fromSave(s: SaveData): World {
   const w = createWorld(d.seed);
   w.tick = d.tick; w.rng = createRng(d.rng); w.count = d.count;
   w.x.set(d.x); w.y.set(d.y); w.tx.set(d.tx); w.ty.set(d.ty); w.owner.set(d.owner);
+  w.kind.set(d.kind); w.node.set(d.node); w.dest.set(d.dest); w.leg.set(d.leg); w.along.set(d.along);
+  d.routes.forEach((r, i) => { w.routes[i] = r; });
+  w.blown = new Set(d.blown);
+  for (let i = 0; i < d.count; i++) w.blocked[i] = (w.dest[i] as number) >= 0 && !w.routes[i] ? 1 : 0;
   return w;
 }
 

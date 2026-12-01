@@ -2,3 +2,5 @@
 import pilot from './pilot.json';
 export const PILOT_REGION: { id: string; name: string; states: string[] } = pilot;
 export * from './graph.js';
+export * from './route.js';
+export * from './testgraph.js';
