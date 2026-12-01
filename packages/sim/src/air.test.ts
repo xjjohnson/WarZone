@@ -91,3 +91,18 @@ describe('SAM radar and terrain masks', () => {
     expect(contactsOf(w, 0).get(1)?.level).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('SAM interception', () => {
+  const ridge = (_n: number, _dx: number, _dy: number, h: number): boolean => h > 1500;
+  const pass = (alt: number): number => {
+    const g = makeGraph([[0, 0]], [], [1000]);
+    const w = createWorld(1); attachNav(w, nav(g, ridge));
+    enqueue(w, { type: 'spawnAt', owner: 0, node: 0, kind: SAM });
+    enqueue(w, { type: 'spawn', owner: 1, x: -55000, y: 8000, kind: BOMBER });
+    enqueue(w, { type: 'fly', unit: 1, x: 55000, y: 8000, alt });
+    run(w, 1000);
+    return w.str[1] as number;
+  };
+  it('a bomber flying high over the battery is shot down', () => expect(pass(9000)).toBe(0));
+  it('the same bomber flying low behind the ridge line gets through untouched', () => expect(pass(1400)).toBe(100));
+});

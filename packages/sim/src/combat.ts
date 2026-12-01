@@ -1,7 +1,8 @@
 // Engagement and morale (design 3.1). Units within ENGAGE_M of an enemy exchange fire every tick. Damage falls on
 // strength; losses, being outnumbered and being flanked wear down morale; a unit whose morale is gone is broken
 // and no longer fights. Entrenching (standing still) multiplies defence up to ENTRENCH_MAX.
-import { isAir, isShip, SAM, KINDS } from './nav.js';
+import { isAir, isShip, SAM } from './nav.js';
+import { contactsOf } from './sense.js';
 import { placesTick } from './places.js';
 import type { World } from './world.js';
 
@@ -25,6 +26,7 @@ export const broken = (w: World, i: number): boolean => (w.mor[i] as number) <= 
 export const dugIn = (w: World, i: number): number => 1 + (ENTRENCH_MAX - 1) * Math.min(1, (w.still[i] as number) / ENTRENCH_TICKS);
 
 export function engage(w: World): void {
+  samFire(w);
   const n = w.count, CELL = ENGAGE_M, grid = new Map<number, number[]>(), key = (cx: number, cy: number): number => cx * 100003 + cy;
   for (let i = 0; i < n; i++) {
     const idle = !w.routes[i] && w.x[i] === w.tx[i] && w.y[i] === w.ty[i];
@@ -62,4 +64,18 @@ export function engage(w: World): void {
     else if (fights(w.kind[i] as number) && (w.mor[i] as number) < 100) w.mor[i] = Math.min(100, (w.mor[i] as number) + 0.02 * ENGAGE_EVERY);
   }
 }
-void KINDS;
+
+/** A SAM battery engages aircraft within this range that its radar holds a fresh contact on (terrain masks apply through the contact). */
+export const SAM_RANGE_M = 60000;
+/** Strength an aircraft loses per sweep (30 game seconds) from each battery that tracks it. */
+export const SAM_DAMAGE = 8;
+export function samFire(w: World): void {
+  for (let s = 0; s < w.count; s++) {
+    if (w.kind[s] !== SAM || !alive(w, s)) continue;
+    for (const c of contactsOf(w, w.owner[s] as number).values()) {
+      const u = c.unit;
+      if (!alive(w, u) || !isAir(w.kind[u] as number) || w.tick - c.t > ENGAGE_EVERY + 1) continue;
+      if (Math.hypot((w.x[u] as number) - (w.x[s] as number), (w.y[u] as number) - (w.y[s] as number)) <= SAM_RANGE_M) w.str[u] = Math.max(0, (w.str[u] as number) - SAM_DAMAGE);
+    }
+  }
+}
