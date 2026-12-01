@@ -62,9 +62,9 @@ The loop, on every time scale (steps 1 to 4 are deterrence, 5 is the city layer,
 6. **React or strike.** Answer ultimatums and incidents, retaliate, or decide a war is worth fighting and run a hands-on campaign.
 7. **Grow.** Spend on upgrades, research, trade and influence so the next round starts from a stronger position.
 
-Sessions are both short check-ins and long play (Justin, 2026-12-01), which is why time control is a core feature. A check-in is 5 to 15 real minutes: open the app, read the briefing, adjust posture, deal with one or two events, set the speed, close it. A long session runs hours at Standard or Fast speed with hands-on campaigns. The game pauses on close (unless Away mode is on, section 4).
+Sessions are both short check-ins and long play (Justin, 2026-12-01), which is why time control is a core feature. A check-in is 5 to 15 real minutes: open the app, read the briefing, adjust posture, deal with one or two events, set the speed, close it. A long session runs hours with hands-on campaigns, often at higher speeds. When the app is closed the world either keeps running on standing orders (Live clock mode with Away mode) or pauses, per the game's clock mode (section 4).
 
-Example: an Opportunist neighbour's Intent rises from 20 to 55 over six game hours because a mountain division of yours moved away from the border. The briefing says "Ohio: Intent rising. They see 4 battalions where there were 9 near Wheeling." You move two back, parade a SAM battery near the river where their recon drones can see it, and the meter falls. The log records "Deterred Ohio (visible strength near Wheeling)". That log line is a reward in its own right (section 12.7).
+Example: an Opportunist neighbour's Intent rises from 20 to 55 over six game hours because a mountain division of yours moved away from the border. The briefing says "Oklahoma: Intent rising. They see 4 battalions where there were 9 near the Red River crossing at Gainesville." You move two back, parade a SAM battery near the river where their recon drones can see it, and the meter falls. The log records "Deterred Oklahoma (visible strength near the Red River crossing)". That log line is a reward in its own right (section 12.7).
 
 ## 4. Time model
 
@@ -73,21 +73,30 @@ Real time with player control, and one tick size that everything shares.
 | Concept | Value |
 |---|---|
 | Sim tick | 6 game seconds (10 ticks per game minute) |
-| Standard speed | 60:1, so 1 real minute is 1 game hour |
-| Speeds | Pause, Slow 15:1, Standard 60:1, Fast 240:1, Skip 1200:1 |
-| Auto-slow | Skip and Fast drop to Standard on first contact, ultimatum, incident or alert; the player can turn this off |
+| Default speed | **1:1 true real time** (Justin): a 2 hour drive from Austin to San Antonio takes 2 hours in the game |
+| Speeds | Pause, 1:1 (default), 4:1, 15:1, 60:1, 240:1, and Skip to next event |
+| Skip to next event | fast-forwards at up to 1200:1 until something that needs you happens (arrival, completed build, Intent step, ultimatum, contact), then drops back to 1:1 |
+| Auto-slow | any speed above 1:1 drops to 1:1 on first contact, ultimatum, incident or alert; the player can turn this off |
 | Hourly systems | economy, supply flow, morale recovery, AI operational layer (every 5 game minutes), AI strategic layer (every 30 game minutes) |
 | Daily systems | budget close, population and unrest, milestones, market drift |
 
-Reference pace at Standard: a main battle tank crossing 100 km of road takes about 3 real minutes, crossing a 400 km state about 10, a city siege lasts tens of real minutes, and a continental campaign lasts real days. This is the slow pace Justin asked for. If it feels wrong in play the only change is the 60:1 constant.
+Reference pace at 1:1: a main battle tank (35 to 40 km/h on roads) takes about 3 real hours to cross 100 km, a 400 km state takes about 10 hours, a city siege lasts hours to days, and a continental campaign lasts weeks. This is the slow, strategic, days-long pace Justin asked for. All distances, speeds and durations are real-world values, so the numbers in the roster and the map are the ones players can sanity-check. The speed controls exist so the player can compress the waiting.
 
-**Pause when closed.** Closing or backgrounding the app saves and pauses at once. There is no hidden clock running while the app is shut. Returning shows the game exactly as left.
+**Durations are tuned for 1:1.** Seed targets in real time: infantry battalion about 2 hours to train, tank about 6 hours, fighter about 12 hours, destroyer about 3 days, carrier about 3 weeks; a level 1 structure 1 to 4 hours, level 3 half a day to a day; research tier 1 about 6 hours, tier 2 12 hours, tier 3 one day, tier 4 three days, tier 5 a week; capture and entrench times in real minutes and hours. "Day" everywhere in this document is a real day at 1:1.
+
+**Clock mode (chosen per game).** Because 1:1 is slow, the clock mode decides what happens when the app is closed:
+- **Live (default for a 1:1 game):** Away mode is on. The world keeps running in real time while the app is closed, up to a cap (default 24 real hours, choices 8, 24 or 72; beyond the cap the world waits for you).
+- **Paused when closed:** closing or backgrounding saves and pauses at once. There is no hidden clock. Returning shows the game exactly as left. Better for players who only want to play while the app is open and use the faster speeds.
 
 **Short gaps.** If the page was hidden for a few seconds (notification shade, app switch) the sim simply continues from the saved state with no catch-up.
 
-**Optional Away mode** (off by default, see open questions): the world keeps running while the app is closed, up to 8 real hours, using macro-ticks of 30 game seconds with aggregated combat. Your nation runs on standing orders only and never starts a war; a summary is shown on return. This is why standing posture is a first-class feature and not a convenience.
+**Away mode (Justin: include it as an optional mode so alerts can work).** The world keeps running while the app is closed. On return the sim catches up using macro-ticks of 30 game seconds with aggregated combat, and shows a summary of events. Your nation runs on **standing orders only** (posture, readiness, production queues you set) and never starts a war or an attack while you are away; it does defend, accept ceasefires and refuse ultimatums that would hand over nodes unless you set a standing answer. This is why standing posture is a first-class feature and not a convenience.
 
-**Phone alerts (Justin wants them).** Alerts for border build-ups (an AI reaching Mobilization against you), ultimatums, incidents and attacks only make sense when the world keeps running while you are away, so they depend on Away mode. Plan: with Away mode on, the Android app registers a background job (a WorkManager-style periodic task through a Capacitor plugin) that runs coarse macro-ticks about every 15 minutes and posts local notifications when a trigger fires, using the same standing-orders-only caretaker. A browser cannot run in the background, so on the web the alerts show on return. Which triggers notify, quiet hours and per-trigger switches are settings. This is a design dependency: if Away mode is rejected, alerts are cut with it (open question 3). Alerts never include real-money prompts or marketing.
+**Phone alerts (Justin wants them).** Alerts for border build-ups (an AI reaching Mobilization against you), ultimatums, incidents, attacks and arrivals work with Away mode on.
+- **Lookahead alerts (primary design):** the sim is deterministic and the world is closed (single player), so when the app is closed or backgrounded it simulates forward on standing orders up to the cap, finds the moments that trigger an alert, and schedules them as exact local notifications (Capacitor Local Notifications with the Android alarm manager). No background process needs to run. On reopen, all pending notifications are cancelled and the real catch-up produces the same events. If an over-the-air update or an order change makes the prediction wrong, the cost is a missed or wrong alert, never a wrong game state.
+- **Fallback:** a periodic background job (WorkManager style) that runs short macro-ticks about every 15 minutes, used only if lookahead proves unreliable on some devices.
+- **Web:** a browser cannot run in the background, so alerts show on return.
+- Settings: which triggers notify, quiet hours, per-trigger switches. Android has limits on pending alarms (a few hundred), so notifications are batched by priority. Alerts never include real-money prompts or marketing.
 
 Determinism: the sim uses a seeded PRNG whose state is saved, never `Math.random`, and iterates in stable order, so a seed plus the same inputs reproduces a game exactly. This makes bugs reproducible and AI soak tests meaningful. It is not a multiplayer promise.
 
@@ -103,10 +112,10 @@ The simulation does not run on pixels or polygons. It runs on a **strategic grap
 - **Edges:** road segments with class (interstate, highway, arterial, local, track), length, speed limit, capacity (units per hour), and flags (bridge, tunnel, pass, ford). Rail is a second layer used for supply.
 - **Ground armies** stand on nodes or travel along edges. Off-road travel is allowed in short hops between nearby nodes at a speed penalty set by terrain; this is what lets armies go around a blocked road at a cost.
 - **Air** moves freely in 2D with altitude abstracted into three bands (low, medium, high). Airspace is divided into 25 km cells for air superiority.
-- **Sea** moves on a navigation graph derived from the coastline, major rivers and the Great Lakes, with ports as access points. Ships cannot cross land. Three separate bodies of water (Atlantic and Gulf, Pacific, Great Lakes) are linked only by explicit canals or not at all.
+- **Sea** moves on a navigation graph derived from the coastline, major rivers and the Great Lakes, with ports as access points. Ships cannot cross land. Separate bodies of water (Atlantic and Gulf, Pacific, Great Lakes) are linked only by explicit canals or not at all. The pilot region has only the Gulf of Mexico coast (Texas and Louisiana).
 - **Territory:** a nation controls a node when it has had the only armed presence there for the capture time, or by treaty. State borders are drawn from the node ownership and the admin boundary, not stored as polygons.
 
-Graph size targets: pilot region of 11 states at about 20,000 nodes after simplification (degree-2 chains contracted, tiny roads dropped). All 50 states at 150,000 to 250,000 nodes. Both fit in typed arrays well inside phone memory.
+Graph size targets: pilot region of 9 states (Texas alone is large) at about 35,000 nodes after simplification (degree-2 chains contracted, tiny roads dropped). All 50 states at 150,000 to 250,000 nodes. Both fit in typed arrays well inside phone memory.
 
 ### 5.2 Terrain
 
@@ -124,11 +133,24 @@ Terrain comes from elevation (USGS 3DEP or SRTM) and land cover (NLCD), both pub
 
 Night cuts visual sight by 60% unless thermal sensors are researched. This is a cheap, readable effect and is a later polish item, not a core system.
 
+### 5.2a Mountains and the Rockies
+
+Justin is especially interested in how mountains, passes and Rockies logistics will play, so the pilot is built to stress them. The design treats the Rockies as **a few narrow, high-value corridors, not a wall.**
+
+- **Grade-based movement.** Every road edge carries a grade profile from the elevation data. Speed falls with grade and sharp curves; fuel use rises uphill (a loaded column going over a high pass burns far more than on the plains). Heavy vehicles slow more than light ones; mountain infantry (G03) halve the penalties and are the only practical way to cross off-road.
+- **Passes and tunnels as chokepoints.** Passes, tunnels and canyon roads are single-lane edges with low capacity (units per hour), vulnerable to demolition. Examples to verify against OSM in chunk 1.1: Eisenhower Tunnel and Vail Pass on I-70, Loveland Pass on US-6, Monarch Pass on US-50 and Wolf Creek Pass on US-160 in Colorado; Raton Pass on I-25 across the Colorado and New Mexico line, Glorieta Pass on I-25 and Tijeras Canyon in New Mexico; Sherman Hill on I-80 and South Pass in Wyoming; Parleys Canyon and Soldier Summit in Utah; Guadalupe Pass in Texas. Blowing a tunnel or a bridge cuts the road for days (engineers rebuild at a stated rate), and the detour is longer and weaker.
+- **Corridor structure.** In Colorado the **Front Range corridor** (I-25 from Cheyenne through Denver, Colorado Springs and Pueblo to Raton, Santa Fe and Albuquerque) is the main north-south artery on the plains side; the **Western Slope** is reached only through a handful of passes and tunnels, so holding the passes decides who can use the west. Kansas and the Texas and Oklahoma panhandles are the open plains approach with wide fronts and few chokepoints. Supply for a force on the Western Slope is therefore decided by a very small number of edges.
+- **Seasonal closures.** High passes close in winter (snow and avalanche risk) by elevation and by the game calendar, which follows the real calendar. Engineers with plough kits keep a pass open at a fuel and materiel cost. A force committed over a pass in November may be cut off by December.
+- **Altitude effects.** Helicopters lose lift, payload and range at high altitude (transport lift and attack helicopters degrade above about 2,500 m); fixed-wing aircraft are less affected but have shorter radius when operating from high airfields. Fuel and engines matter more.
+- **Line of sight.** Radar and direct-fire optics are blocked by ridgelines. The data pack stores a coarse horizon table per node, so a valley hides a division from a radar on the next ridge, a peak with an observation post extends sight, and SAM coverage has terrain masks that low-flying aircraft can exploit by following valleys. This makes the Rockies a place where hidden strength is easy and showing strength needs placement on high ground.
+- **Concealment and cold.** Forest and canyon conceal; high altitude and winter add morale and fuel penalties to unprepared units.
+- **Plains and the Gulf.** Texas, Oklahoma and Kansas reward mobility: long supply lines, few chokepoints except river crossings (Red, Brazos, Colorado, Arkansas, Canadian) and the I-35 corridor, with the Houston and Port Arthur refineries and Gulf ports (Houston, Galveston, Corpus Christi, New Orleans) as strategic fuel and trade centres. Louisiana's bayous and the Mississippi delta are wetland: slow, bridged, defensible. Arkansas has the Ozark and Ouachita hills.
+
 ### 5.3 Pilot region and scaling to 50 states
 
 The first region exists to nail the design, then growth to all 50 states is a content and performance job, not a redesign.
 
-Recommended pilot: **Appalachia and the Mid-Atlantic**, 11 states plus DC: Pennsylvania, Ohio, West Virginia, Virginia, Maryland, Delaware, North Carolina, South Carolina, Georgia, Tennessee, Kentucky. Why: it has a coast with real naval bases (Norfolk, Charleston, Savannah), a mountain barrier with a handful of passes and tunnels (the Appalachians), a major river line with bridges (the Ohio), big and small cities, airfields, and the capital area. States vary a lot in size and wealth, which gives distinct AI personalities something to work with. Texas, the Great Plains and the West Coast arrive in later packs. (Open question 2 invites a different pick.)
+Pilot region (decided by Justin, 2026-12-01: includes Texas and the Rockies): **Texas, Oklahoma, New Mexico, Colorado, Kansas, Arkansas, Louisiana, Utah and Wyoming**, 9 states. Justin lives in the south and wants Texas, and wants to see how the Rockies work. Why it is a good design test: huge range of terrain (Gulf coast, plains, hills, desert, the Rockies), the Gulf coast with real ports and the national refinery belt, river crossings and highway corridors, border-crossings with very different terrain on each side, a mountain barrier with narrow passes, and states of very different size and wealth. It has only one sea (the Gulf), which keeps the first naval work small; the Atlantic, Pacific and Great Lakes arrive with later packs. Candidate additions, up to 12 states total: Nebraska, Mississippi, Arizona (open question 2).
 
 Scaling plan: data packs per theater (about six theaters cover the country), simulation level of detail so far-off nations are simulated coarsely (section 17.4), and staggered AI scheduling.
 
@@ -437,7 +459,7 @@ Units are built at cities that have the right structure. A production order cons
 
 ### 12.1 Who the nations are
 
-In the pilot region every state is a nation (11 plus DC). In the 50-state game, states can merge into unions, split into free states and form blocs through play. The player picks a starting state (section 5.3a) and begins with the **capital plus a few cities and towns**. The home state is **safe**: no AI declares war on you while you remain inside it, for the opening-peace length set in the scenario, and its core nodes cannot be bought or subverted by others in that time. Everything beyond that is **unexplored**: you reveal and unlock other nodes (to buy, claim, ally with or attack) by exploring with scouts, recon units, radar and spies. The player can grow to hold several states. Each AI nation has a personality, a capital, a set of known borders, and its own knowledge picture.
+In the pilot region every state is a nation (9 states). In the 50-state game, states can merge into unions, split into free states and form blocs through play. The player picks a starting state (section 5.3a) and begins with the **capital plus a few cities and towns**. The home state is **safe**: no AI declares war on you while you remain inside it, for the opening-peace length set in the scenario, and its core nodes cannot be bought or subverted by others in that time. Everything beyond that is **unexplored**: you reveal and unlock other nodes (to buy, claim, ally with or attack) by exploring with scouts, recon units, radar and spies. The player can grow to hold several states. Each AI nation has a personality, a capital, a set of known borders, and its own knowledge picture.
 
 ### 12.2 Personalities
 
@@ -494,7 +516,7 @@ The AI declares war only when `utility` is above a personality threshold for sev
 
 ### 12.5 The escalation ladder
 
-An AI does not jump from peace to war. Each step is visible to the player through the intel the player has, and each step gives a window to react. Minimum warning is about 12 game hours at Standard speed scaled by personality (Hawks escalate faster, Diplomats slower).
+An AI does not jump from peace to war. Each step is visible to the player through the intel the player has, and each step gives a window to react. Minimum warning is about 12 real hours at 1:1 (so a player who checks in twice a day sees every step), scaled by personality (Hawks escalate faster, Diplomats slower).
 
 1. **Cold:** nothing special.
 2. **Tension:** opinion drifts down, propaganda text appears in the news feed, border patrols grow.
@@ -511,14 +533,14 @@ For every neighbour, the interface shows:
 
 - **Intent** (0 to 100): how close the AI is to attacking, from the utility and the ladder step.
 - **Capability** (a low-to-high band): what you can see of what it could bring against you in 24 hours.
-- **Reasons:** the top three drivers in plain words ("sees weak flank near Wheeling", "angry about your tariff", "ally Georgia asked for help").
+- **Reasons:** the top three drivers in plain words ("sees weak flank near Amarillo", "angry about your tariff", "ally Louisiana asked for help").
 - **Your visibility to them:** how much of your strength they are probably seeing (a coarse indicator, honest because the player can see their sensors' coverage if they have intel on them).
 
 The meter is as honest as the player's own intel. With no intel on a neighbour, the interface says "No intelligence" and offers a cheap way to get some (scout team, radar, spy), which makes intelligence the first purchase of a careful player.
 
 ### 12.7 Deterrence ledger
 
-Every near-miss with a clear blocker becomes a ledger line: "Deterred Virginia (day 12): your 6 visible battalions near Bluefield". A running ledger and a streak counter turn quiet success into something the player can see and feel good about. It also feeds milestones.
+Every near-miss with a clear blocker becomes a ledger line: "Deterred Oklahoma (day 12): your 6 visible battalions near Gainesville". A running ledger and a streak counter turn quiet success into something the player can see and feel good about. It also feeds milestones.
 
 ### 12.8 Computer nations that actually do things
 
@@ -629,7 +651,7 @@ Portrait phone first at 390 px wide, one thumb, no hover. Map takes the whole sc
 
 ### 16.3 Time controls and alerts
 
-The top-right control cycles Pause, Slow, Standard, Fast, Skip. A banner tells you why the game slowed ("Contact near Wheeling"). Alerts have three tiers: critical (contact, ultimatum, incident, loss of a node), important (a treaty answer, a project done) and info (log). Critical alerts pause if the setting is on. A notification inbox collects them. With Away mode on, important alerts also arrive as phone notifications while the app is closed (section 4); with it off there are none, because the game is paused.
+The top-right control cycles Pause, 1:1, 4:1, 15:1, 60:1, 240:1 and Skip to next event. A banner tells you why the game slowed ("Contact near Gainesville"). Alerts have three tiers: critical (contact, ultimatum, incident, loss of a node), important (a treaty answer, a project done) and info (log). Critical alerts pause if the setting is on. A notification inbox collects them. With Away mode on, important alerts also arrive as phone notifications while the app is closed (section 4); with Paused-when-closed there are none, because the game is paused.
 
 ### 16.4 Orders
 
@@ -800,7 +822,7 @@ All gameplay works offline once the data pack is downloaded. The data pack is ca
 
 | Pack | Content | Target size |
 |---|---|---|
-| Pilot region (11 states + DC) | graph, tiles z0–z10, imagery to a zoom that is readable at region scale, terrain | at most 80 MB |
+| Pilot region (9 states: TX, OK, NM, CO, KS, AR, LA, UT, WY) | graph, tiles z0–z10, imagery to a zoom that is readable at region scale, terrain, horizon tables | at most 120 MB |
 | Each later theater | same | 60 to 100 MB |
 | All 50 states | | about 500 MB, downloaded per theater on demand |
 
@@ -857,10 +879,10 @@ Acceptance: a headless test runs 10 game days twice from the same seed with iden
 ### Phase 1: Map pipeline (M1)
 
 **1.1 OSM to strategic graph for the pilot region.** Geofabrik extracts, graph build, passes, bridges, places, ports, airfields, admin boundaries, sea graph; node and edge binary file.
-Acceptance: graph for the 11 states plus DC loads in under 500 ms; every city above 5,000 people is connected; at least 15 named passes and 40 strategic bridges identified and spot-checked against a list; reproducible build in CI.
+Acceptance: graph for the 9 pilot states loads in under 800 ms; every city above 5,000 people is connected; grade profile on every edge; at least 25 named passes and tunnels (including the Colorado, New Mexico and Wyoming examples in section 5.2a) and 60 strategic bridges identified and spot-checked against a list; horizon tables per node; reproducible build in CI.
 
 **1.2 Terrain, imagery and tile packs, plus the data-pack loader.** Elevation, land cover, hillshade, imagery with licence review, PMTiles, manifest, download and cache in browser and Capacitor, integrity check.
-Acceptance: pilot pack at most 80 MB; offline load after first download works in a browser and in the app; licence review documented; attribution shown.
+Acceptance: pilot pack at most 120 MB; offline load after first download works in a browser and in the app; licence review documented; attribution shown.
 
 **1.3 Region viewer.** The three views (Satellite, Terrain, Dashboard shell), pan and zoom, node selection and info card, road and pass and bridge overlays by zoom, theme support.
 Acceptance: performance budgets from section 20 met on the target device; works at 390 px with no horizontal scroll; screenshots in both themes.
@@ -873,10 +895,13 @@ Acceptance: a tank column takes the expected time on a known 100 km route; a blo
 **2.2 Fog and sensors.** Sight, radar, recon, identification levels, contact lists, ghosts with age, fog rendering.
 Acceptance: an enemy unit is detected, classified and identified at the expected ranges in scenario tests; contacts age and fade; the player's view shows only known contacts; a decoy and a real unit look identical at Classified.
 
-**2.3 Supply.** Sources, flow along edges with capacity, in-supply tests, fuel and ammo effects, convoys, interdiction, pockets.
-Acceptance: cutting one pass edge starves a division on the far side in scenario tests; supply UI shows lines and shortfalls; encirclement morale effects fire at the stated times.
+**2.3 Supply.** Sources, flow along edges with capacity, in-supply tests, fuel and ammo effects, convoys, interdiction, pockets, grade-based speed and fuel, seasonal closure of high passes, tunnel and bridge demolition and rebuild by engineers.
+Acceptance: cutting one pass edge starves a division on the far side in scenario tests; a loaded column takes measurably longer and burns more fuel over a high pass than on the plains; a high pass closes in a winter date and reopens with a plough team; blowing a tunnel cuts the road and a rebuild restores it in the stated time; supply UI shows lines and shortfalls; encirclement morale effects fire at the stated times.
 
 ### Phase 3: Combat (M2)
+
+**2.4 Mountain warfare.** Horizon tables used for radar and optical line of sight, SAM terrain masks, altitude limits for helicopters, mountain infantry penalties, concealment in canyons and forest.
+Acceptance: a unit behind a ridge is not seen by a radar on the next ridge and is seen from a peak observation post; a bomber route through a valley avoids a SAM that covers the ridge; a transport helicopter cannot lift at the stated altitude; scenario test of a Western Slope force whose supply depends on two passes.
 
 **3.1 Engagement and morale.** Contact clusters, damage formula, terrain, entrench, frontage, morale, retreat and surrender, ROE; first 20 units.
 Acceptance: scenario suite (equal infantry on open ground resolves in about 4 game hours; entrenched defender wins at 1.3:1; a flanked force breaks sooner); formulas unit-tested; no exceptions in a 100-engagement fuzz.
@@ -962,8 +987,8 @@ Acceptance: signed APK installs over the V1 app (same key and appId), launches V
 **7.2 OTA update system.** Signed manifest, bundle download and swap, rollback on failed boot, data packs and tuning hot updates, channels, in-game update screen.
 Acceptance: an update from version N to N+1 applies without a new APK in a test device; a corrupted bundle is refused; a bundle that fails to boot twice reverts; a save made on N loads on N+1.
 
-**7.3 Away mode (optional) and offline polish.** Macro-tick catch-up, standing-orders-only caretaker, return summary.
-Acceptance: 8 real hours of away completes in under 5 seconds of real compute; the player's nation never declares war in away mode; a summary lists events.
+**7.3 Away mode and phone alerts.** Clock modes (Live and Paused-when-closed), macro-tick catch-up up to the cap, standing-orders-only caretaker, return summary, lookahead simulation that schedules exact local notifications when the app closes, notification settings and quiet hours, fallback background job if needed.
+Acceptance: 24 real hours of away completes in under 5 seconds of real compute; the player's nation never declares war or attacks in away mode; the scheduled notification times match the events produced by the real catch-up in 20 seeded runs; cancelling and rescheduling on reopen leaves no duplicates; a summary lists events.
 
 ### Phase 8: Scale to 50 states and polish (M5 and beyond)
 
@@ -999,9 +1024,9 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 
 ## 23. Open questions
 
-1. **Speeds.** Is Standard 60:1 (one real minute per game hour) the right default, and do you want a literal 1:1 "Live" speed as well? The constant is easy to change, but the choice shapes every balance number.
-2. **Pilot region.** Is Appalachia and Mid-Atlantic (11 states plus DC) acceptable, or do you want a different start (Texas and the Southwest, the Pacific coast, the Northeast, the Mississippi valley)?
-3. **Away mode and phone alerts.** Pause on close is decided. Justin wants phone alerts for border build-ups and attacks, which require the world to run while the app is closed (section 4). Is optional Away mode, where the world runs on standing orders for up to 8 hours with background alerts on Android, accepted? Should it be on by default?
+1. *Decided:* the default is true 1:1 real time, with speed controls (4:1, 15:1, 60:1, 240:1 and Skip to next event) and a time shift to compress waiting. Still open: should a game started at 1:1 default to Live clock mode (the world runs while the app is closed), which is my recommendation?
+2. *Decided:* the pilot includes Texas and the Rockies (TX, OK, NM, CO, KS, AR, LA, UT, WY). Still open: add Nebraska, Mississippi or Arizona to reach 12?
+3. *Decided:* Away mode is included as an optional mode so phone alerts can work (lookahead alerts, section 4). Still open: default cap (24 hours proposed) and whether alerts are on by default.
 4. *Decided:* the player picks the starting state and starts with the capital plus a few cities and towns; the home state is safe and the rest must be explored. Still open: how long the safe opening lasts by default.
 5. *Decided:* real leaders are fine for AI nations (section 13.4a). Mitigation: personalities are assigned by the design, a toggle shows generic titles instead, and no real political parties. Still open: current governors only, or also past leaders?
 6. **Name.** Keep "Frontline USA", or rename the rebuild (for example "Frontline" or something else)?
