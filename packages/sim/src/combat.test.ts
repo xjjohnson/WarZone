@@ -58,3 +58,16 @@ describe('engagement and morale', () => {
     }
   });
 });
+
+describe('battle report data', () => {
+  it('records why each unit left the fight, with the modifiers and a casualty split', () => {
+    const w = line(13, 10, true); runUntil(w);
+    expect(w.reports.length).toBeGreaterThan(0);
+    const e = w.reports.find((r) => r.owner === 0)!;
+    expect(['destroyed', 'morale', 'flanked', 'out of supply']).toContain(e.reason);
+    expect(e.mods.entrench).toBe(1); // the attacker was moving, never dug in
+    expect(e.killed + e.wounded + e.prisoners).toBeGreaterThan(0);
+    const d = w.reports.find((r) => r.owner === 1);
+    if (d) expect(d.mods.entrench).toBeGreaterThan(1.3);
+  });
+});

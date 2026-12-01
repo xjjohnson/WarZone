@@ -20,6 +20,17 @@ export const ENTRENCH_TICKS = 1200, ENTRENCH_MAX = 1.8;
 export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2];
 export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5];
 
+/** What the battle report shows (design 3.1 and the combat mockups): why a unit left the fight and what it cost. */
+export interface BattleEvent {
+  tick: number; unit: number; owner: number; kind: number;
+  reason: 'destroyed' | 'morale' | 'flanked' | 'out of supply';
+  /** Multipliers that applied to the unit when it fell: entrenchment, frontage (1 = one side only, up to 2.5 when surrounded), supply (1 supplied, 0.5 starved). */
+  mods: { entrench: number; frontage: number; supply: number };
+  /** Strength points lost, split into killed, wounded (recoverable) and prisoners (only when surrounded). */
+  killed: number; wounded: number; prisoners: number;
+}
+export const MAX_REPORTS = 200;
+
 export const fights = (kind: number): boolean => kind < ATK.length && !isAir(kind) && !isShip(kind) && kind !== SAM;
 export const alive = (w: World, i: number): boolean => (w.str[i] as number) > 0;
 export const broken = (w: World, i: number): boolean => (w.mor[i] as number) <= BROKEN;
@@ -35,7 +46,7 @@ export function engage(w: World): void {
     const k = key(Math.floor((w.x[i] as number) / CELL), Math.floor((w.y[i] as number) / CELL));
     const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]);
   }
-  const loss = new Float32Array(n), mloss = new Float32Array(n);
+  const loss = new Float32Array(n), mloss = new Float32Array(n), spreadOf = new Float32Array(n);
   const foes: number[] = [];
   for (let e = 0; e < n; e++) {
     const k = w.kind[e] as number;
@@ -56,11 +67,21 @@ export function engage(w: World): void {
     const per = dmg / Math.max(1, foes.length) * Math.min(foes.length, 3); // a crowd adds fire but with diminishing returns
     const taken = per / ((DEF[k] as number) * dugIn(w, e));
     const spread = 1 - Math.hypot(vx, vy) / foes.length; // 0: all enemies on one side, towards 1: surrounded
-    loss[e] = taken * ENGAGE_EVERY; mloss[e] = taken * ENGAGE_EVERY * MORALE_PER_STR * (1 + 1.5 * spread);
+    spreadOf[e] = spread; loss[e] = taken * ENGAGE_EVERY; mloss[e] = taken * ENGAGE_EVERY * MORALE_PER_STR * (1 + 1.5 * spread);
   }
   placesTick(w, loss, ENGAGE_EVERY);
   for (let i = 0; i < n; i++) {
-    if (loss[i]) { w.str[i] = Math.max(0, (w.str[i] as number) - (loss[i] as number)); w.mor[i] = Math.max(0, (w.mor[i] as number) - (mloss[i] as number)); }
+    if (loss[i]) {
+      const wasOut = broken(w, i) || !alive(w, i);
+      w.str[i] = Math.max(0, (w.str[i] as number) - (loss[i] as number)); w.mor[i] = Math.max(0, (w.mor[i] as number) - (mloss[i] as number));
+      if (!wasOut && (broken(w, i) || !alive(w, i))) {
+        const sp = spreadOf[i] as number, starved = (w.sup[i] as number) <= 0, lostStr = 100 - (w.str[i] as number), pris = sp > 0.5 && alive(w, i) ? 0.15 : 0;
+        w.reports.push({ tick: w.tick, unit: i, owner: w.owner[i] as number, kind: w.kind[i] as number, reason: !alive(w, i) ? 'destroyed' : starved ? 'out of supply' : sp > 0.5 ? 'flanked' : 'morale',
+          mods: { entrench: Math.round(dugIn(w, i) * 100) / 100, frontage: Math.round((1 + 1.5 * sp) * 100) / 100, supply: starved ? 0.5 : 1 },
+          killed: Math.round(lostStr * (0.55 - pris)), wounded: Math.round(lostStr * 0.35), prisoners: Math.round(lostStr * (0.1 + pris)) * (sp > 0.5 ? 1 : 0) });
+        if (w.reports.length > MAX_REPORTS) w.reports.shift();
+      }
+    }
     else if (fights(w.kind[i] as number) && (w.mor[i] as number) < 100) w.mor[i] = Math.min(100, (w.mor[i] as number) + 0.02 * ENGAGE_EVERY);
   }
 }
