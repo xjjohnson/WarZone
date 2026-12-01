@@ -2,36 +2,32 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { loadTerrain, paintRelief, type TerrainMeta } from './terrain.js';
+import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
+import { paintRelief } from './terrain.js';
 import { findRoute, type Route } from './route.js';
 
 // The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
-const PACK = (await fetch('./packs/pilot-osm/pack.json', { method: 'HEAD' }).then((r) => r.ok, () => false)) ? './packs/pilot-osm/' : './packs/pilot/';
+// When offline, a copy of the OSM pack saved earlier still counts.
+const OSM = './packs/pilot-osm/';
+const PACK = (await fetch(OSM + 'pack.json', { method: 'HEAD' }).then((r) => r.ok, () => false)) || (await hasSaved(OSM)) ? OSM : './packs/pilot/';
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
 
-interface Manifest { bounds: [number, number, number, number]; terrain: TerrainMeta; overlay: string; attribution: string; graph: { file: string } }
 interface Overlay { borders: number[][]; states: { postal: string; name: string; x: number; y: number }[] }
 
-/** The OSM pack ships graph.bin.gz (the host does not compress .bin files); the prototype pack ships plain graph.bin. */
-async function loadGraphBytes(): Promise<Uint8Array> {
-  const z = await fetch(PACK + 'graph.bin.gz').catch(() => null);
-  if (z?.ok && !(z.headers.get('content-type') ?? '').includes('html')) return gunzipSync(new Uint8Array(await z.arrayBuffer()));
-  const r = await fetch(PACK + 'graph.bin');
-  return new Uint8Array(await r.arrayBuffer());
-}
-const [man, overlay, gbytes] = await Promise.all([
-  fetch(PACK + 'pack.json').then((r) => r.json() as Promise<Manifest>),
-  fetch(PACK + 'overlay.json').then((r) => r.json() as Promise<Overlay>),
-  loadGraphBytes(),
-]);
+const loading = document.getElementById('loading');
+const pack = await loadPack(PACK, (d, t) => { if (loading) loading.textContent = `Loading map data ${(d / 1e6).toFixed(0)} of ${(Math.max(t, d) / 1e6).toFixed(0)} MB`; });
+loading?.remove();
+const man = pack.manifest, overlay = pack.overlay as Overlay, gbytes = pack.graph;
+void pruneOldPacks(PACK, man.graph.checksum);
 const t0 = performance.now();
 const g: Graph = decodeGraph(gbytes);
 const adj = buildAdjacency(g);
 const loadMs = Math.round(performance.now() - t0);
-const relief = paintRelief(man.terrain, await loadTerrain(PACK, man.terrain));
+const tbytes = gunzipSync(pack.terrainGz);
+const relief = paintRelief(man.terrain, new Uint16Array(tbytes.buffer, tbytes.byteOffset, man.terrain.w * man.terrain.h));
 $('attr').textContent = man.attribution;
-$('stats').textContent = `${PACK.includes('osm') ? 'OpenStreetMap data' : 'Prototype data'}: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms`;
+$('stats').textContent = `${PACK.includes('osm') ? 'OpenStreetMap data' : 'Prototype data'}: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms${pack.fromCache ? ' (saved on this device)' : ''}`;
 
 // Edge index, built once: bounding boxes, edges grouped by road class, and a coarse grid so drawing and tapping only
 // touch the roads near the screen (the OSM pack has hundreds of thousands of segments).
@@ -106,7 +102,7 @@ const css = (): { dark: boolean } => ({ dark: matchMedia('(prefers-color-scheme:
 
 // ---------- drawing ----------
 const CLASS_STYLE: { w: number; col: string; minZ: number }[] = [
-  { w: 3.2, col: '#b0302a', minZ: 0 }, { w: 2.2, col: '#d9822b', minZ: 0.8 }, { w: 1.3, col: '#6b5b45', minZ: 1.8 }, { w: 1.6, col: '#3b7ea1', minZ: 0 }, { w: 1, col: '#888', minZ: 3.5 },
+  { w: 3.2, col: '#b0302a', minZ: 0 }, { w: 2.2, col: '#d9822b', minZ: 1.3 }, { w: 1.3, col: '#6b5b45', minZ: 2.6 }, { w: 1.6, col: '#3b7ea1', minZ: 0 }, { w: 1, col: '#888', minZ: 3.5 },
 ];
 const KIND_NAME = ['Junction', 'City', 'Town', 'Port', 'Airfield', 'Mountain pass'];
 
