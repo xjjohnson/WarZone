@@ -4,7 +4,6 @@ import type { Scene } from './scene.js';
 import { GlMap } from './glmap.js';
 import { CityScene } from './city.js';
 import { CrossFade } from './crossfade.js';
-import { MapLibreScene } from './mapl.js';
 import { MARKERS, EDGES } from './data.js';
 
 const RUN_MS = 8000, WARM_MS = 1000;
@@ -13,8 +12,6 @@ interface Result { name: string; setupMs: number; fps: number; p95: number; wors
 const scenes: { id: string; make: () => Scene }[] = [
   { id: 'gl-flat', make: () => new GlMap(0) },
   { id: 'gl-tilt', make: () => new GlMap(45) },
-  { id: 'ml-flat', make: () => new MapLibreScene(0) },
-  { id: 'ml-tilt', make: () => new MapLibreScene(45) },
   { id: 'city', make: () => new CityScene() },
   { id: 'fade', make: () => new CrossFade() },
 ];

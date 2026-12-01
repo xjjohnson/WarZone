@@ -812,7 +812,7 @@ Moving between levels preserves state (a promoted army expands into units; a dem
 
 ### 17.5 Rendering
 
-Spike first (chunk 0.2), then choose. The two candidates:
+**Decided (ADR 0001, `docs/adr/0001-map-renderer.md`, 2026-12-01): custom WebGL2 for the world map, PixiJS v8 for the city compound.** Measured on the S24 Ultra, all candidates held 60 fps; the custom renderer won on JavaScript cost per frame, set-up time and bundle size, and on fit with fog and tilt. The two candidates considered were:
 
 - **MapLibre GL JS** with a custom WebGL layer for units and fog: gets satellite raster, vector roads and labels, hillshade, and tested gestures for free. Risk: unit and fog layers on top need care for performance.
 - **Custom WebGL2 renderer (for example with a thin library such as PixiJS)** for maps baked into our own tiles: full control of fog masks and unit sprites. Risk: more code for pan, zoom and labels.
