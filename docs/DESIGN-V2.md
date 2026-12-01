@@ -23,6 +23,16 @@ Pillars, in priority order. When two ideas collide, the higher pillar wins.
 
 Explicitly out of scope for V2.0: multiplayer, sound (planned later), a world map (planned later, the data pipeline is built so it can follow), iOS (the stack keeps the door open).
 
+### 1.1 Setting: the modern day, modern equipment only
+
+Confirmed by Justin on 2026-12-01. The game is set in the present day with equipment that is in service today.
+
+- **Units and structures:** everything in the roster and structure list is a real modern category (infantry with modern kit, mechanized and armored forces, self-propelled artillery and rocket artillery, SAM and anti-missile batteries, attack helicopters, multirole and stealth fighters, drones, AWACS, destroyers, submarines, carriers, cruise and ballistic missiles). No historical units (no WWI or WWII hardware, no cavalry, no medieval structures) and no science fiction (no lasers, railguns, mechs, orbital weapons or hypersonic glide vehicles). Tech tier 1 is a basic modern army, not an old one, and tier 5 is the top of what real forces field now.
+- **Tier meaning:** tiers are capability steps within today's equipment. Tier 1 is basic modern gear (light vehicles, line infantry, towed guns, MANPADS). Tier 5 is the latest large systems (stealth fighter, carrier, strategic bomber, missile submarine, satellites).
+- **Names:** use generic role names, not real brand or model names, so the roster stays original and free of trademark issues ("Main battle tank", not a named tank).
+- **Art direction:** modern military look. City compounds are bases with concrete, steel, canvas tents, hangars, radar dishes, vehicle parks and perimeter fences with watchtowers, not thatched huts or stone walls. The reference screenshots set the animation and interaction feel only, not the era.
+- **Setting and tone:** real US states and cities as they are today, abstract presentation, no gore.
+
 ## 2. What carries over from V1 and what does not
 
 V1 stays playable as "Classic" at `/classic/` on GitHub Pages so existing saves and the Android app's current users are not stranded. V2 is a full rebuild with no shared runtime code.
@@ -42,14 +52,15 @@ Dropped:
 
 ## 3. Core loop and session shape
 
-The loop, on every time scale:
+The loop, on every time scale (steps 1 to 4 are deterrence, 5 is the city layer, 6 and 7 are action and growth):
 
 1. **Observe.** Fog of war means you see only what your sensors, scouts and spies reveal. The first job is always to look.
 2. **Assess.** Each neighbour has a visible Intent meter and Capability estimate with named reasons. You decide who is a danger, who is a prospect, who is a partner.
 3. **Posture.** Set standing orders (garrison, defend sector, patrol, interdict) and readiness level. This is the main lever, and it keeps working while you are not watching.
 4. **Signal.** Show what you want believed: move forces into the enemy's sight, hold a parade, raise alert, announce an alliance, leak a decoy. Or hide what you want hidden.
-5. **React or strike.** Answer ultimatums and incidents, retaliate, or decide a war is worth fighting and run a hands-on campaign.
-6. **Grow.** Spend on upgrades, research, trade and influence so the next round starts from a stronger position.
+5. **Build at home.** Step into your cities to place and upgrade structures and train units (section 16.7), then deploy out onto the map.
+6. **React or strike.** Answer ultimatums and incidents, retaliate, or decide a war is worth fighting and run a hands-on campaign.
+7. **Grow.** Spend on upgrades, research, trade and influence so the next round starts from a stronger position.
 
 A session is 5 to 15 real minutes: open the app, read the briefing, adjust posture, deal with one or two events, set the speed, close it. The game pauses on close.
 
@@ -289,11 +300,13 @@ Naval units are based at ports and consume fuel.
 
 ### 8.6 Structures (built in cities, not units)
 
+Structures are placed on each city's compound grid (section 16.7).
+
 Barracks, motor pool, airfield (levels set aircraft capacity and bomber access), port (levels set ship size), depot, logistics hub, rail yard, radar site, factory, refinery, power plant, fortification, bunker, anti-air site, hospital, research lab, finance centre, counter-intelligence office, reconstruction yard, missile silo, and civil infrastructure. Level n costs n times the base and takes 1 + 0.6(n−1) times as long, as in V1. Fortifications are slow to build and cheap to hold; they make a node costly to take.
 
 ### 8.7 Research
 
-Five branches: Ground, Air, Sea, Missiles and Air Defence, Intelligence and Economy. Tiers 1 to 5. Tier 1 is starting kit. Each tech unlocks units or gives percentage bonuses (sight, speed, fuel use, build time, upkeep, interdiction resistance). One project at a time as in V1, with research points from labs and universities in big cities. Tier 5 (stealth fighter, cruiser, carrier, strategic bomber, silo, missile submarine, satellites) takes game days of research.
+Five branches: Ground, Air, Sea, Missiles and Air Defence, Intelligence and Economy. Tiers 1 to 5. Tier 1 is the starting modern kit. Each tech unlocks units or gives percentage bonuses (sight, speed, fuel use, build time, upkeep, interdiction resistance). One project at a time as in V1, with research points from labs and universities in big cities. Tier 5 (stealth fighter, cruiser, carrier, strategic bomber, silo, missile submarine, satellites) takes game days of research.
 
 ## 9. Combat resolution
 
@@ -575,11 +588,12 @@ Portrait phone first at 390 px wide, one thumb, no hover. Map takes the whole sc
 +--------------------------------------+
 |  ▔▔▔ bottom sheet (peek / half / full)|   selection card, orders, lists
 +--------------------------------------+
-| Map | Forces | Intel | Diplo | Economy|   5 tabs (research, missions, settings under More)
+| Map | Forces | Intel | Diplo | Economy|   5 tabs (cities strip on Map, research, missions, settings under More)
 +--------------------------------------+
 ```
 
 - **Map:** pan and pinch zoom; tap a unit stack to select; tap a node for city info; drag from a selected unit to a node to order a move, showing route, ETA, and supply status along the route. Fog is drawn as dim; last-known contacts are ghosts with age labels. Roads, bridges and passes appear as you zoom in; chokepoints get an icon.
+- **Cities:** a strip of your city badges (tap to enter a compound, section 16.7), base level and power per city; the Map tab's city card has the same Enter button.
 - **Forces:** armies, readiness, posture templates ("Border shield", "Mobile reserve", "Coastal watch"), production queue, refit.
 - **Intel:** neighbours with Intent meters and the Deterrence ledger, spies and their cover, sensor coverage layer, contact list, incidents.
 - **Diplomacy:** nations, treaties, opinion with reasons, proposals inbox, influence, war goals and peace talks.
@@ -606,6 +620,42 @@ A short guided scenario in the pilot region teaches observe, assess, posture and
 ### 16.6 Accessibility and feel
 
 Haptics for critical alerts, reduced-motion setting, text sizes, 1x and 2x map icon scale, a "calm mode" with auto-pause at every critical alert. Sound comes later and is a separate project.
+
+### 16.7 City interior (base view)
+
+Added after Justin's reference screenshots of a walled-base game (2026-12-01). The idea: every city you own has its own **compound** you can step into to build, upgrade and train, then step back out to the world map and fight. The reference is for the interaction and animation feel only. All art, names and layouts are original and nothing is copied from that game (the CLAUDE.md rule on Supremacy applies to any reference game).
+
+**Structure.** Each owned city node has a compound with a footprint grid. Compound size follows the city: a small town has a 6x6 grid and few slots, a large city 16x16 or more, and base-command upgrades expand the walls. The strategic graph is still the truth for movement and supply; the compound is where that node's structures live. You can hop between your cities with a strip of city badges at the top of the interior, without going back to the map.
+
+**Entering and leaving.** Tap an owned city on the world map and press Enter, or zoom into it until the map cross-fades to the compound. A Back button and a swipe down return to the map at the same spot. Units trained in the compound drill inside and can be deployed: pressing Deploy sends them out of the gate and onto the world map as an army.
+
+**Camera and look.** A fixed tilted camera (about 50 degrees, a gentle perspective feel) over a tile grid, with a fenced and walled perimeter, corner watchtowers and a gate. Pan and pinch-zoom within limits. Stylised, bright, readable at phone size, in a modern military theme (see section 1.1): concrete, canvas, steel, radar dishes, hangars, with a fenced perimeter and watchtowers instead of a stone wall. Light and dark themes map to day and night lighting.
+
+**Interaction (matches the references).**
+- **Place:** Build opens a catalogue sheet; choosing a structure puts a ghost on the grid with a green or red footprint, a bobbing arrow, and a hexagonal confirm and cancel pair beside it. Drag the ghost to move it before confirming. Edit mode lets you pick up and move built structures (small cost and time).
+- **Tap a structure:** a name banner with its level and a radial of three hexagonal buttons: **Info**, **Upgrade**, and one **context action** (Train for barracks, motor pool, hangar and dock; Research for labs; Produce for factories and refineries; Trade for the depot; Repair for the reconstruction yard; Parade for the parade ground).
+- **Collect:** resource structures (refinery, factory, power plant, finance centre and so on) fill a local store up to a cap and show a floating bubble with the resource icon and a tip such as "Collect fuel here". Tapping it moves the stock to the nation. A **Collect all** button handles the many-city case, and an upgrade ("collection convoys") can make it automatic.
+- **Construction:** scaffolding and workers on the footprint, a countdown, a speed-up-by-spending-money-only option (cash, never real money), and a queue as in V1 (max 3 projects per city).
+- **Heads-up display:** top left the state emblem and a **Power** number (your total military and base strength, which also shows how strong neighbours probably think you are, linking to the Intent meters), top right the resource bar (money, fuel, materiel, manpower). The same resource chips as the map, so the market opens from here too.
+
+**Life and animation.** Workers walk between structures and haul crates, soldiers drill in groups sized by the garrison, vehicles roll out of the motor pool and park in rows by count, aircraft taxi at the hangar, radar dishes turn, smoke rises from refineries, guards walk the walls, and the gate opens when an army leaves. Integrity drives the look: at low Integrity buildings crack, burn and show rubble, and reconstruction brigades visibly work on them. Day and night follow the game clock. All of these animations are presentation only; they never influence the simulation.
+
+**Structures and light placement rules.** Single-instance structures with levels (command post, barracks, motor pool, hangar or airfield, dock, depot, radar, hospital, lab, finance centre, parade ground, counter-intelligence office, reconstruction yard, silo) and a few multi-instance ones with a per-city cap (fortification towers, bunkers, anti-air sites, fuel wells). The **command post** level gates the rest and the wall size. Placement has a few small, legible effects so the grid means something and fits the "placement matters" pillar:
+- Barracks next to the parade ground trains faster, hospital next to barracks speeds recovery.
+- Fuel depots and magazines are explosive: a hit on one damages neighbours. Spreading them out costs space but limits chain damage when the city is bombed.
+- Anti-air and radar cover a radius inside the compound; towers and bunkers on the walls raise the garrison's defence.
+- Bombs and shells damage structures in the area they hit, not at random, so dispersal is a defence.
+
+**Intel peek.** An Observe agent or a captured plan lets you open an enemy compound read-only, showing only what your identification level permits (structure types and rough levels). Seeing a silo or a big hangar inside an enemy city changes your threat assessment, and the same is true of what they see in yours.
+
+**Data and simulation.** The compound is part of the sim state: per-city grid, structure instances with position, rotation, level, queue and local store. Placement validation, adjacency effects, build progress, damage and stores run in the deterministic sim. Workers, troops drilling and traffic are generated by the interface from the state (garrison count, queue, power) and are not simulated or saved.
+
+**World map presentation updates** (from the same references):
+- City icons show a nameplate with the city name and base level, and a ring in your colour.
+- **Marching armies** show a persistent dotted path (blue for yours, red for hostile, grey for last-known) with the ETA at the destination.
+- **Army banners** are hexagonal badges with the strongest unit's portrait, a health bar and small fuel and ammo pips, a green outline for yours and red for hostile.
+- At close zoom a banner opens into small animated figures (soldiers, vehicles, aircraft) so fights and marches look alive, as in the references. Figures are shown only for armies near the camera.
+- An optional tilt (pitch) on the world map for the terrain look; flat top-down stays the default for planning.
 
 ## 17. Technical architecture
 
@@ -661,6 +711,24 @@ Spike first (chunk 0.2), then choose. The two candidates:
 - **Custom WebGL2 renderer (for example with a thin library such as PixiJS)** for maps baked into our own tiles: full control of fog masks and unit sprites. Risk: more code for pan, zoom and labels.
 
 Pass criteria for either: 60 fps pan and zoom on a mid-range Android with 2,000 unit markers, a fog mask, 20,000 road edges drawn, and a terrain view; memory under 300 MB; cold start under 3 seconds with the pilot pack cached.
+
+### 17.5a City interior renderer (2.5D)
+
+The city view needs a second scene type: a tilted, animated tile world. Recommendation: **pre-rendered 2.5D sprites on a 2D WebGL renderer (PixiJS v8)**, not full 3D.
+
+| Option | Look | Phone cost | Art cost | Verdict |
+|---|---|---|---|---|
+| A. Pre-rendered 2.5D sprites (buildings and characters rendered once from 3D models at a fixed camera, packed into atlases), PixiJS | tilted view like the references, fixed angle, no rotation | low: runs on mid-range phones, small memory | medium: models rendered offline, animation as sprite sheets | **recommended** |
+| B. Real-time 3D (three.js or Babylon, glTF models, skeletal animation) | true perspective, rotation, shadows | high, battery and heat | high: rigged and animated models | later option, keep the scene data-driven so it can be swapped |
+| C. DOM or SVG | flat | fine for few items | low | rejected: too many animated actors |
+
+Stack changes this adds:
+- **PixiJS v8** as the scene renderer for the compound. If the spike picks a custom WebGL renderer for the world map, PixiJS serves both. If it picks MapLibre, MapLibre is paused and hidden while the city scene is shown, with a cross-fade transition.
+- **Sprite atlas pipeline** in `packages/art-pipeline`: Blender (headless, scripted) or CC0 source models rendered at the fixed camera to PNG sequences, packed to WebP atlases with a manifest (a Node packer). Output is versioned **art packs** delivered as data packs over the air (target 15 to 30 MB for the first pack), so art can change without a new app.
+- **Art sourcing, honestly:** the game needs a lot of consistent art and I cannot produce finished production art alone. Plan: build everything against procedural placeholder art (coloured extruded blocks with simple animation) so the engine and UX are done first, then fill in with CC0 low-poly libraries (such as Kenney and Quaternius, licences checked per asset), models made with Blender scripts, or a commissioned artist, all behind the same atlas manifest. A style decision is needed (open question 15).
+- **Grid pathing** for the ambient actors (A* on the compound grid), run in the UI layer, not the sim.
+- **Interaction layer** is plain DOM on top of the canvas (banner, radial, bubbles, sheets) for accessibility and crisp text.
+- Perf gate for the city scene: 60 fps with 80 structures and 150 animated actors on the target phone, under 120 MB texture memory.
 
 ### 17.6 Persistence and offline
 
@@ -738,8 +806,8 @@ Each chunk is sized for one working thread (a few hours of Claude work) and ends
 **0.1 Repo restructure and toolchain.** Move V1 to `classic/`, set up npm workspaces, TypeScript, Vite, Vitest, lint, CI. Deploy V1 at `/classic/` and a placeholder V2 at the Pages root.
 Acceptance: V1 still builds and passes its tests at `/classic/`; V2 placeholder builds; CI green; the release workflow still publishes an APK and Pages from `main` using the same key and appId; a short README explains layout.
 
-**0.2 Rendering spike and decision record.** Prototype both renderer options (section 17.5) with synthetic data: 2,000 markers, a fog mask, 20,000 edges, three views.
-Acceptance: measured numbers on the Playwright Chromium and on a real Android device if available; a short ADR in `docs/adr/` recording the choice with the numbers; the loser's code deleted.
+**0.2 Rendering spike and decision record.** Prototype both world-map renderer options (section 17.5) with synthetic data: 2,000 markers, a fog mask, 20,000 edges, three views, plus a map tilt (pitch) test. Also prototype the city scene (section 17.5a) with placeholder art: 80 structures and 150 animated actors on a tilted grid, and the cross-fade between map and compound.
+Acceptance: measured numbers (including the city scene gate) on the Playwright Chromium and on a real Android device if available; a short ADR in `docs/adr/` recording the choice with the numbers; the loser's code deleted.
 
 **0.3 Sim kernel.** Fixed-step loop, seeded PRNG, typed-array state, worker host, command and snapshot protocol, speed control, pause, save and load to IndexedDB with schema version and backup, deterministic replay test.
 Acceptance: a headless test runs 10 game days twice from the same seed with identical hashes; save, reload and continue produce the same hash as an uninterrupted run; switching speed never changes the outcome.
@@ -787,6 +855,28 @@ Acceptance: every unit's `needs` are enforced; research unlocks and bonuses appl
 
 **4.3 Market, trade, loans, missions.** V1 market ported, trade pacts and routes, loans with debt ceiling, missions.
 Acceptance: market formulas reproduce V1's price behaviour on a test table; loans accrue interest and bankruptcy has the stated consequences; three missions at a time with resource rewards.
+
+### Phase 4B: City interior (M3)
+
+Depends on 0.2 for the renderer choice and on 4.2 for structures. Chunks 4B.2 and 4B.3 can start on placeholder art as soon as 4B.1 exists.
+
+**4B.1 Compound data model and sim rules.** Per-city grid, footprints, placement validation, base-command gating and wall expansion, structure instances with level, queue and local store, collect and collect-all, light placement effects (adjacency bonuses, chain damage), damage by area, save and migration.
+Acceptance: placing, moving and removing structures obeys footprints and gating in unit tests; a shelling on a known tile damages exactly the structures in its area; collect moves stock to the nation and respects the cap; adjacency effects match the tuning table; replay determinism holds; a save made before this chunk migrates with default compounds.
+
+**4B.2 City scene renderer.** PixiJS scene with tilted camera, grid, walls, pan and zoom limits, tile ghost with green and red footprint, drag, hexagonal confirm and cancel, procedural placeholder art, atlas manifest loader.
+Acceptance: the perf gate in 17.5a is met on the target phone; placing and moving a structure works by touch at 390 px; art can be swapped by changing the manifest with no code change; tilted look matches the reference feel in screenshots reviewed by Justin.
+
+**4B.3 City interaction layer.** Catalogue sheet, name banner and radial menu (Info, Upgrade, context action), collect bubbles, construction scaffolds and timers, training sheet using the unit roster and queue, city switcher strip, power number and resource bar, enter and exit transitions from the world map, Deploy through the gate.
+Acceptance: from the map, a new player can enter a city, place a barracks, train two units and deploy them in at most 10 taps and under 60 seconds; every radial action opens the right sheet; transitions hold 60 fps; Playwright screenshots in both themes with no horizontal scroll.
+
+**4B.4 Living city.** Ambient actors (workers, drilling troops by garrison count, vehicles, aircraft taxiing, radar, smoke, guards), construction effects, day and night from the game clock, damage and ruin states from Integrity, reconstruction work, gate animation, intel peek of an enemy compound at the right identification level.
+Acceptance: actor counts follow the sim state (garrison, queue, Integrity) in tests; a bombed city visibly shows damage that heals as Integrity recovers; peeking never shows more than the viewer's identification level; frame budget holds with 150 actors.
+
+**4B.5 World map presentation.** City icons with nameplate and level, persistent dotted march paths with ETA, hexagonal army banners with portrait, health and fuel pips, close-zoom figures that open from a banner, optional tilt.
+Acceptance: banners and paths update with sim state each tick; figures appear only within a zoom and distance threshold and the 2,000-marker budget still holds; hostile and last-known contacts are visually distinct; tilt toggle works without breaking fog or selection.
+
+**4B.6 Art pack pipeline and first art pass.** Blender or CC0 source to atlas script, art pack versioning and OTA delivery, first real art for the core structures, units and workers, licence ledger.
+Acceptance: an art pack builds reproducibly in CI, loads over the air in the app, and replaces the placeholders without a code change; every asset has a recorded licence; first pack is at most 30 MB.
 
 ### Phase 5: Nations, AI and deterrence (M3 to M4)
 
@@ -853,6 +943,8 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 | OTA bundle bugs | a bad update can brick the app | signed manifest, staged apply, rollback on failed boot, previous bundle kept |
 | Pacing | days of play can feel empty | auto-slow on events, time controls, milestones, short session design, balance pass |
 | Scope | very large | strict phase gates, vertical slice at M2, every chunk shippable |
+| Art volume and consistency | the city view and animated armies need a lot of art, which I cannot produce alone at production quality | engine built on procedural placeholders first, data-driven atlas manifest, CC0 libraries or a commissioned artist, art packs delivered over the air, decision at open question 15 |
+| Reference-game similarity | Justin's references are a commercial game | take interaction and feel only; original art, names and layouts; licence ledger for every asset |
 | Sensitive subject | real places and war | abstract presentation, no gore, civilian damage framed as infrastructure and consequence |
 | Save migration across the rebuild | V1 saves cannot carry over | V1 stays at `/classic/` and in the existing APK flow until retired, with a note in What's new |
 
@@ -873,6 +965,11 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 13. **iOS.** Keep the door open only, or plan an iOS build after Android?
 14. **Account and cloud save.** Local saves only for V2.0, or add an export and import file for backups and moving between devices?
 
+15. **Art direction for the city and units.** The references are bright and cartoonish and the setting is now modern military. Do you want a stylised, bright low-poly look, or something more realistic? And are CC0 asset packs acceptable as a base, or do you plan to commission art?
+16. **Collecting.** Should resource structures need manual collection taps (as in the references), always collect automatically, or collect manually until an upgrade automates it (the current plan)?
+17. **Placement depth.** Are the light placement rules (adjacency bonuses, chain explosions, area damage) the right amount, or should the grid be purely cosmetic?
+18. **One structure of each kind or several?** The plan is single instances with levels plus a few capped multi-instance types, which suits a phone. Do you want more building variety per city?
+
 ## 24. Changes to CLAUDE.md
 
 These changes are applied in the same pull request:
@@ -881,7 +978,8 @@ These changes are applied in the same pull request:
 2. Rename the existing description to **V1 (Classic)** and say it is maintained only for fixes until `/classic/` retirement is decided, with its hard constraints scoped to V1.
 3. Add a **V2 direction** section summarising the pillars, the decisions from 2026-12-01 and the roadmap phases, and state which V1 constraints are dropped (single-file HTML, no libraries) and which are kept (no monetization, no pay-to-win, no forced ending, signing key never committed, saves must never break, appId unchanged, Google Fonts rule only for V1).
 4. Add V2 rules of the road: the AI never reads ground truth, difficulty never changes AI income, rewards never add power, every number the player sees has a "why" card, the sim stays pure and deterministic, the update manifest must be signed.
-5. Update the repo layout note: after chunk 0.1 the layout becomes the monorepo of section 17.2, and the V1 build commands apply under `classic/`.
+5. Add city interior to the V2 direction: each owned city has a compound view to build, upgrade and train (design section 16.7), rendered as pre-rendered 2.5D sprites in PixiJS with art packs delivered over the air (section 17.5a). Reference screenshots are for feel only: original art, never copied from the reference game.
+6. Update the repo layout note: after chunk 0.1 the layout becomes the monorepo of section 17.2, and the V1 build commands apply under `classic/`.
 
 ## Appendix A: glossary
 
