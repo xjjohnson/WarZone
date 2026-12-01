@@ -1,6 +1,38 @@
 # WarZone / Frontline USA — project guide for Claude Code
 
-## What this is
+## Status (2026-12-01)
+Two tracks live in this repo:
+- **V1 "Classic"** is the game described in the rest of this file. It is shipped (v1.0.0 APK, GitHub Pages) and stays maintained for fixes only. Every rule below under "Hard constraints", "Repo layout", "Testing" and "Style" applies to V1.
+- **V2 is a planned full rebuild** as a real-time military simulator where deterrence is the smart play, on a real OpenStreetMap-based map of the United States. The design is in `docs/DESIGN-V2.md` (read it before any V2 work). Nothing of V2 is built yet; the build plan is the roadmap in section 21 of that document, one thread per chunk. After chunk 0.1 the V1 code moves to `classic/` and is served at `/classic/` on Pages, and the repo becomes the monorepo in section 17.2.
+
+## V2 direction (summary; the design document is the source of truth)
+Decisions from the 2026-12-01 design interview with Justin:
+- Sandbox with milestones, no forced ending. Core goal: a military simulator where deterrence is the smart play. War is always allowed (retaliation or conquest) and never required.
+- AI attack decisions weigh your visible strength near their border, allies, personality and gain. Fog of war, scouts and spies (caught by counter-spies), radars that set visibility, decoys and bluffs, parades and alert levels. A visible Intent meter per neighbour with reasons, and a deterrence ledger of attacks that were considered and called off.
+- Placement matters: chokepoints, bridges, passes, supply and fuel lines.
+- Real time that pauses when the app is closed, with speed control (Pause, Slow, Standard 60:1, Fast, Skip). Orders are both standing posture and hands-on.
+- Map: real OSM roads, cities, ports and airfields. Start with a pilot region of 8-12 states to nail the design, then scale to all 50 quickly; world map later. Captured cities must rebuild, with the damage depending on how much fighting took place. The player can hold several states and influence others.
+- About 58 units at launch (infantry, recon, armor, APCs, artillery, air defence, helicopters, jets, bombers, drones, ground radar, AWACS, ships, missiles). Auto-resolved combat from stats, terrain, supply and morale. Strategic nuclear weapons exist with huge diplomatic and fallout costs. Economy with upkeep, money raised by trading or upgrades; research, market, missions and diplomacy are kept.
+- Views: satellite, terrain, dashboard. Portrait phone first. Sound later. Delivery: a browser game plus an Android app updated over the air.
+
+V1 constraints that are **dropped for V2**: the single self-contained HTML file, no external libraries, the Google Fonts-only rule and the `frontline_usa_save_v1` localStorage save (V2 uses a TypeScript and Vite build, a worker-hosted simulation, IndexedDB saves and signed over-the-air updates).
+
+Constraints that **stay in V2**:
+- No monetization, ads or pay-to-win, ever. No forced ending: never add a win or lose condition that stops play.
+- The repo is public; never commit the signing key; every release is signed with the same key and keeps `appId` `io.github.xjjohnson.frontline` so Android updates in place.
+- Saves must never break: schema version, `MIGRATE` steps, backup before a new version first loads a save.
+- Light and dark themes, layout correct at 390-400px wide with no horizontal scroll, touch first.
+- Do not copy assets, names or branding from Supremacy: World War 3.
+
+V2 rules of the road:
+- The AI never reads ground truth; it uses only its own fog-limited knowledge. Difficulty changes AI competence, never AI income or stock.
+- Rewards (milestones, missions) never add power.
+- Every number the player sees has a "why" explanation.
+- `packages/sim` stays pure (no DOM, no Node-only APIs), deterministic (seeded PRNG, never `Math.random`, stable iteration order) and runs in a worker.
+- The update manifest is signed, bundles are verified, and a failed boot rolls back.
+- Work in thread-sized chunks from the roadmap, each ending runnable with its acceptance criteria met.
+
+## What this is (V1)
 A single-player, real-time strategy game for the browser (mobile-first), set on a map of the United States. It is inspired by Supremacy: World War 3, but everything (names, art, nations) is original. Do not copy assets, branding or names from that game. The long-term plan is to wrap it as a phone app later.
 
 The owner (Justin) asked for these changes relative to the original game:
