@@ -1,4 +1,4 @@
-import { buildAdjacency, type Graph } from '@frontline/data';
+import { buildAdjacency, type Graph } from './graph.js';
 
 export interface Route { nodes: number[]; edges: number[]; km: number; hours: number; ascent: number; highest: number }
 
@@ -9,7 +9,8 @@ export function edgeHours(g: Graph, e: number): number {
   return (km / (g.edgeSpeed[e] as number)) * (1 + Math.min(0.6, climb * 0.004));
 }
 
-export function findRoute(g: Graph, adj: ReturnType<typeof buildAdjacency>, from: number, to: number): Route | null {
+/** Fastest road route by travel time. Edges in `blocked` (blown bridges, closed passes) cannot be used. */
+export function findRoute(g: Graph, adj: ReturnType<typeof buildAdjacency>, from: number, to: number, blocked?: ReadonlySet<number>): Route | null {
   const n = g.header.nodes, best = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), pe = new Int32Array(n).fill(-1);
   const heap: [number, number][] = [[0, from]]; best[from] = 0;
   const push = (it: [number, number]): void => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if ((heap[p] as [number, number])[0] <= (heap[i] as [number, number])[0]) break; [heap[p], heap[i]] = [heap[i] as [number, number], heap[p] as [number, number]]; i = p; } };
@@ -19,7 +20,7 @@ export function findRoute(g: Graph, adj: ReturnType<typeof buildAdjacency>, from
     if (d > (best[u] as number)) continue;
     if (u === to) break;
     for (let k = adj.start[u] as number; k < (adj.start[u + 1] as number); k++) {
-      const e = adj.edge[k] as number, w = (g.edgeA[e] === u ? g.edgeB[e] : g.edgeA[e]) as number, nd = d + edgeHours(g, e);
+      const e = adj.edge[k] as number; if (blocked?.has(e)) continue; const w = (g.edgeA[e] === u ? g.edgeB[e] : g.edgeA[e]) as number, nd = d + edgeHours(g, e);
       if (nd < (best[w] as number)) { best[w] = nd; prev[w] = u; pe[w] = e; push([nd, w]); }
     }
   }

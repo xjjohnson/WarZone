@@ -1,10 +1,10 @@
 import '../style.css';
 import './map.css';
-import { decodeGraph, buildAdjacency, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
+import { KINDS, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
-import { findRoute, type Route } from './route.js';
 
 // The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => { const urls = [location.href, ...performance.getEntriesByType('resource').map((r) => r.name)]; reg.active?.postMessage({ cache: urls }); }).catch(() => {});
@@ -100,6 +100,7 @@ const zoomF = (): number => cam.scale / coverScale;
 
 // ---------- state ----------
 let view: 'terrain' | 'sat' | 'dash' = 'terrain';
+let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60;
 let routeMode = false, routeFrom = -1, route: Route | null = null;
 let selNode = -1, selEdge = -1;
 let dirty = true;
@@ -143,6 +144,7 @@ function draw(): void {
     ctx.setLineDash([]);
   }
   if (route) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 5; ctx.beginPath(); for (const e of route.edges) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); }
+  drawUnits();
   // state names
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (z < 2.2) { ctx.font = '600 15px "Barlow Semi Condensed", system-ui, sans-serif'; for (const s of overlay.states) label(s.name.toUpperCase(), X(s.x), Y(s.y), 0.65); }
@@ -218,6 +220,7 @@ function tap(sx: number, sy: number): void {
     const d = Math.hypot(X(g.nodeX[i] as number) - sx, Y(g.nodeY[i] as number) - sy);
     if (d < bd) { bd = d; bestN = i; }
   }
+  if (unitMode) { unitTap(sx, sy, bestN); return; }
   if (routeMode && bestN >= 0) {
     if (routeFrom < 0 || route) { routeFrom = bestN; route = null; selNode = -1; showCard(`<h3>Route</h3><span class="k">Now tap the destination.</span>`); }
     else { route = findRoute(g, adj, routeFrom, bestN); selNode = bestN; showRoute(routeFrom, bestN); }
@@ -244,7 +247,8 @@ function tap(sx: number, sy: number): void {
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 function showCard(html: string): void { const c = $('card'); c.innerHTML = `<button class="x" aria-label="Close">×</button>${html}`; c.hidden = false; }
-$('card').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
+$('card').addEventListener('click', (e) => { const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
+  if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
 $('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
   const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
@@ -255,13 +259,69 @@ function showNode(i: number): void {
 const CLASS_NAME = ['Interstate', 'Highway', 'State road', 'Ferry', 'Local access'];
 function showEdge(e: number): void {
   const len = (g.edgeLen[e] as number) / 1000;
-  showCard(`<h3>${CLASS_NAME[g.edgeClass[e] as number]}</h3><table>${row('Length', `${len.toFixed(1)} km`)}${row('Speed', `${g.edgeSpeed[e]} km/h`)}${row('Climb', `${g.edgeUp[e]} m up, ${g.edgeDown[e]} m down`)}${row('Steepest', `${((g.edgeGrade[e] as number) / 10).toFixed(1)} %`)}${row('At 1:1 time', hm(len / (g.edgeSpeed[e] as number)))}${(g.edgeFlags[e] as number) & EDGE_FLAG.pass ? row('Feature', 'Mountain pass') : ''}</table>`);
+  showCard(`<h3>${CLASS_NAME[g.edgeClass[e] as number]}</h3><table>${row('Length', `${len.toFixed(1)} km`)}${row('Speed', `${g.edgeSpeed[e]} km/h`)}${row('Climb', `${g.edgeUp[e]} m up, ${g.edgeDown[e]} m down`)}${row('Steepest', `${((g.edgeGrade[e] as number) / 10).toFixed(1)} %`)}${row('At 1:1 time', hm(len / (g.edgeSpeed[e] as number)))}${(g.edgeFlags[e] as number) & EDGE_FLAG.pass ? row('Feature', 'Mountain pass') : ''}</table>${unitMode ? `<button class="blow" data-edge="${e}">Blow this segment</button>` : ''}`);
 }
 function showRoute(a: number, b: number): void {
   const nm = (i: number): string => (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number] as string;
   if (!route) { showCard(`<h3>No route</h3><span class="k">${nm(a)} and ${nm(b)} are not connected by road in this data.</span>`); return; }
   showCard(`<h3>${nm(a)} to ${nm(b)}</h3><table>${row('Distance', `${route.km.toFixed(0)} km`)}${row('Drive time at 1:1', hm(route.hours))}${row('Total climb', `${route.ascent.toLocaleString()} m`)}${row('Highest point', `${route.highest} m`)}</table><span class="k">A column moving along the roads would take this long in real time.</span>`);
 }
+
+// ---------- units: road movement from the simulation (chunk 2.1 demo) ----------
+const OWNER_COL = ['#1e90ff', '#d23b3b', '#2e9e5b'];
+const post = (m: ToWorker): void => { sim?.postMessage(m); };
+function startSim(): void {
+  if (sim) return;
+  sim = new Worker(new URL('../sim.worker.ts', import.meta.url), { type: 'module' });
+  sim.onmessage = (ev: MessageEvent<FromWorker>): void => {
+    if (ev.data.kind !== 'snapshot') return;
+    snap = ev.data.snapshot; dirty = true;
+    const s = snap.seconds, d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    $('clk').textContent = `Day ${d + 1} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
+  };
+  const copy = gbytes.slice(); // the worker decodes its own copy of the road network
+  sim.postMessage({ kind: 'init', seed: 1 } satisfies ToWorker);
+  sim.postMessage({ kind: 'graph', bytes: copy } satisfies ToWorker, [copy.buffer]);
+  post({ kind: 'speed', ratio: simRatio });
+}
+function drawUnits(): void {
+  if (!snap) return;
+  if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
+  ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < snap.count; i++) {
+    const x = X(snap.pos[i * 2] as number), y = Y(snap.pos[i * 2 + 1] as number);
+    if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selUnit ? '#ffd24a' : '#fff'; ctx.lineWidth = i === selUnit ? 3.5 : 2;
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.fillText(['T', 'A', 'F'][snap.kind[i] as number] ?? '?', x, y + 0.5);
+    if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
+  }
+}
+const hmin = (s: number): string => hm(s / 3600);
+function unitTap(sx: number, sy: number, node: number): void {
+  if (snap) for (let i = 0; i < snap.count; i++) {
+    if (Math.hypot(X(snap.pos[i * 2] as number) - sx, Y(snap.pos[i * 2 + 1] as number) - sy) < 24) { selUnit = i; showCard(`<h3>${KINDS[snap.kind[i] as number]?.name ?? 'Unit'}</h3><span class="k">${snap.state[i] === 2 ? 'No road route to the destination.' : snap.state[i] === 1 ? 'On the move.' : 'Waiting for orders.'} Tap a place or junction to send it there.</span>`); dirty = true; return; }
+  }
+  if (node < 0) { showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Zoom in to place on any junction.</span>'); return; }
+  if (selUnit >= 0 && snap && selUnit < snap.count) {
+    const from = snap.node[selUnit] as number, kind = snap.kind[selUnit] as number;
+    post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node } });
+    const r = from >= 0 ? findRoute(g, adj, from, node, new Set(snap.blown)) : null;
+    if (!r) showCard('<h3>No route</h3><span class="k">There is no road path left to that place.</span>');
+    else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row('Drive time at 1:1', hmin(secs))}</table><span class="k">Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
+    dirty = true; return;
+  }
+  post({ kind: 'command', command: { type: 'spawnAt', owner: 0, node, kind: kindSel } });
+  showCard(`<h3>${KINDS[kindSel]?.name} placed</h3><span class="k">Tap it, then tap a destination.</span>`);
+}
+$('units').addEventListener('click', () => {
+  unitMode = !unitMode; $('units').classList.toggle('on', unitMode); $('sim').hidden = !unitMode;
+  if (unitMode) { routeMode = false; $('route').classList.remove('on'); startSim(); showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Zoom in to place on any junction.</span>'); }
+  else { $('card').hidden = true; selUnit = -1; }
+  dirty = true;
+});
+document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => { simRatio = Number(b.dataset['r']); post({ kind: 'speed', ratio: simRatio }); document.querySelectorAll('#sim button[data-r]').forEach((x) => x.classList.toggle('on', x === b)); }));
+$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % KINDS.length; $('kind').textContent = ['Truck', 'Armoured', 'Foot'][kindSel] as string; });
 
 // ---------- toolbar ----------
 document.querySelectorAll<HTMLButtonElement>('#views button[data-v]').forEach((b) => b.addEventListener('click', () => { if (b.disabled) return; view = b.dataset['v'] as 'terrain' | 'sat' | 'dash'; document.querySelectorAll('#views button').forEach((x) => x.classList.toggle('on', x === b)); dirty = true; }));

@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-import { createWorld, enqueue, step, snapshot, newClock, ticksDue, toSave, fromSave, encodeSave, decodeSave } from '@frontline/sim';
+import { createWorld, enqueue, step, snapshot, newClock, ticksDue, toSave, fromSave, encodeSave, decodeSave, attachNav } from '@frontline/sim';
+import { decodeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import type { FromWorker, ToWorker, World } from '@frontline/sim';
 
 // The worker owns the simulation. The host (UI) sends commands and a speed; the worker publishes snapshots.
@@ -14,6 +15,10 @@ const post = (m: FromWorker, transfer: Transferable[] = []): void => ctx.postMes
 ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
   const m = e.data;
   if (m.kind === 'init') { world = m.saved ? fromSave(decodeSave(m.saved)) : createWorld(m.seed); last = performance.now(); }
+  else if (m.kind === 'graph') {
+    const g = decodeGraph(m.bytes, false), adj = buildAdjacency(g);
+    attachNav(world, Object.assign(g, { route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
+  }
   else if (m.kind === 'command') enqueue(world, m.command);
   else if (m.kind === 'speed') ratio = m.ratio;
   else if (m.kind === 'save') { const data = encodeSave(toSave(world)); post({ kind: 'saved', data }, [data.buffer]); }
@@ -25,5 +30,5 @@ setInterval(() => {
   last = now;
   for (let i = 0; i < ticks; i++) step(world);
   const s = snapshot(world);
-  post({ kind: 'snapshot', snapshot: s, ratio, behind }, [s.pos.buffer, s.owner.buffer]);
+  post({ kind: 'snapshot', snapshot: s, ratio, behind }, [s.pos.buffer, s.owner.buffer, s.kind.buffer, s.dest.buffer, s.state.buffer, s.node.buffer]);
 }, 100);
