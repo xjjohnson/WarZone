@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OsmReader, classify } from './osm.ts';
+import { OsmReader, classify, isBase } from './osm.ts';
 
 const inside = (): number => 0;
 const way = (id: string, props: Record<string, string>, coords: number[][]) => ({ id, properties: props, geometry: { type: 'LineString', coordinates: coords } });
@@ -25,6 +25,19 @@ describe('osm mapping', () => {
     expect(r.data.sites.find((s) => s.name === 'Fort Carson')?.kind).toBe(6); // a base; the armoury is not
     expect(r.data.sites.map((s) => s.name).sort()).toEqual(['Denver Intl', 'Fort Carson', 'Salida']); // Fairplay is too small to be a town
     expect(r.data.passes[0]?.name).toBe('Hoosier Pass');
+  });
+  it('keeps whole installations, drops ranges, gates and offices, and merges the parts of one base', () => {
+    const r = new OsmReader(inside), pt = (id: string, tags: Record<string, string>, c: [number, number]) => ({ id, properties: tags, geometry: { type: 'Point', coordinates: c } });
+    const sq = (id: string, tags: Record<string, string>, x: number, y: number) => ({ id, properties: tags, geometry: { type: 'Polygon', coordinates: [[[x, y], [x + 0.05, y], [x + 0.05, y + 0.05], [x, y]]] } });
+    r.add(pt('n1', { military: 'base', name: 'North Fort Cavazos Gate' }, [-97.75, 31.2]));
+    r.add(sq('r1', { boundary: 'military', name: 'Fort Cavazos' }, -97.8, 31.15));
+    r.add(sq('w2', { landuse: 'military', name: 'Range 7' }, -97.7, 31.2));
+    r.add(pt('n3', { landuse: 'military', name: 'Army Career Center' }, [-104.8, 39.7]));
+    r.add(sq('w4', { landuse: 'military', name: 'Aurora Police Shooting Range' }, -104.7, 39.7));
+    r.add(sq('w5', { military: 'base', name: 'Peterson Space Force Base' }, -104.7, 38.82));
+    r.add(sq('w6', { landuse: 'military', name: 'Fort Carson' }, -104.8, 38.7));
+    expect(r.data.sites.map((s) => s.name).sort()).toEqual(['Fort Carson', 'Fort Cavazos', 'Peterson Space Force Base']);
+    expect(isBase('Camp Navajo', false)).toBe(true); expect(isBase('Pistol Range', true)).toBe(false);
   });
   it('cuts roads where they leave the region', () => {
     const r = new OsmReader((lon) => (lon < -100 ? 0 : 255));

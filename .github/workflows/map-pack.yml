@@ -43,7 +43,7 @@ jobs:
             osmium tags-filter "work/$s.osm.pbf" \
               w/highway=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link \
               n/place=city,town,village n/mountain_pass=yes \
-              nwr/aeroway=aerodrome nwr/harbour=yes nwr/landuse=port nwr/industrial=port nwr/military=naval_base,base,barracks nwr/landuse=military \
+              nwr/aeroway=aerodrome nwr/harbour=yes nwr/landuse=port nwr/industrial=port nwr/military=naval_base,base,barracks nwr/landuse=military nwr/boundary=military \
               -o "work/$s.filtered.osm.pbf" --overwrite
             osmium export "work/$s.filtered.osm.pbf" -f geojsonseq --add-unique-id=type_id -o "filtered/$s.geojsonseq" --overwrite
             rm -f "work/$s.osm.pbf" "work/$s.filtered.osm.pbf"
