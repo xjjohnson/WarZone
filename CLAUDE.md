@@ -3,7 +3,7 @@
 ## Status (2026-12-01)
 Two tracks live in this repo:
 - **V1 "Classic"** is the game described in the rest of this file. It is shipped (v1.0.0 APK, GitHub Pages) and stays maintained for fixes only. Every rule below under "Hard constraints", "Repo layout", "Testing" and "Style" applies to V1.
-- **V2 is a planned full rebuild** as a real-time military simulator where deterrence is the smart play, on a real OpenStreetMap-based map of the United States. The design is in `docs/DESIGN-V2.md` (read it before any V2 work). Phase 0 is under way (chunk 0.1 done: the repo is the monorepo of section 17.2, V1 lives in `classic/`). The build plan is the roadmap in section 21 of that document, one thread per chunk. V1 is served at `/classic/` on Pages and V2 at the root.
+- **V2 is a planned full rebuild** as a real-time military simulator where deterrence is the smart play, on a real OpenStreetMap-based map of the United States. The design is in `docs/DESIGN-V2.md` (read it before any V2 work). Phase 0 is under way (chunks 0.1 and 0.3 done: the repo is the monorepo of section 17.2, V1 lives in `classic/`, and `packages/sim` has the deterministic kernel with worker host and IndexedDB saves in `apps/web`). The build plan is the roadmap in section 21 of that document, one thread per chunk. V1 is served at `/classic/` on Pages and V2 at the root.
 
 ## V2 direction (summary; the design document is the source of truth)
 Decisions from the 2026-12-01 design interview with Justin:
