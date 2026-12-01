@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07182B">
+<title>Frontline battle view</title>
+</head>
+<body class="mapbody bfbody">
+<canvas id="bf"></canvas>
+<div id="obj"><b>Objective</b> <span id="objtx">Clear the ridge to the north</span></div>
+<canvas id="mini" width="96" height="134" title="Minimap: tap to look there"></canvas>
+<div id="spd"><button data-r="1" class="on">1:1</button><button data-r="4">4:1</button><button data-r="15">15:1</button><button id="more" aria-haspopup="true" aria-expanded="false">More ▾</button><div id="speedmenu" hidden><button data-r="60">60:1</button><button data-r="240">240:1</button><button data-r="0">Pause</button></div></div>
+<div id="clk"></div>
+<div id="band"></div>
+<div id="sel" hidden></div>
+<div id="hint">Tap a unit, or Select all</div>
+<div id="cmd"><button id="all">Select all</button><button id="stop" disabled>Stop</button><button id="rep">Report</button><a id="back" href="./">Back</a></div>
+<div id="report" hidden></div>
+<script type="module" src="./src/battle/main.ts"></script>
+</body>
+</html>

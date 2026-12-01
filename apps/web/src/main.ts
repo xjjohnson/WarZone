@@ -16,6 +16,7 @@ if (app) {
       <p><button data-r="0">Pause</button> <button data-r="1">1:1</button> <button data-r="60">60:1</button> <button data-r="240">240:1</button></p>
     </div>
     <a class="btn" href="./map.html" style="margin-bottom:10px">Pilot map preview</a>
+    <a class="btn" href="./battle.html" style="margin-bottom:10px">Battle view (practice range)</a>
     <a class="btn" href="./bench.html" style="background:var(--card);color:var(--fg);border:1px solid var(--line);margin-bottom:10px">Render benchmark (run on your phone)</a>
     <a class="btn" href="./classic/">Play Frontline USA (Classic)</a>
   </main>`;

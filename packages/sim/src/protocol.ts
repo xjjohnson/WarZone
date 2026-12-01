@@ -23,9 +23,14 @@ export type Command =
   /** Set a nation's Counterintel (from counter-spy offices and units). */
   | { type: 'counterintel'; nation: number; value: number }
   | { type: 'sail'; unit: number; x: number; y: number }
+  /** Battlefield order: a ground unit leaves the road and moves straight across country to a point (OFFROAD_K of its road speed). */
+  | { type: 'maneuver'; unit: number; x: number; y: number }
+  /** Halt: a road unit stops at the end of the segment it is on, anything else where it is. */
+  | { type: 'stop'; unit: number }
   | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 
 import type { Contact } from './sense.js';
+import type { BattleEvent } from './combat.js';
 
 export interface Snapshot {
   /** Sim ticks elapsed since game start. */
@@ -47,6 +52,10 @@ export interface Snapshot {
   kind: Uint8Array; dest: Int32Array; state: Uint8Array;
   /** Current graph node of each road unit (the last one passed while moving), -1 for free-moving demo units. */
   node: Int32Array;
+  /** Strength and morale (0 to 100) and the entrenchment multiplier (1 to ENTRENCH_MAX) per unit. */
+  str: Float32Array; mor: Float32Array; dug: Float32Array;
+  /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
+  reports: BattleEvent[];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
   fuel: Float32Array; sup: Float32Array; work: Int32Array;
   /** Altitude in metres above sea level per unit (0 on the ground). */
@@ -64,6 +73,7 @@ export type ToWorker =
   | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array; sea?: Uint8Array } // the map pack's graph; the worker decodes it and attaches the road network
   | { kind: 'viewer'; nation: number } // whose view of the world to publish; -1 shows every unit (debug)
   | { kind: 'speed'; ratio: number } // 0 = paused; 1 = true real time
+  | { kind: 'advance'; ticks: number } // run this many ticks at once (scenario setup), capped at 2000
   | { kind: 'save' };
 
 export type FromWorker =

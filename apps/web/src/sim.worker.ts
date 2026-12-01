@@ -29,6 +29,7 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
   else if (m.kind === 'command') enqueue(world, m.command);
   else if (m.kind === 'viewer') viewer = m.nation;
   else if (m.kind === 'speed') ratio = m.ratio;
+  else if (m.kind === 'advance') { for (let i = 0; i < Math.min(2000, Math.max(0, m.ticks)); i++) step(world); }
   else if (m.kind === 'save') { const data = encodeSave(toSave(world)); post({ kind: 'saved', data }, [data.buffer]); }
 };
 
@@ -38,5 +39,5 @@ setInterval(() => {
   last = now;
   for (let i = 0; i < ticks; i++) step(world);
   const s = snapshot(world, viewer);
-  post({ kind: 'snapshot', snapshot: s, ratio, behind }, [s.pos.buffer, s.owner.buffer, s.kind.buffer, s.dest.buffer, s.state.buffer, s.node.buffer, s.id.buffer, s.sight.buffer]);
+  post({ kind: 'snapshot', snapshot: s, ratio, behind }, [s.pos.buffer, s.owner.buffer, s.kind.buffer, s.dest.buffer, s.state.buffer, s.node.buffer, s.id.buffer, s.sight.buffer, s.str.buffer, s.mor.buffer, s.dug.buffer]);
 }, 100);

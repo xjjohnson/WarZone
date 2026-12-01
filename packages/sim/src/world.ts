@@ -4,14 +4,18 @@ import { fnv1a, hex } from './hash.js';
 import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
 import type { Place } from './places.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
-import { engage, detonate, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
-import { sense, SENSE_EVERY, type Contact } from './sense.js';
+import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
+import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
 
 /** Game seconds per sim tick (design section 4). */
 export const TICK_SECONDS = 6;
 /** Demo unit speed in map units per game second (placeholder until real movement lands in Phase 2). */
 const SPEED = 0.01;
+/** Share of its road speed a ground unit keeps when it moves across country in a battle. */
+export const OFFROAD_K = 0.4;
+/** A ground unit can move across country (it has a speed and is neither an aircraft, a ship nor a missile). */
+export const canManeuver = (kind: number): boolean => !isAir(kind) && !isShip(kind) && kind !== MISSILE && ((KINDS[kind] as { kmh: number } | undefined)?.kmh ?? 0) > 0;
 const MODE_INDEX: Record<string, number> = { observe: 0, penetrate: 1, sabotage: 2, subvert: 3, steal: 4 };
 const CAP = 4096;
 
@@ -50,6 +54,8 @@ export interface World {
   alt: Float32Array;
   /** Combat (design 3.1): strength and morale 0 to 100, ticks standing still (for entrenching). Saved. */
   str: Float32Array; mor: Float32Array; still: Int32Array;
+  /** 1 when a ground unit has left the roads to move across country in a battle (design 16.4, battlefield view). Saved. */
+  xc: Uint8Array;
   workEdge: Int32Array;
   workLeft: Int32Array;
   depots: [number, number][];
@@ -81,7 +87,7 @@ export function createWorld(seed: number): World {
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
-    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
+    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
     depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(), reports: [], agents: [], counterintel: new Map(), incidents: [], nextAgent: 1,
   };
 }
@@ -149,6 +155,16 @@ export function step(w: World): void {
       const u = c.unit, hover = a.hoverM < Infinity;
       // a helicopter cannot lift off from, or land on, ground above its hover ceiling
       if (c.alt <= a.ceilingM && !(hover && w.nav && (groundNear(w.nav, w.x[u] as number, w.y[u] as number) > a.hoverM || groundNear(w.nav, c.x, c.y) > a.hoverM))) { w.tx[u] = c.x; w.ty[u] = c.y; w.alt[u] = c.alt; }
+    } else if (c.type === 'maneuver' && c.unit >= 0 && c.unit < w.count && canManeuver(w.kind[c.unit] as number)) {
+      // leave the road where the unit stands and head straight for the point across country
+      const u = c.unit;
+      if ((w.node[u] as number) >= 0) { const p = unitPos(w, u); w.x[u] = p[0]; w.y[u] = p[1]; w.node[u] = -1; w.routes[u] = null; w.dest[u] = -1; w.blocked[u] = 0; }
+      w.xc[u] = 1; w.tx[u] = c.x; w.ty[u] = c.y;
+    } else if (c.type === 'stop' && c.unit >= 0 && c.unit < w.count) {
+      // a road unit finishes the segment it is on; everything else halts where it is
+      const u = c.unit, r = w.routes[u];
+      if ((w.node[u] as number) >= 0) { if (r) { const next = r.nodes[(w.leg[u] as number) + 1]; if (next !== undefined) { r.nodes.length = (w.leg[u] as number) + 2; r.edges.length = (w.leg[u] as number) + 1; w.dest[u] = next; } } }
+      else { w.tx[u] = w.x[u] as number; w.ty[u] = w.y[u] as number; w.seaPath.delete(u); }
     } else if (c.type === 'move' && c.unit >= 0 && c.unit < w.count) {
       w.tx[c.unit] = c.x; w.ty[c.unit] = c.y;
     } else if (c.type === 'spawnAt' && w.nav && w.count < CAP && c.node >= 0 && c.node < w.nav.nodeX.length) {
@@ -183,7 +199,8 @@ export function step(w: World): void {
     if (isShip(w.kind[i] as number) && w.nav?.sea) { sail(w, i); continue; }
     const dx = (w.tx[i] as number) - (w.x[i] as number), dy = (w.ty[i] as number) - (w.y[i] as number);
     const len = Math.hypot(dx, dy);
-    const d = isAir(w.kind[i] as number) ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS : d0;
+    const d = isAir(w.kind[i] as number) ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS
+      : w.xc[i] ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * OFFROAD_K * TICK_SECONDS : d0;
     if (len <= d) { w.x[i] = w.tx[i] as number; w.y[i] = w.ty[i] as number; }
     else { w.x[i] = (w.x[i] as number) + (dx / len) * d; w.y[i] = (w.y[i] as number) + (dy / len) * d; }
   }
@@ -229,6 +246,7 @@ export function hashWorld(w: World): string {
   let h = fnv1a(new Uint8Array(head.buffer));
   for (const a of [w.x, w.y, w.tx, w.ty, w.owner, w.node, w.dest, w.leg, w.along, w.alt, w.str, w.mor, w.still]) h = fnv1a(new Uint8Array(a.buffer, 0, w.count * 4), h);
   h = fnv1a(Uint8Array.from(w.kind.subarray(0, w.count)), h);
+  if (w.xc.subarray(0, w.count).some((v) => v)) h = fnv1a(Uint8Array.from(w.xc.subarray(0, w.count)), h);
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
   { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   { const a: number[] = [w.nextAgent]; for (const g of w.agents) a.push(g.id, g.owner, g.target, g.node, g.cover, (MODE_INDEX[g.mode] ?? 0)); for (const [n, v] of [...w.counterintel].sort((x, y) => x[0] - y[0])) a.push(-n - 1, v); a.push(w.incidents.length); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
@@ -252,8 +270,10 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     id: Int32Array.from(ids),
     pos: Float32Array.from({ length: n * 2 }, (_, k) => (k % 2 ? w.y : w.x)[ids[k >> 1] as number] as number),
     owner: Int32Array.from(pick(w.owner)), kind: Uint8Array.from(pick(w.kind)), dest: Int32Array.from(pick(w.dest)), node: Int32Array.from(pick(w.node)),
-    state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] || ((isAir(w.kind[i] as number) || isShip(w.kind[i] as number)) && (w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i])) ? 1 : 0)),
+    state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] || ((isAir(w.kind[i] as number) || isShip(w.kind[i] as number) || w.xc[i]) && (w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i])) ? 1 : 0)),
     sight: Float32Array.from(ids, (i) => (KINDS[w.kind[i] as number]?.sight ?? 0) * (w.routes[i] ? 1 : 0.6)),
+    str: Float32Array.from(ids, (i) => w.str[i] as number), mor: Float32Array.from(ids, (i) => w.mor[i] as number), dug: Float32Array.from(ids, (i) => dugIn(w, i)),
+    reports: w.reports.filter((r) => viewer < 0 || r.owner === viewer || ((w.contacts.get(viewer)?.get(r.unit)?.level ?? 0) >= IDENTIFIED)).slice(-40).map((r) => ({ ...r, mods: { ...r.mods } })),
     fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), work: Int32Array.from(ids, (i) => w.workEdge[i] as number), alt: Float32Array.from(ids, (i) => w.alt[i] as number),
     depots: w.depots.filter((d) => viewer < 0 || d[0] === viewer).map((d) => d[1]), closed: [...w.closedNow].filter((e) => !w.opened.has(e)).sort((a, b) => a - b), day: dayOfYear(w),
     contacts, blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),
