@@ -72,6 +72,7 @@ export function rebuildBlocked(w: World): void {
   const s = new Set<number>(w.blown);
   for (const e of w.closedNow) if (!w.opened.has(e)) s.add(e);
   w.blockedAll = s; w.supplyDirty = true;
+  const c = new Set<number>(); for (const e of w.closedNow) if (!w.opened.has(e)) c.add(e); w.closedOnly = c;
 }
 
 /** Called every tick: recompute the snow closures when the date changes. */

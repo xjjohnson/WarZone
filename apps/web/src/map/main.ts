@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -276,6 +276,12 @@ $('card').addEventListener('click', (e) => {
     else { const p = placeInfo(snap, n), nation = Number(arg), cur = p ? (nation === 0 ? p.myRep : p.holderRep) : 50; post({ kind: 'command', command: { type: 'placeRep', nation, node: n, value: Math.max(0, Math.min(100, cur + (act === 'up' ? 10 : -10))) } }); }
     dirty = true; return;
   }
+  const eq = (e.target as HTMLElement).closest<HTMLElement>('[data-equip]');
+  if (eq && snap) { equipFor = eq.dataset['equip'] === 'back' ? -1 : selUnit; const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
+  const ft = (e.target as HTMLElement).closest<HTMLElement>('[data-fit]');
+  if (ft && snap) { const [slot, mod] = (ft.dataset['fit'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'fit', unit: selUnit, slot: slot as number, module: mod as number } }); toast(mod ? `Fitting ${MODULES[mod as number]?.name.toLowerCase()}: ${MODULES[mod as number]?.hours} h. It stays put until done.` : `Removing it: ${REMOVE_HOURS} h, half the price back.`); equipFor = -1; return; }
+  const ld = (e.target as HTMLElement).closest<HTMLElement>('[data-load]');
+  if (ld && snap) { const p = Number(ld.dataset['load']), i = snap.id.indexOf(selUnit), k = i >= 0 ? (snap.kind[i] as number) : 0; post({ kind: 'command', command: { type: 'loadout', unit: selUnit, preset: p } }); toast(`Rearming with ${LOADOUTS[k]?.[p]?.name ?? 'the new loadout'}: ${REARM_HOURS[k] ?? 1} h on the ground.`); equipFor = -1; return; }
   const em = (e.target as HTMLElement).closest<HTMLElement>('[data-emit]');
   if (em && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.emit[i] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; post({ kind: 'command', command: { type: 'emit', unit: selUnit, posture: next } }); toast(POSTURE_TIP[next] as string); } return; }
   const fb = (e.target as HTMLElement).closest<HTMLElement>('[data-fallback]');
@@ -575,6 +581,58 @@ function emitBtn(s: Snapshot, i: number): string {
   return ` <button class="blow" data-emit="1" title="Emission posture: Silent hides, Active shows its strength">${POSTURES[e] ?? 'Normal'}</button>`;
 }
 
+// ---------- equipment and loadouts (design 8.0) ----------
+let equipFor = -1;
+const ATK_NAMES = ['Soft', 'Hard', 'Air', 'Naval'];
+const hasLoadouts = (k: number): boolean => !!LOADOUTS[k];
+function equipRows(s: Snapshot, i: number): string {
+  const k = s.kind[i] as number, n = slotsOf(k);
+  let out = '';
+  for (let q = 0; q < n; q++) out += row(`Slot ${q + 1}`, MODULES[s.mods[i * 2 + q] as number]?.name ?? 'Empty');
+  if (hasLoadouts(k)) out += row('Loadout', LOADOUTS[k]?.[s.load[i] as number]?.name ?? '');
+  const h = s.fitHours[i] as number;
+  if (h > 0) out += row(s.fitSlot[i] === -1 ? 'Rearming' : 'Refitting', `${(s.fitSlot[i] === -1 ? LOADOUTS[k]?.[s.fitMod[i] as number]?.name : s.fitMod[i] ? MODULES[s.fitMod[i] as number]?.name : 'removing') ?? ''}, ${hm(h)}`);
+  return out;
+}
+const equipBtn = (s: Snapshot, i: number): string => (slotsOf(s.kind[i] as number) || hasLoadouts(s.kind[i] as number) ? ` <button class="blow" data-equip="open">${hasLoadouts(s.kind[i] as number) ? 'Loadout' : 'Equipment'}</button>` : '');
+/** Where this unit could refit now: a held city or base (a port for ships) within FIT_M. */
+function fitSite(s: Snapshot, i: number): number {
+  const x = s.pos[i * 2] as number, y = s.pos[i * 2 + 1] as number, o = s.owner[i] as number, ship = isShip(s.kind[i] as number);
+  for (let k = 0; k + 5 < s.places.length; k += 6) {
+    const n = s.places[k] as number; if (s.places[k + 1] !== o) continue;
+    const t = placeTierOf(n); if (ship ? t !== PORT : t !== CORE && t !== MID && t !== BASE) continue;
+    if (Math.hypot((g.nodeX[n] as number) - x, (g.nodeY[n] as number) - y) <= FIT_M) return n;
+  }
+  return -1;
+}
+function atAirfield(s: Snapshot, i: number): boolean {
+  const x = s.pos[i * 2] as number, y = s.pos[i * 2 + 1] as number;
+  for (let n = 0; n < g.nodeKind.length; n++) if (g.nodeKind[n] === NODE_KIND.airfield && Math.abs((g.nodeX[n] as number) - x) <= AIRFIELD_M && Math.hypot((g.nodeX[n] as number) - x, (g.nodeY[n] as number) - y) <= AIRFIELD_M) return true;
+  return false;
+}
+function equipCard(i: number): void {
+  if (!snap) return;
+  const s = snap, k = s.kind[i] as number, name = KINDS[k]?.name ?? 'Unit', busy = (s.fitHours[i] as number) > 0;
+  if (hasLoadouts(k)) {
+    const air = atAirfield(s, i), cur = s.load[i] as number, list = LOADOUTS[k] ?? [];
+    const why = busy ? 'Already rearming.' : air ? `Rearming takes ${REARM_HOURS[k] ?? 1} h on the ground at this airfield.` : 'Land at an airfield to change the loadout.';
+    showCard(`<h3>${name}: loadout</h3><table>${list.map((l, p) => row(`${l.name}${p === cur ? ' (now)' : ''}`, l.atk.map((v, q) => `${(ATK_NAMES[q] as string)[0]}${v}`).join(' '))).join('')}</table><span class="k">${list.map((l) => `<b>${l.name}</b>: ${l.why}`).join(' ')} Attack is shown against Soft, Hard, Air and Naval targets, for the air war. ${why}</span>`, s.id[i] as number,
+      list.map((l, p) => (p === cur ? '' : ` <button class="blow" data-load="${p}"${busy || !air ? ' disabled' : ''}>${l.name}</button>`)).join('') + ' <button class="blow" data-equip="back">Back</button>');
+    return;
+  }
+  const site = fitSite(s, i), funds = s.funds, n = slotsOf(k);
+  const where = busy ? 'A refit is under way.' : site >= 0 ? `At ${placeName(site)}: you can fit modules here. The unit stays put while it refits.` : `Modules are fitted within ${FIT_M / 1000} km of a ${isShip(k) ? 'port' : 'city or military base'} you hold.`;
+  const fitted = [...Array(n).keys()].map((q) => s.mods[i * 2 + q] as number);
+  const free = fitted.findIndex((id) => !id);
+  const avail = MODULES.map((m, id) => ({ m, id })).filter(({ id }) => id && fits(k, id) && !fitted.includes(id));
+  const rows = fitted.map((id, q) => row(`Slot ${q + 1}`, id ? `${MODULES[id]?.name}, $${MODULES[id]?.upkeep}M a day` : 'Empty')).join('') + avail.map(({ m }) => row(m.name, `$${m.cost}M, ${m.hours} h, $${m.upkeep}M a day`)).join('');
+  const whys = [...fitted.filter(Boolean).map((id) => `<b>${MODULES[id]?.name}</b> (fitted): ${MODULES[id]?.why}`), ...avail.map(({ m }) => `<b>${m.name}</b>: ${m.why}`)].join(' ');
+  const can = !busy && site >= 0;
+  const acts = fitted.map((id, q) => (id ? ` <button class="blow" data-fit="${q}:0"${can ? '' : ' disabled'}>Remove ${MODULES[id]?.name} (+$${(MODULES[id]?.cost ?? 0) * REMOVE_REFUND}M)</button>` : '')).join('') +
+    avail.map(({ m, id }) => ` <button class="blow" data-fit="${free}:${id}"${can && free >= 0 && funds >= m.cost ? '' : ' disabled'}>Fit ${m.name}</button>`).join('') + ' <button class="blow" data-equip="back">Back</button>';
+  showCard(`<h3>${name}: equipment</h3><table>${rows}${row('Treasury', `$${Math.round(funds).toLocaleString()}M`)}</table><span class="k">${n} slot${n > 1 ? 's' : ''}. ${where}${free < 0 ? ' Every slot is full: remove a module first.' : ''} ${whys}</span>`, s.id[i] as number, acts);
+}
+
 // ---------- disabled systems (design 9.1) ----------
 const DAMAGE_WHY = ['Sensors out: it sees only ' + BLIND_M / 1000 + ' km.', 'Weapons out: it cannot fire.', 'Mobility out: it cannot move.', 'Comms out: it cannot report.'];
 function damageRow(s: Snapshot, i: number): string {
@@ -669,6 +727,7 @@ const hmin = (s: number): string => hm(s / 3600);
 /** The selected unit's card: kept up to date while it is open, so losses and morale show as they happen. */
 function unitCard(i: number): void {
   if (!snap) return;
+  if (equipFor === snap.id[i]) { equipCard(i); return; }
   const k = snap.kind[i] as number, str = snap.str[i] as number, mor = snap.mor[i] as number, dug = snap.dug[i] as number;
   const status = mor <= BROKEN ? 'Broken: it no longer fights and needs rest.' : snap.state[i] === 2 ? 'No open road to the destination (a blown bridge, a pass closed by snow, or an island).' : snap.state[i] === 1 ? 'On the move.' : dug > 1.02 ? `Holding and digging in: defence x${dug.toFixed(2)} (up to x1.8 after 2 hours still).` : 'Waiting for orders.';
   const env = snap.env[i] as number, lift = snap.lift[i] as number, xcK = (k === 2 ? XC_FOOT : XC_VEHICLE)[env] ?? 1;
@@ -676,7 +735,7 @@ function unitCard(i: number): void {
   const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
   const xcBtn = canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '';
   const tb = transportBits(snap, i);
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i) + emitBtn(snap, i));
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
 }
 function unitTap(sx: number, sy: number, node: number): void {
   if (intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }

@@ -6,6 +6,7 @@ import { contactsOf } from './sense.js';
 import { placesTick } from './places.js';
 import { ammoAttack, AMMO_PER_SWEEP, PARTS_PER_DAMAGE } from './supply.js';
 import { hit, isOut, WEAPONS } from './systems.js';
+import { defMul, moraleMul, blastMul } from './modules.js';
 import type { World } from './world.js';
 
 export const ENGAGE_M = 3000;
@@ -73,9 +74,9 @@ export function engage(w: World): void {
       const d = Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) || 1; vx += ((w.x[u] as number) - ex) / d; vy += ((w.y[u] as number) - ey) / d;
     }
     const per = dmg / Math.max(1, foes.length) * Math.min(foes.length, 3); // a crowd adds fire but with diminishing returns
-    const taken = per / ((DEF[k] as number) * dugIn(w, e));
+    const taken = per / ((DEF[k] as number) * dugIn(w, e) * defMul(w, e));
     const spread = 1 - Math.hypot(vx, vy) / foes.length; // 0: all enemies on one side, towards 1: surrounded
-    spreadOf[e] = spread; loss[e] = taken * ENGAGE_EVERY; mloss[e] = taken * ENGAGE_EVERY * MORALE_PER_STR * (1 + 1.5 * spread);
+    spreadOf[e] = spread; loss[e] = taken * ENGAGE_EVERY; mloss[e] = taken * ENGAGE_EVERY * MORALE_PER_STR * (1 + 1.5 * spread) * moraleMul(w, e);
   }
   placesTick(w, loss, ENGAGE_EVERY);
   for (let i = 0; i < n; i++) { if (fired[i]) w.ammo[i] = Math.max(0, (w.ammo[i] as number) - AMMO_PER_SWEEP); if (loss[i]) w.parts[i] = Math.max(0, (w.parts[i] as number) - (loss[i] as number) * PARTS_PER_DAMAGE); }
@@ -128,7 +129,7 @@ export function detonate(w: World): void {
     const mx = w.x[m] as number, my = w.y[m] as number;
     for (let i = 0; i < w.count; i++) {
       if (i === m || !alive(w, i) || w.owner[i] === w.owner[m] || isAir(w.kind[i] as number)) continue;
-      if (Math.hypot((w.x[i] as number) - mx, (w.y[i] as number) - my) <= BLAST_M) { w.str[i] = Math.max(0, (w.str[i] as number) - BLAST_DAMAGE); w.mor[i] = Math.max(0, (w.mor[i] as number) - BLAST_DAMAGE); }
+      if (Math.hypot((w.x[i] as number) - mx, (w.y[i] as number) - my) <= BLAST_M) { const b = BLAST_DAMAGE * blastMul(w, i); w.str[i] = Math.max(0, (w.str[i] as number) - b); w.mor[i] = Math.max(0, (w.mor[i] as number) - b); }
     }
     if (w.nav) for (const [node, p] of w.places) if (Math.hypot((w.nav.nodeX[node] as number) - mx, (w.nav.nodeY[node] as number) - my) <= PLACE_BLAST_M) p.integrity = Math.max(0, p.integrity - PLACE_BLAST_INTEGRITY);
     w.str[m] = 0;

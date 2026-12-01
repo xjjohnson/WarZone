@@ -43,6 +43,10 @@ export type Command =
   | { type: 'fallback'; unit: number; percent: number }
   /** Emission posture of a unit: 0 Silent (radar off, radio silent, harder to see), 1 Normal, 2 Active (full radar power, easier to find). */
   | { type: 'emit'; unit: number; posture: number }
+  /** Fit a module into a slot (module 0 removes what is there) at a city, military base or port the unit's nation holds; pays at once. */
+  | { type: 'fit'; unit: number; slot: number; module: number }
+  /** Switch an aircraft's loadout preset at an airfield; takes rearm time. */
+  | { type: 'loadout'; unit: number; preset: number }
   /** Hand a place you hold to another nation for nothing. */
   | { type: 'cede'; owner: number; node: number; to: number }
   /** Set a nation's treasury in millions (starting money and sandbox tuning until the economy arrives). */
@@ -104,6 +108,8 @@ export interface Snapshot {
   emit: Uint8Array; link: Uint8Array; waiting: Uint16Array;
   /** Per unit, 4 numbers: game hours of repair left on Sensors, Weapons, Mobility, Comms (0 working). */
   disabled: Float32Array;
+  /** Equipment: modules (2 per unit, 0 empty), loadout preset, hours left of a refit, the slot it is for (-1 a loadout) and the module or preset coming. */
+  mods: Uint8Array; load: Uint8Array; fitHours: Float32Array; fitSlot: Int8Array; fitMod: Uint8Array;
   /** Edges blown so far. */
   blown: number[];
   hash: string;
