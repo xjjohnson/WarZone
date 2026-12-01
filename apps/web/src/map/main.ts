@@ -344,10 +344,12 @@ function drawUnits(): void {
     if (!fresh) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(ageText(age), x, y + 20); ctx.fillText(ageText(age), x, y + 20); }
     ctx.globalAlpha = 1;
   }
-  const selIdx = snap.id.indexOf(selUnit);
+  const selIdx = snap.id.indexOf(selUnit), at = markerLayout(snap);
   for (let i = 0; i < snap.count; i++) {
-    const x = X(snap.pos[i * 2] as number), y = Y(snap.pos[i * 2 + 1] as number);
+    const x = at[i * 2] as number, y = at[i * 2 + 1] as number, x0 = X(snap.pos[i * 2] as number), y0 = Y(snap.pos[i * 2 + 1] as number);
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    // a marker pushed aside to keep a crowd tappable keeps a thin line to where the unit really is
+    if (x !== x0 || y !== y0) { ctx.strokeStyle = '#fffc'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x0, y0, 2.5, 0, 7); ctx.fill(); }
     ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selIdx ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 70 || (snap.fuel[i] as number) < 15 ? '#ffb020' : '#fff'; ctx.lineWidth = i === selIdx ? 3.5 : 2.5;
     ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.stroke();
     { const st = snap.str[i] as number; if (st < 99.5) { ctx.strokeStyle = st > 50 ? '#3ccf6e' : st > 25 ? '#f2b631' : '#ef4b3c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + (2 * Math.PI * st) / 100); ctx.stroke(); } }
@@ -356,6 +358,28 @@ function drawUnits(): void {
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
   }
 }
+/**
+ * Screen positions for unit markers. Units closer than CROWD_PX on screen are gathered and fanned out on a small ring
+ * around their middle, so every marker in a crowd (a town with several units) can be tapped on a phone.
+ */
+const CROWD_PX = 22;
+function markerLayout(s: Snapshot): Float32Array {
+  const n = s.count, out = new Float32Array(n * 2), group: number[][] = [], gx: number[] = [], gy: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = X(s.pos[i * 2] as number), y = Y(s.pos[i * 2 + 1] as number); out[i * 2] = x; out[i * 2 + 1] = y;
+    let k = 0;
+    for (; k < group.length; k++) if (Math.hypot(x - (gx[k] as number), y - (gy[k] as number)) < CROWD_PX) break;
+    if (k === group.length) { group.push([i]); gx.push(x); gy.push(y); } else (group[k] as number[]).push(i);
+  }
+  group.forEach((m, k) => {
+    if (m.length < 2) return;
+    const cx = m.reduce((a, i) => a + (out[i * 2] as number), 0) / m.length, cy = m.reduce((a, i) => a + (out[i * 2 + 1] as number), 0) / m.length, r = Math.max(16, (m.length * 22) / (2 * Math.PI));
+    m.forEach((i, j) => { const t = -Math.PI / 2 + (j * 2 * Math.PI) / m.length; out[i * 2] = cx + Math.cos(t) * r; out[i * 2 + 1] = cy + Math.sin(t) * r; });
+    void k;
+  });
+  return out;
+}
+
 /** Green lines on roads within reach of a depot (road distance 250 km, avoiding blown and snow-closed edges). */
 function drawSupply(s: Snapshot): void {
   const key = `${s.depots.join(',')}|${s.blown.join(',')}|${s.closed.join(',')}`;
@@ -386,9 +410,11 @@ function unitCard(i: number): void {
   showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}${envRow}</table><span class="k">${status} Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, xcBtn);
 }
 function unitTap(sx: number, sy: number, node: number): void {
-  if (snap) for (let i = 0; i < snap.count; i++) {
-    if (Math.hypot(X(snap.pos[i * 2] as number) - sx, Y(snap.pos[i * 2 + 1] as number) - sy) < 24) { selUnit = snap.id[i] as number; unitCard(i); dirty = true; return; }
-  }
+  const at = snap ? markerLayout(snap) : null;
+  // the nearest marker within reach wins, so a tap in a crowd picks the one under the finger
+  let hit = -1, hd = 24;
+  if (snap && at) for (let i = 0; i < snap.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
+  if (snap && hit >= 0) { selUnit = snap.id[hit] as number; unitCard(hit); dirty = true; return; }
   if (xcMode && selUnit >= 0 && snap && snap.id.indexOf(selUnit) >= 0) {
     // across country: straight to the tapped point at the speed the ground allows
     const x = (sx - W / 2) / cam.scale + cam.cx, y = cam.cy - (sy - H / 2) / cam.scale;
@@ -413,7 +439,7 @@ function unitTap(sx: number, sy: number, node: number): void {
     post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node } });
     const r = from >= 0 ? findRoute(g, adj, from, node, new Set([...snap.blown, ...snap.closed])) : null;
     if (!r) showCard('<h3>No route</h3><span class="k">There is no open road to that place: a bridge may be blown, a pass closed by snow, or the place is on an island. The unit waits where it is (red ! on its marker).</span>');
-    else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row('Drive time at 1:1', hmin(secs))}</table><span class="k">Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
+    else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row(kind === 2 ? 'Marching time at 1:1' : 'Drive time at 1:1', hmin(secs))}</table><span class="k">${kind === 2 ? 'On foot at about 5 km/h without rest. ' : ''}Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
     dirty = true; return;
   }
   if (kindSel === KINDS.length) { post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">Units within 250 km of it by open road are supplied. Turn on Supply to see the reach.</span>'); return; }
