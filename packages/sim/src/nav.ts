@@ -7,6 +7,8 @@ export interface Nav {
   edgeFlags?: Uint8Array; nodeElev?: Int16Array;
   /** Optional node kinds (city, town, port, airfield...) from the pack; transport aircraft load only at airfields. */
   nodeKind?: Uint8Array;
+  /** Optional population and flags (1 = state capital) of each node; they set a place's tier (design 6.0c). */
+  nodePop?: Uint32Array; nodeFlag?: Uint8Array;
   /** Optional state index of each node (255 none), and the state under any point; home awareness covers held states. */
   nodeState?: Uint8Array;
   stateAt?(x: number, y: number): number;

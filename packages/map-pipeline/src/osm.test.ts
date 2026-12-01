@@ -19,8 +19,11 @@ describe('osm mapping', () => {
     r.add({ id: 'n2', properties: { place: 'town', name: 'Salida', population: '5,800', capital: '4' }, geometry: { type: 'Point', coordinates: [-106, 38.5] } });
     r.add({ id: 'n3', properties: { mountain_pass: 'yes', name: 'Hoosier Pass' }, geometry: { type: 'Point', coordinates: [-106.06, 39.36] } });
     r.add({ id: 'w9', properties: { aeroway: 'aerodrome', name: 'Denver Intl', iata: 'DEN' }, geometry: { type: 'Polygon', coordinates: [[[-104.7, 39.8], [-104.6, 39.8], [-104.6, 39.9], [-104.7, 39.9], [-104.7, 39.8]]] } });
+    r.add({ id: 'w10', properties: { landuse: 'military', name: 'Fort Carson' }, geometry: { type: 'Polygon', coordinates: [[[-104.8, 38.7], [-104.7, 38.7], [-104.7, 38.8], [-104.8, 38.7]]] } });
+    r.add({ id: 'w11', properties: { landuse: 'military', name: 'National Guard Armory' }, geometry: { type: 'Polygon', coordinates: [[[-104.8, 39.7], [-104.79, 39.7], [-104.79, 39.71], [-104.8, 39.7]]] } });
     expect(r.data.lines).toHaveLength(1);
-    expect(r.data.sites.map((s) => s.name).sort()).toEqual(['Denver Intl', 'Salida']); // Fairplay is too small to be a town
+    expect(r.data.sites.find((s) => s.name === 'Fort Carson')?.kind).toBe(6); // a base; the armoury is not
+    expect(r.data.sites.map((s) => s.name).sort()).toEqual(['Denver Intl', 'Fort Carson', 'Salida']); // Fairplay is too small to be a town
     expect(r.data.passes[0]?.name).toBe('Hoosier Pass');
   });
   it('cuts roads where they leave the region', () => {

@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -103,6 +103,9 @@ let view: 'terrain' | 'sat' | 'dash' = 'terrain';
 const homeSet = new Set<number>();
 let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60, sideSel = 0, god = false, showSupply = false;
 let supplyKey = '', supplyEdges: number[] = [];
+/** Intel mode, and who holds each place (design 6.0c), drawn as rings in Intel mode. */
+let intelMode = false, placeOwner = new Map<number, number>();
+const PLACE_CARD = 1 << 20, START_FUNDS = 2000;
 let routeMode = false, routeFrom = -1, route: Route | null = null;
 let selNode = -1, selEdge = -1;
 let dirty = true;
@@ -112,7 +115,7 @@ const css = (): { dark: boolean } => ({ dark: matchMedia('(prefers-color-scheme:
 const CLASS_STYLE: { w: number; col: string; minZ: number }[] = [
   { w: 3.2, col: '#b0302a', minZ: 0 }, { w: 2.2, col: '#d9822b', minZ: 1.3 }, { w: 1.3, col: '#6b5b45', minZ: 2.6 }, { w: 1.6, col: '#3b7ea1', minZ: 0 }, { w: 1, col: '#888', minZ: 3.5 },
 ];
-const KIND_NAME = ['Junction', 'City', 'Town', 'Port', 'Airfield', 'Mountain pass'];
+const KIND_NAME = ['Junction', 'City', 'Town', 'Port', 'Airfield', 'Mountain pass', 'Military base'];
 
 function draw(): void {
   const dark = css().dark, z = zoomF();
@@ -169,6 +172,7 @@ function draw(): void {
     if (kind !== NODE_KIND.pass) { if (crowded(x, y, kind === NODE_KIND.city ? 22 : 16)) continue; markDot(x, y); }
     if (kind === NODE_KIND.pass) { if (z < 0.9 && selNode !== i) continue; tri(x, y, 6); }
     else if (kind === NODE_KIND.airfield) { if (z < 2) continue; ctx.fillStyle = '#556'; ctx.fillRect(x - 3, y - 3, 6, 6); }
+    else if (kind === NODE_KIND.base) { if (z < 1.5) continue; ctx.fillStyle = '#4b5d23'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     else if (kind === NODE_KIND.port) { if (z < 1.5) continue; ctx.fillStyle = '#1b5e8c'; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke(); }
     else {
       if (kind === NODE_KIND.town && z < (pop > 50000 ? 1.4 : 2.6)) continue;
@@ -177,8 +181,9 @@ function draw(): void {
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
     }
     const nm = g.header.names[g.nodeName[i] as number] as string;
-    const showLabel = nm && (kind === NODE_KIND.city || (kind === NODE_KIND.town && z > (pop > 50000 ? 1.8 : 3)) || (kind === NODE_KIND.pass && z > 1.3) || ((kind === NODE_KIND.port || kind === NODE_KIND.airfield) && z > 3.5));
+    const showLabel = nm && (kind === NODE_KIND.city || (kind === NODE_KIND.town && z > (pop > 50000 ? 1.8 : 3)) || (kind === NODE_KIND.pass && z > 1.3) || ((kind === NODE_KIND.port || kind === NODE_KIND.airfield) && z > 3.5) || (kind === NODE_KIND.base && z > 2.5));
     if (showLabel) { const w = ctx.measureText(nm).width + 6; if (free(x, y - 12, w)) { label(nm, x, y - 12, 1); placed.push([x - w / 2, y - 20, x + w / 2, y - 4]); } }
+    if (intelMode && kind !== NODE_KIND.pass) { const o = placeOwner.get(i); if (o !== undefined) { ctx.strokeStyle = o === 0 ? '#1e90ff' : '#d33'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, kind === NODE_KIND.city ? 11 : 8, 0, 7); ctx.stroke(); } }
     if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
   }
   if (routeFrom >= 0) { const x = X(g.nodeX[routeFrom] as number), y = Y(g.nodeY[routeFrom] as number); ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
@@ -218,7 +223,7 @@ function tap(sx: number, sy: number): void {
   for (const i of cand) {
     const k = g.nodeKind[i] as number;
     if (k === NODE_KIND.town && zoomF() < 1.4) continue;
-    if (k === NODE_KIND.airfield && zoomF() < 2 || k === NODE_KIND.port && zoomF() < 1.5 || k === NODE_KIND.pass && zoomF() < 1.2) continue;
+    if (k === NODE_KIND.airfield && zoomF() < 2 || (k === NODE_KIND.port || k === NODE_KIND.base) && zoomF() < 1.5 || k === NODE_KIND.pass && zoomF() < 1.2) continue;
     const d = Math.hypot(X(g.nodeX[i] as number) - sx, Y(g.nodeY[i] as number) - sy);
     if (d < bd) { bd = d; bestN = i; }
   }
@@ -263,6 +268,14 @@ function showCard(html: string, unit = -1, acts = ''): void {
 $('card').addEventListener('click', (e) => {
   const rp = (e.target as HTMLElement).closest<HTMLElement>('[data-rep]');
   if (rp && snap) { const [st, dv] = (rp.dataset['rep'] as string).split(':').map(Number) as [number, number]; post({ kind: 'command', command: { type: 'reputation', nation: 0, state: st, value: Math.max(0, Math.min(100, repFor(snap, st) + dv)) } }); setTimeout(() => intelCard(st), 400); dirty = true; return; }
+  const pl = (e.target as HTMLElement).closest<HTMLElement>('[data-place]');
+  if (pl && snap) {
+    const [act, node, arg] = (pl.dataset['place'] as string).split(':') as [string, string, string], n = Number(node), name = placeName(n);
+    if (act === 'buy') { post({ kind: 'command', command: { type: 'buy', owner: Number(arg), node: n } }); toast(Number(arg) ? `The enemy makes an offer for ${name}: it goes through only if the locals there like them and have turned on you.` : `You buy ${name}.`); }
+    else if (act === 'cede') { post({ kind: 'command', command: { type: 'cede', owner: 0, node: n, to: 1 } }); toast(`You hand ${name} to the enemy.`); }
+    else { const p = placeInfo(snap, n), nation = Number(arg), cur = p ? (nation === 0 ? p.myRep : p.holderRep) : 50; post({ kind: 'command', command: { type: 'placeRep', nation, node: n, value: Math.max(0, Math.min(100, cur + (act === 'up' ? 10 : -10))) } }); }
+    dirty = true; return;
+  }
   const bd = (e.target as HTMLElement).closest<HTMLElement>('[data-board]'); if (bd) { post({ kind: 'command', command: { type: 'board', unit: selUnit, carrier: Number(bd.dataset['board']) } }); toast('Boarding: the transport waits while units load.'); return; }
   if ((e.target as HTMLElement).closest('[data-unload]')) { post({ kind: 'command', command: { type: 'unload', unit: selUnit } }); toast('Unloading: the units step off when it is done.'); return; }
   if ((e.target as HTMLElement).closest('[data-xc]')) { xcMode = !xcMode; const i = snap ? snap.id.indexOf(selUnit) : -1; if (i >= 0) unitCard(i); return; }
@@ -299,7 +312,9 @@ function startSim(): void {
   sim.onmessage = (ev: MessageEvent<FromWorker>): void => {
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true;
-    if (cardFor >= 0 && !$('card').hidden) { const i = snap.id.indexOf(cardFor); if (i >= 0) unitCard(i); }
+    placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
+    if (cardFor >= PLACE_CARD && !$('card').hidden) placeCard(cardFor - PLACE_CARD);
+    else if (cardFor >= 0 && !$('card').hidden) { const i = snap.id.indexOf(cardFor); if (i >= 0) unitCard(i); }
     for (const r of snap.reports) { const key = `${r.tick}:${r.unit}`; if (seenReports.has(key)) continue; seenReports.add(key); if (snap.tick - r.tick < 20) toast(`${r.owner === 0 ? 'Your' : 'Enemy'} ${(KINDS[r.kind]?.name ?? 'unit').toLowerCase()} ${r.reason === 'destroyed' ? 'was destroyed' : r.reason === 'flanked' ? 'was flanked and broke' : r.reason === 'out of supply' ? 'broke, out of supply' : 'broke under fire'}`); }
     const s = snap.seconds, h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     $('clk').textContent = `${dateText(snap.day)} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
@@ -395,7 +410,7 @@ function markerLayout(s: Snapshot): Float32Array {
 
 /** State cells for home awareness, built once the graph is loaded. */
 const sg: StateGrid | null = makeStateGrid(g.nodeX, g.nodeY, g.nodeState);
-let intelKey = '', intelImg: HTMLCanvasElement | null = null, tintImg: HTMLCanvasElement | null = null, intelMode = false;
+let intelKey = '', intelImg: HTMLCanvasElement | null = null, tintImg: HTMLCanvasElement | null = null;
 const repFor = (s: Snapshot, st: number): number => s.rep.find((r) => r[0] === st)?.[1] ?? (s.held.includes(st) ? REP_HOME : REP_ABROAD);
 /** Intel quality of a state for the viewer: 2 clear, 1 hazy, 0 grey (or abroad, where it stays fogged). */
 const clarity = (s: Snapshot, st: number): number => (!s.held.includes(st) ? 0 : repFor(s, st) >= REP_CLEAR ? 2 : repFor(s, st) >= REP_HAZY ? 1 : 0);
@@ -427,6 +442,41 @@ function intelCard(st: number): void {
   showCard(`<h3>${name} intel</h3><table>${row('Held by you', mine ? 'Yes' : 'No')}${row('Locals\u2019 reputation of you', `${r} / 100`)}</table><span class="k">${what} ${next}</span>
     <h4>What raises reputation here</h4><ul class="k"><li>Keep fighting out of its towns, and protect civilians</li><li>Garrison its cities and keep supply flowing</li><li>Rebuild damaged places</li><li>Keep taxes moderate</li></ul><span class="k">These levers arrive with cities and the economy; until then the demo buttons set it.</span>`, -1,
     `<button class="blow" data-rep="${st}:-10">Locals -10</button> <button class="blow" data-rep="${st}:10">Locals +10</button>`);
+}
+
+// ---------- places (design 6.0c) ----------
+const placeTierOf = (n: number): number => tierOf(g.nodeKind[n] as number, g.nodePop[n] as number, g.nodeFlag[n] as number);
+const placeName = (n: number): string => (g.header.names[g.nodeName[n] as number] as string) || 'this place';
+function placeInfo(s: Snapshot, n: number): { owner: number; integrity: number; occ: number; myRep: number; holderRep: number } | null {
+  for (let k = 0; k + 5 < s.places.length; k += 6) if (s.places[k] === n) return { owner: s.places[k + 1] as number, integrity: s.places[k + 2] as number, occ: s.places[k + 3] as number, myRep: s.places[k + 4] as number, holderRep: s.places[k + 5] as number };
+  return null;
+}
+const TIER_WHY = [
+  'A main city of its state: never for sale. It changes hands only by war or a peace deal, and losing it hurts.',
+  'Can be bought when its locals like you (' + BUY_REP + ' or more) and have turned on their holder (below ' + HOLDER_REP + ').',
+  'A small town: cheap to buy on the same rule, and its locals’ view of you sets what you hear within ' + LOCAL_M / 1000 + ' km of it.',
+  'Can be bought like a city. Transport aircraft load only at airfields.',
+  'Can be bought like a city. Ships launch from ports.',
+  'Can be bought like a city. A base is where an army trains and stages.',
+];
+function placeCard(n: number): void {
+  if (!snap) return;
+  const t = placeTierOf(n), p = placeInfo(snap, n), st = g.nodeState[n] as number, pop = g.nodePop[n] as number;
+  const name = placeName(n), owner = p ? p.owner : -1, myRep = p ? p.myRep : repFor(snap, st);
+  const price = priceOf(t, pop, p ? p.integrity : 100, myRep);
+  const why = saleWhy({ tier: t, owner, buyer: 0, buyerRep: myRep, holderRep: p ? p.holderRep : 100, funds: snap.funds, price, occ: p ? p.occ : 0 });
+  const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? 'You' : 'The enemy';
+  const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
+    + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '')
+    + row('Locals’ view of you', `${myRep} / 100`) + (p && owner !== 0 ? row('Their view of the holder', `${p.holderRep} / 100`) : '')
+    + (owner !== 0 && t !== CORE ? row('Price', `$${price}M`) : '') + row('Your treasury', `$${Math.round(snap.funds).toLocaleString()}M`);
+  const note = owner === 0
+    ? (t === CORE ? 'One of your core cities.' : `Yours. If its locals turn on you (below ${HOLDER_REP}) and like the enemy (${BUY_REP} or more), the enemy can buy it away. Handing an unhappy place over can cost less than holding it down.`)
+    : owner < 0 ? 'Nobody holds it, so there is no one to buy it from.' : why ? `Not for sale to you: ${why}` : `For sale: $${price}M${myRep > BUY_REP ? ', with a discount because the locals like you' : ''}. Buying is lawful: it does not revolt back to the seller.`;
+  const acts = (owner > 0 && t !== CORE ? `<button class="blow" data-place="buy:${n}:0"${why ? ' disabled' : ''}>Buy for $${price}M</button> ` : '')
+    + (owner === 0 && t !== CORE ? `<button class="blow" data-place="cede:${n}:0">Hand to enemy</button> <button class="blow" data-place="buy:${n}:1">Enemy offers to buy</button> ` : '')
+    + (p ? `<br><span class="k">Demo:</span> <button class="blow" data-place="down:${n}:0">You -10</button> <button class="blow" data-place="up:${n}:0">You +10</button>` + (owner !== 0 ? ` <button class="blow" data-place="down:${n}:${owner}">Holder -10</button> <button class="blow" data-place="up:${n}:${owner}">Holder +10</button>` : ` <button class="blow" data-place="down:${n}:1">Enemy -10</button> <button class="blow" data-place="up:${n}:1">Enemy +10</button>`) : '');
+  showCard(`<h3>${name}</h3><table>${rows}</table><span class="k">${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}</span>`, PLACE_CARD + n, acts);
 }
 
 /** Snapshot indices of the units aboard the carrier with this id. */
@@ -487,6 +537,7 @@ function unitCard(i: number): void {
   showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn);
 }
 function unitTap(sx: number, sy: number, node: number): void {
+  if (intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }
   if (intelMode && sg) { intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
   const at = snap ? markerLayout(snap) : null;
   // the nearest marker within reach wins, so a tap in a crowd picks the one under the finger
@@ -524,7 +575,7 @@ function unitTap(sx: number, sy: number, node: number): void {
   if (isAir(kindSel) || isShip(kindSel)) post({ kind: 'command', command: { type: 'spawn', owner: sideSel, x: g.nodeX[node] as number, y: g.nodeY[node] as number, kind: kindSel } });
   else post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
   // demo: each side holds the state of the first place it puts a unit in
-  { const st = g.nodeState[node] as number; if (st !== NO_STATE && !homeSet.has(sideSel)) { homeSet.add(sideSel); post({ kind: 'command', command: { type: 'hold', owner: sideSel, state: st, held: true } }); toast(`${sideSel ? 'The enemy holds' : 'You hold'} ${g.header.states[st]}: ${sideSel ? 'it sees' : 'you see'} every unit there. Tap Intel to check.`); } }
+  { const st = g.nodeState[node] as number; if (st !== NO_STATE && !homeSet.has(sideSel)) { homeSet.add(sideSel); post({ kind: 'command', command: { type: 'hold', owner: sideSel, state: st, held: true } }); post({ kind: 'command', command: { type: 'funds', owner: sideSel, value: START_FUNDS } }); toast(`${sideSel ? 'The enemy holds' : 'You hold'} ${g.header.states[st]} and its towns, with $${START_FUNDS.toLocaleString()}M to spend: ${sideSel ? 'it sees' : 'you see'} every unit there. Tap Intel to check, or to buy towns.`); } }
   showCard(`<h3>${KINDS[kindSel]?.name} placed${sideSel ? ' (enemy)' : ''}</h3><span class="k">${sideSel && !god ? 'Enemy units are hidden by fog: turn on All to see and order them, or find them with your own units. ' : ''}Tap a unit, then tap a destination.</span>`);
 }
 $('units').addEventListener('click', () => {
@@ -546,7 +597,7 @@ document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) 
 moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
 $('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
-$('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard('<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Tap an area to see why and what would improve it. Tap Intel again to go back to orders.</span>'); else $('card').hidden = true; });
+$('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard('<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>'); else $('card').hidden = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
 $('god').addEventListener('click', () => { god = !god; $('god').classList.toggle('on', god); post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; });
 

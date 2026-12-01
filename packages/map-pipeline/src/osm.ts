@@ -90,8 +90,13 @@ export class OsmReader {
       return;
     }
     if (t['aeroway'] === 'aerodrome' && name && (t['iata'] || t['military'] === 'airfield')) { this.data.sites.push({ p, kind: NODE_KIND.airfield, name, pop: 0, flag: 0, state: st }); return; }
+    // military bases (design 6.0c: they can be bought): named installations, not armouries or offices
+    if (name && (t['military'] === 'base' || t['military'] === 'barracks' || t['landuse'] === 'military') && BASE_NAME.test(name) && !NOT_BASE.test(name)) { if (this.data.sites.some((x) => x.kind === NODE_KIND.base && x.name === name)) return; this.data.sites.push({ p, kind: NODE_KIND.base, name, pop: 0, flag: 0, state: st }); return; }
     if (name && (t['harbour'] === 'yes' || t['landuse'] === 'port' || t['industrial'] === 'port' || t['military'] === 'naval_base')) this.data.sites.push({ p, kind: NODE_KIND.port, name, pop: 0, flag: 0, state: st });
   }
 }
+
+const BASE_NAME = /\b(Fort|Base|Camp|Army|AFB|Air Force|Naval|Navy|Marine|Arsenal|Depot|Proving Ground|Joint|Barracks|Range)\b/i;
+const NOT_BASE = /Armory|Recruit|Reserve Center|Memorial|Museum|Cemetery|Park|Housing|School|Golf/i;
 
 export { fromMerc };

@@ -178,7 +178,7 @@ sites.forEach((s, si) => {
   if (!n) return;
   const v = verts[n.id] as V;
   // merge into the road node when it is close and the node is not already a place, keeping the stronger one
-  if (n.d < 2000 && (v.kind === NODE_KIND.junction || v.kind === NODE_KIND.pass) && s.kind !== NODE_KIND.airfield && s.kind !== NODE_KIND.port) {
+  if (n.d < 2000 && (v.kind === NODE_KIND.junction || v.kind === NODE_KIND.pass) && s.kind !== NODE_KIND.airfield && s.kind !== NODE_KIND.port && s.kind !== NODE_KIND.base) {
     v.kind = s.kind; v.name = s.name; v.pop = s.pop; v.flag |= s.flag; v.state = s.state; placeVert.set(si, n.id); v.end = true;
   } else access.push({ site: si, vertex: n.id, d: n.d });
 });
