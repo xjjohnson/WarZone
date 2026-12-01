@@ -4,10 +4,11 @@ import { rebuildBlocked } from './supply.js';
 import type { Contact } from './sense.js';
 
 /** Current save schema. Bump it when the layout changes and add MIGRATE[old] that upgrades one step. */
-export const SAVE_V = 5;
+export const SAVE_V = 6;
 /** v1 had only free-moving demo units; v2 adds road units and blown edges. */
 export const MIGRATE: Record<number, (s: SaveData) => SaveData> = {
   /** v3 had no supply state; start every unit full and the game date at December 1. */
+  5: (s) => ({ ...s, v: 6, str: s.x.map(() => 100), mor: s.x.map(() => 100), still: s.x.map(() => 0) }),
   4: (s) => ({ ...s, v: 5, alt: s.x.map(() => 0) }),
   3: (s) => ({ ...s, v: 4, fuel: s.x.map(() => 100), sup: s.x.map(() => 100), workEdge: s.x.map(() => -1), workLeft: s.x.map(() => 0), depots: [], opened: [], startDay: 335 }),
   /** v2 had no contact lists. */
@@ -28,7 +29,7 @@ export interface SaveData {
   blown: number[];
   /** Contact lists, one entry per nation: [nation, contacts]. */
   contacts: [number, Contact[]][];
-  alt: number[];
+  alt: number[]; str: number[]; mor: number[]; still: number[];
   fuel: number[]; sup: number[]; workEdge: number[]; workLeft: number[];
   depots: [number, number][]; opened: number[]; startDay: number;
   /** Checksum of the map pack the road units were on, so a different map is noticed. */
@@ -37,7 +38,7 @@ export interface SaveData {
 
 export function toSave(w: World, build = 'dev'): SaveData {
   const f = (a: Float32Array | Int32Array | Uint8Array): number[] => Array.from(a.subarray(0, w.count));
-  return { v: SAVE_V, build, seed: w.seed, tick: w.tick, rng: w.rng.state(), count: w.count, x: f(w.x), y: f(w.y), tx: f(w.tx), ty: f(w.ty), owner: f(w.owner), kind: f(w.kind), node: f(w.node), dest: f(w.dest), leg: f(w.leg), along: f(w.along), routes: w.routes.slice(0, w.count), blown: [...w.blown].sort((a, b) => a - b), alt: f(w.alt), fuel: f(w.fuel), sup: f(w.sup), workEdge: f(w.workEdge), workLeft: f(w.workLeft), depots: w.depots.map((d) => [d[0], d[1]] as [number, number]), opened: [...w.opened].sort((a, b) => a - b), startDay: w.startDay, contacts: [...w.contacts].map(([o, m]) => [o, [...m.values()]] as [number, Contact[]]) };
+  return { v: SAVE_V, build, seed: w.seed, tick: w.tick, rng: w.rng.state(), count: w.count, x: f(w.x), y: f(w.y), tx: f(w.tx), ty: f(w.ty), owner: f(w.owner), kind: f(w.kind), node: f(w.node), dest: f(w.dest), leg: f(w.leg), along: f(w.along), routes: w.routes.slice(0, w.count), blown: [...w.blown].sort((a, b) => a - b), alt: f(w.alt), str: f(w.str), mor: f(w.mor), still: f(w.still), fuel: f(w.fuel), sup: f(w.sup), workEdge: f(w.workEdge), workLeft: f(w.workLeft), depots: w.depots.map((d) => [d[0], d[1]] as [number, number]), opened: [...w.opened].sort((a, b) => a - b), startDay: w.startDay, contacts: [...w.contacts].map(([o, m]) => [o, [...m.values()]] as [number, Contact[]]) };
 }
 
 /** Why a save cannot load, or null. */
@@ -59,7 +60,7 @@ export function fromSave(s: SaveData): World {
   w.kind.set(d.kind); w.node.set(d.node); w.dest.set(d.dest); w.leg.set(d.leg); w.along.set(d.along);
   d.routes.forEach((r, i) => { w.routes[i] = r; });
   w.blown = new Set(d.blown);
-  w.alt.set(d.alt); w.fuel.set(d.fuel); w.sup.set(d.sup); w.workEdge.set(d.workEdge); w.workLeft.set(d.workLeft);
+  w.alt.set(d.alt); w.str.set(d.str); w.mor.set(d.mor); w.still.set(d.still); w.fuel.set(d.fuel); w.sup.set(d.sup); w.workEdge.set(d.workEdge); w.workLeft.set(d.workLeft);
   w.depots = d.depots.map((x) => [x[0], x[1]] as [number, number]); w.opened = new Set(d.opened); w.startDay = d.startDay;
   w.supplyDirty = true; w.dayKey = -1;
   rebuildBlocked(w);

@@ -13,3 +13,4 @@ export { SAVE_V, MIGRATE, toSave, fromSave, saveWhy, encodeSave, decodeSave } fr
 export type { SaveData } from './save.js';
 export type { Command, Snapshot, ToWorker, FromWorker } from './protocol.js';
 export { SUPPLY_KM, SUPPLY_EVERY, PASS_CLOSE_M, WORK_TICKS, ENGINEER, dayOfYear, winter, inSupply, burnPerM } from './supply.js';
+export { engage, ENGAGE_M, RATE, BROKEN, ENTRENCH_TICKS, ENTRENCH_MAX, alive, broken, dugIn } from './combat.js';

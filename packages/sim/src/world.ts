@@ -2,6 +2,7 @@ import { createRng, type Rng } from './rng.js';
 import type { Command, Snapshot } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
 import { edgeSpeedMs, pointOnEdge, KINDS, AIR, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
+import { engage, ENGAGE_EVERY } from './combat.js';
 import { sense, SENSE_EVERY, type Contact } from './sense.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, SUPPLY_EVERY, ENGINEER } from './supply.js';
 
@@ -44,6 +45,8 @@ export interface World {
   sup: Float32Array;
   /** Aircraft altitude in metres above sea level (0 for ground units). Saved. */
   alt: Float32Array;
+  /** Combat (design 3.1): strength and morale 0 to 100, ticks standing still (for entrenching). Saved. */
+  str: Float32Array; mor: Float32Array; still: Int32Array;
   workEdge: Int32Array;
   workLeft: Int32Array;
   depots: [number, number][];
@@ -69,7 +72,7 @@ export function createWorld(seed: number): World {
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
-    alt: new Float32Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
+    alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
     depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(),
   };
 }
@@ -170,6 +173,7 @@ export function step(w: World): void {
   seasonUpdate(w);
   workTick(w);
   if (w.tick % SUPPLY_EVERY === 0) supplyTick(w);
+  if (w.tick % ENGAGE_EVERY === 0) engage(w);
   if (w.tick % SENSE_EVERY === 0) sense(w);
   w.tick++;
 }
@@ -204,7 +208,7 @@ export function unitPos(w: World, u: number): [number, number] {
 export function hashWorld(w: World): string {
   const head = new Int32Array([w.tick, w.count, w.rng.state() | 0, w.queue.length]);
   let h = fnv1a(new Uint8Array(head.buffer));
-  for (const a of [w.x, w.y, w.tx, w.ty, w.owner, w.node, w.dest, w.leg, w.along, w.alt]) h = fnv1a(new Uint8Array(a.buffer, 0, w.count * 4), h);
+  for (const a of [w.x, w.y, w.tx, w.ty, w.owner, w.node, w.dest, w.leg, w.along, w.alt, w.str, w.mor, w.still]) h = fnv1a(new Uint8Array(a.buffer, 0, w.count * 4), h);
   h = fnv1a(Uint8Array.from(w.kind.subarray(0, w.count)), h);
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
   h = fnv1a(new Uint8Array(Int32Array.from([w.startDay, ...w.depots.flat(), -7, ...[...w.opened].sort((a, b) => a - b)]).buffer), h);
@@ -219,7 +223,7 @@ export function hashWorld(w: World): string {
  */
 export function snapshot(w: World, viewer = 0): Snapshot {
   const ids: number[] = [];
-  for (let i = 0; i < w.count; i++) if (viewer < 0 || w.owner[i] === viewer) ids.push(i);
+  for (let i = 0; i < w.count; i++) if ((viewer < 0 || w.owner[i] === viewer) && (w.str[i] as number) > 0) ids.push(i);
   const n = ids.length, pick = <T extends { [i: number]: number }>(a: T): number[] => ids.map((i) => a[i] as number);
   const contacts = viewer < 0 ? [] : [...(w.contacts.get(viewer)?.values() ?? [])].map((c) => ({ ...c }));
   return {

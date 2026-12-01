@@ -48,13 +48,13 @@ export function sense(w: World): void {
   }
   for (let o = 0; o < n; o++) {
     const ok = KINDS[w.kind[o] as number];
-    if (!ok || ok.sight <= 0) continue;
+    if (!ok || ok.sight <= 0 || (w.str[o] as number) <= 0) continue;
     const ox = w.x[o] as number, oy = w.y[o] as number, owner = w.owner[o] as number;
     const cx = Math.floor(ox / CELL), cy = Math.floor(oy / CELL);
     const reach = Math.ceil(ok.sight / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number);
     for (let gx = -reach; gx <= reach; gx++) for (let gy = -reach; gy <= reach; gy++) for (const t of grid.get(key(cx + gx, cy + gy)) ?? []) {
       const to = w.owner[t] as number;
-      if (to === owner) continue;
+      if (to === owner || (w.str[t] as number) <= 0) continue;
       const tk = KINDS[w.kind[t] as number];
       if (!tk || (airOnly && !isAir(w.kind[t] as number))) continue;
       const tn0 = w.node[t] as number, hide = !w.routes[t] && tn0 >= 0 && w.nav?.rugged ? 1 - CANYON_HIDE * w.nav.rugged(tn0) : 1;
