@@ -1,0 +1,8 @@
+.bench { max-width: 640px; margin: 0 auto; padding: 16px; }
+#stage { position: relative; height: 340px; background: #0b1424; border-radius: 10px; overflow: hidden; margin: 12px 0; touch-action: none; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.ok { color: #2e9d5b; font-weight: 700; } .mid { color: #c28a12; font-weight: 700; } .bad { color: #d4442e; font-weight: 700; }
+pre { white-space: pre-wrap; word-break: break-word; font-size: .75rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; user-select: all; }
+h1 { font-size: 1.6rem; }

@@ -3,6 +3,15 @@
   "version": "2.0.0-dev",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
-  "dependencies": { "@frontline/sim": "*", "@frontline/data": "*" }
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@frontline/data": "*",
+    "@frontline/sim": "*",
+    "maplibre-gl": "^5.24.1",
+    "pixi.js": "^8.23.0"
+  }
 }

@@ -671,6 +671,10 @@ A new nation starts with sensible default postures so the game is playable at on
 - A **minimap** in the top left corner with a view box showing the current screen area.
 - A **mission objective banner** at the top.
 - **Build popovers** over a factory showing the unit options with cost and level, which matches the structure radial and train menus in section 16.7.
+**Decision (Justin, 2026-12-01): hybrid controls.**
+- On the **strategic map**, orders use planner-style controls: tap an army, tap a destination, see an ETA and fuel preview, then confirm. This suits true 1:1 time, where marches take hours.
+- When armies make **contact**, the contact shows a **Zoom to battle** button that opens the real-time battlefield view (the Art of War 3 style controls above: tap to select, tap to move, Select all, minimap). Time drops to 1:1 inside the battlefield view and is restored to the previous speed on exit. Battles can also be left to auto-resolve.
+- Mockup: https://claude.ai/artifact/2mduN6CtjvZGZ23aiZCZ7e
 This is a design input only. The build plan is unchanged: these controls inform the orders UI (Phase 6) and the last-stand tactical view, and the minimap is a candidate for the world map HUD.
 
 ### 16.5 Onboarding
