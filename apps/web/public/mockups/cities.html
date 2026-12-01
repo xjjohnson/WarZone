@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frontline V2 Cities and Economy Mockups</title>
+<style>
+:root{--bg:#eef1ee;--fg:#15201a;--muted:#566960;--card:#fff;--line:#d2dbd5;--accent:#1d6b47;--accent-fg:#fff;
+--g0:#0a100d;--g1:#111a16;--g2:#192520;--gl:#2a3b32;--gt:#e8f1ec;--gd:#8ea599;--gold:#f2b83b;--blue:#4aa8ff;--red:#ff5d4f;--grn:#55e08c;--steel:#9db3c4;--amber:#ffa43a;
+--f:'Barlow Semi Condensed','Segoe UI',system-ui,sans-serif;--m:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0a100d;--fg:#e4ede7;--muted:#8da297;--card:#121b16;--line:#24332b;--accent:#5fcf8f;--accent-fg:#06130c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 var(--f);padding:20px 16px 48px}
+.wrap{max-width:1100px;margin:auto}
+h1{font-size:30px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.02em}
+.lede{color:var(--muted);margin:0 0 14px;max-width:60ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;font:600 15px var(--f);text-transform:uppercase;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;border-radius:6px;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stage{display:flex;flex-wrap:wrap;gap:24px 32px;justify-content:center;align-items:flex-start}
+.notes{flex:1 1 280px;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.notes h2{margin:0 0 6px;font-size:22px;text-transform:uppercase}
+.notes p{color:var(--muted);margin:0 0 8px}.notes ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.q{margin-top:28px}.q h2{text-transform:uppercase}
+.fig figcaption{font:12px var(--m);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 4px}
+.fig{margin:0}
+.phone{position:relative;width:360px;height:740px;border-radius:34px;overflow:hidden;background:var(--g0);color:var(--gt);font-size:13px;box-shadow:0 0 0 9px #161e1a,0 0 0 10px #34453c,0 16px 36px rgba(0,0,0,.35);user-select:none}
+.phone *{box-sizing:border-box}
+.sys{position:absolute;top:0;left:0;right:0;height:26px;display:flex;justify-content:space-between;padding:6px 20px;font:11px var(--m);color:var(--gd);z-index:30}
+.bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;z-index:20}
+.top{top:30px}.bot{bottom:10px}
+.chip{background:rgba(10,16,13,.82);border:1px solid var(--gl);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.2}
+.chip b{display:block;font-size:13px}
+.btn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;border:1px solid var(--gl);background:rgba(25,37,32,.92);border-radius:8px;font:600 14px var(--f);text-transform:uppercase;color:var(--gt)}
+.btn.go{background:var(--grn);color:#06130c;border-color:var(--grn)}.btn.red{background:var(--red);color:#1a0604;border-color:var(--red)}.btn.gold{background:var(--gold);color:#1a1200;border-color:var(--gold)}
+.sv{position:absolute;inset:0;width:100%;height:100%}
+.mini{position:absolute;left:8px;top:72px;width:84px;height:84px;border:1px solid var(--gl);border-radius:6px;background:#0d1511;z-index:20;overflow:hidden}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:rgba(14,22,18,.96);border-top:1px solid var(--gl);border-radius:16px 16px 0 0;padding:12px;z-index:20}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bar2{height:6px;border-radius:3px;background:#22302a;overflow:hidden}.bar2 i{display:block;height:100%}
+.mut{color:var(--gd)}.mono{font-family:var(--m)}
+table.t{width:100%;border-collapse:collapse;font-size:12px}table.t td,table.t th{padding:5px 4px;border-bottom:1px solid var(--gl);text-align:left}table.t th{color:var(--gd);font-weight:500}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;font:11px var(--m);border:1px solid var(--gl)}
+.sc{overflow-y:auto;position:absolute;inset:26px 0 0 0;padding:10px 12px 24px;scrollbar-width:none}
+@keyframes pulse{50%{opacity:.35}}.pl{animation:pulse 1.2s infinite}
+@keyframes fire{0%{stroke-dashoffset:40}100%{stroke-dashoffset:0}}.tr{stroke-dasharray:6 34;animation:fire 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.pl,.tr{animation:none}}
+</style></head><body><div class="wrap">
+<h1>Frontline V2 · Cities, economy, research, market</h1>
+<p class="lede">Design exploration only, no game code. Phone-sized (360×740). Tap a tab. City base, economy, research tree, market.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<main id="main"></main>
+</div>
+<style>.pill{display:inline-block;padding:2px 8px;border-radius:10px;font:11px var(--m);background:#22302a}.card{background:#15201b;border:1px solid var(--gl);border-radius:10px;padding:9px;margin-bottom:8px}.h{font-size:16px;font-weight:700}.btn.s{min-height:38px;font-size:11px;padding:0 2px}.g{color:var(--grn)}.r{color:var(--red)}.a{color:var(--amber)}</style>
+<script>
+const $=s=>document.querySelector(s);
+const ph=i=>`<div class="phone"><div class="sys"><span>9:41</span><span>5G 84%</span></div>${i}</div>`;
+const fig=(c,i)=>`<figure class="fig"><figcaption>${c}</figcaption>${i}</figure>`;
+const notes=(h,p,li)=>`<div class="notes"><h2>${h}</h2><p>${p}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+const bar=(v,c)=>`<div class="bar2"><i style="width:${v*100}%;background:${c||'var(--grn)'}"></i></div>`;
+const resbar=`<div class="bar top"><div class="chip" style="flex:1"><div class="row mono" style="font-size:11px"><span>$ 48.2k <span class="g">+312/h</span></span><span>👥 6.1k</span><span>⛽ 61%</span></div><div class="row" style="margin-top:3px"><span class="mut">Power</span><b>12,480</b></div></div></div>`;
+/* iso building: x,y centre of ground diamond, w half-width, h height */
+const iso=(x,y,w,h,l,c='#3b4f43',lv=1,st='')=>{const d=w*.55;return `<g><path d="M${x} ${y+d}L${x-w} ${y}L${x} ${y-d}L${x+w} ${y}z" fill="#24352b" stroke="#0006"/><path d="M${x-w} ${y}v${-h}L${x} ${y-d-h}v${h+d}z" fill="${c}"/><path d="M${x+w} ${y}v${-h}L${x} ${y-d-h}v${h+d}z" fill="#${'2c3d33'}"/><path d="M${x} ${y+d-h}L${x-w} ${y-h}L${x} ${y-d-h}L${x+w} ${y-h}z" fill="#55705f"/><text x="${x}" y="${y-h+3}" text-anchor="middle" font-size="8" fill="#e8f1ec" font-family="monospace">${l}</text><circle cx="${x+w-6}" cy="${y-h-6}" r="8" fill="#0a100d" stroke="#f2b83b"/><text x="${x+w-6}" y="${y-h-3}" text-anchor="middle" font-size="9" fill="#f2b83b">${lv}</text>${st}</g>`};
+const bubble=(x,y,t,c)=>`<g class="pl"><circle cx="${x}" cy="${y}" r="13" fill="${c}" stroke="#fff" stroke-width="1.5"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" fill="#0a100d" font-weight="700">${t}</text></g>`;
+const ground=()=>`<rect width="360" height="740" fill="#1c2a1f"/><path d="M180 130L340 250L180 420L20 250z" fill="#26382b" stroke="#8ea599" stroke-width="3" stroke-dasharray="10 4"/><path d="M180 420L340 250V300L180 470L20 300V250z" fill="#16231b"/><path d="M180 160L300 250L180 340L60 250z" fill="#2c4030" opacity=".7"/>`;
+const gridL=()=>`<g stroke="#fff2" fill="none">${[0,1,2,3,4].map(i=>`<path d="M${180-60+i*30} ${170+i*15}L${300-60+i*30} ${250+ i*15}"/>`).join('')}</g>`;
+function base(mode){
+ const b=`${iso(180,210,30,28,'COMMAND','#4a3a3a',3)}${iso(110,250,26,22,'BARRACKS','#3b4f43',2)}${iso(250,250,26,22,'MOTOR','#3b4f43',2)}${iso(180,280,26,24,'FACTORY','#3b4f43',2)}${iso(120,300,22,18,'HANGAR','#3b4f43',1)}${iso(240,305,22,18,'RADAR','#3b4f43',1)}${iso(180,345,22,20,'DEPOT','#3b4f43',1)}`;
+ let ov='';
+ if(mode==='radial'){ov=`<g transform="translate(110 232)"><circle r="52" fill="#0a100dcc" stroke="#f2b83b"/>${[['Info',-40,-16],['Upgrade',0,-40],['Train',40,-16],['Move',-26,34],['Sell',26,34]].map(([t,x,y])=>`<g><circle cx="${x}" cy="${y}" r="17" fill="#192520" stroke="#8ea599"/><text x="${x}" y="${y+3}" text-anchor="middle" font-size="8" fill="#e8f1ec">${t}</text></g>`).join('')}</g>`}
+ if(mode==='place'){ov=`<path d="M180 400L210 385L180 370L150 385z" fill="#55e08c55" stroke="#55e08c" stroke-width="2"/><g opacity=".7">${iso(180,385,22,18,'NEW','#55e08c',1)}</g>`}
+ return ph(`<svg class="sv" viewBox="0 0 360 740">${ground()}${gridL()}${b}${bubble(110,205,'$','#f2b83b')}${bubble(250,215,'⛽','#4aa8ff')}${bubble(180,170,'👥','#55e08c')}${ov}
+ <g fill="#9db3c4"><circle cx="150" cy="300" r="2.5"/><circle cx="215" cy="330" r="2.5"/><circle cx="200" cy="255" r="2.5"/></g></svg>${resbar}
+ <div class="bar" style="top:90px;left:8px;right:8px"><div class="chip" style="flex:1"><div class="row"><b>★ Austin · capital</b><span class="pill">Tier 1</span></div><div class="mut" style="font-size:11px">Home safe 6 more days · Garrison 212</div></div></div>
+ ${mode==='place'?`<div class="sheet"><div class="row"><b>Place Radar post</b><span class="mono">$ 2,400</span></div><div class="mut" style="margin:3px 0 8px">Sees 40 km. Needs power 2. Build time 3h.</div><div class="row"><div class="btn red">Cancel</div><div class="btn">Rotate</div><div class="btn go">Confirm</div></div></div>`:`<div class="bar" style="bottom:62px"><div class="btn s">Collect all</div><div class="btn s">Build</div><div class="btn s gold">Deploy out ▸</div></div><div class="bar bot"><div class="btn s">Map</div><div class="btn s" style="background:var(--grn);color:#06130c">Cities</div><div class="btn s">Forces</div><div class="btn s">Economy</div><div class="btn s">Research</div></div>`}`)}
+function town(){return ph(`<div class="sc"><div class="row"><div><div class="h">Pampa · town</div><div class="mut">Tier 3 · pop 17k · menu only</div></div><span class="pill">Texas</span></div>
+<div class="card" style="margin-top:10px"><div class="row"><b>Local opinion of you</b><b class="a">52%</b></div>${bar(.52,'var(--amber)')}<div class="mut" style="font-size:12px;margin-top:4px">Why: aid sent +10, troops stationed +5, high taxes −8.</div></div>
+<div class="card"><b>Buy this town</b><div class="row" style="margin:4px 0"><span class="mut">Price (opinion-adjusted)</span><span class="mono">$ 18,000</span></div><div class="btn s go" style="flex:none">Buy town</div></div>
+<div class="card"><b>Build up</b>${[['Market stall','+$40/h','$ 900'],['Recruiting office','+8 manpower/h','$ 1,500'],['Depot','supply range +20 km','$ 2,200'],['Clinic','wounded recover faster','$ 1,200']].map(r=>`<div class="row" style="padding:5px 0;border-top:1px solid var(--gl)"><div><b>${r[0]}</b><div class="mut" style="font-size:12px">${r[1]}</div></div><div class="btn s" style="flex:none;width:80px">${r[2]}</div></div>`).join('')}</div></div>`)}
+function viewCities(){return `<section class="stage">${fig('Capital base · 2.5D',base('main'))}${fig('Tap a building: radial menu',base('radial'))}${fig('Placement: grid, confirm or cancel',base('place'))}${fig('Town: menu only',town())}${notes('Cities','Matches the city interior design: tilted 2.5D compound, tap-to-collect bubbles, radial menu, grid placement with confirm and cancel.',['Capital is the biggest compound; major cities have their own; towns are menus only.','Collect bubbles feed an uncapped pool.','Deploy out leads to the world map.','Home-state safe timer shown on the capital.'])}</section>`}
+
+function econ(){const rows=[['Taxes (cities)',920,'g'],['Buildings & industry',410,'g'],['Trade (market)',160,'g'],['Unit upkeep',-640,'r'],['Building upkeep',-310,'r'],['Fuel & supply',-228,'r']];
+return fig('Economy overview',ph(`<div class="sc"><div class="row"><span class="h">Economy</span><span class="pill">Net +312/h</span></div><div class="mut" style="margin:2px 0 8px">Money comes only from taxes, buildings and trading. Tap a line for its why.</div>
+<div class="card">${rows.map(r=>`<div class="row" style="padding:5px 0;border-bottom:1px solid var(--gl)"><span>${r[0]}</span><b class="mono ${r[2]}">${r[1]>0?'+':''}${r[1]}</b></div>`).join('')}</div>
+<div class="card"><b>Stocks</b>${[['Cash','$ 48.2k',.7],['Manpower','6.1k',.5],['Fuel','61%',.61],['Supplies','2 days',.3],['Components','340',.4]].map(s=>`<div class="row" style="margin-top:6px"><span style="width:84px">${s[0]}</span><div style="flex:1">${bar(s[2],s[2]<.35?'var(--amber)':'var(--grn)')}</div><span class="mono" style="width:60px;text-align:right">${s[1]}</span></div>`).join('')}</div>
+<div class="card"><b>Tax policy</b><div class="row" style="margin-top:6px"><div class="btn s">Low</div><div class="btn s" style="background:var(--gold);color:#1a1200">Normal</div><div class="btn s">High</div></div><div class="mut" style="font-size:12px;margin-top:4px">High tax: +18% income, local opinion −8, unrest risk in occupied towns.</div></div>
+<div class="card"><b>Why is supplies low?</b><div class="mut" style="font-size:12px">2nd Armour consumes 90/h. Depot Amarillo restocks 60/h. Build another depot or trade for supplies.</div></div></div>`))}
+function viewEcon(){return `<section class="stage">${econ()}${notes('Economy','One screen for income, upkeep and stocks. No pay-to-win: money only from taxes, buildings and trade.',['Every number opens a why.','Tax policy trades income against local opinion.','Warnings name the cause and a fix.'])}</section>`}
+
+function research(){const B=[['Ground',['Armour I','Armour II','Reactive plating']],['Air',['Rotors I','Air defence I','Strike aviation']],['Sensors',['Radar I','Ridge scanning','AWACS']],['Economy',['Trade I','Logistics I','Industry II']]];
+const st=[['done','a'],['now','b'],['lock','c']];
+return fig('Research tree',ph(`<div class="sc"><div class="row"><span class="h">Research</span><span class="pill">12 pts/h</span></div>
+<div class="card" style="border-color:var(--gold)"><div class="row"><b>Now: Armour II</b><span class="mono">62%</span></div>${bar(.62,'var(--gold)')}<div class="mut" style="font-size:12px;margin-top:4px">Armour +10% toughness. Done in 2h 40m. Losing the capital costs 25% progress.</div></div>
+${B.map(b=>`<div class="mut" style="margin:8px 0 4px;letter-spacing:.1em;font-size:11px" class="mono">${b[0].toUpperCase()}</div><div style="display:flex;gap:6px;align-items:center">${b[1].map((t,i)=>`<div class="card" style="flex:1;margin:0;padding:7px;text-align:center;${i==0?'border-color:var(--grn)':i==1?'border-color:var(--gold)':'opacity:.55'}"><div style="font-size:12px"><b>${t}</b></div><div class="mut" style="font-size:10px">${i==0?'✓ done':i==1?'tier 2 · 300':'tier 3 · 600'}</div></div>${i<2?'<span class="mut">›</span>':''}`).join('')}</div>`).join('')}
+<div class="mut" style="font-size:12px;margin-top:10px">Research adds units and bonuses, never rewards that skip play.</div></div>`))}
+function viewRes(){return `<section class="stage">${research()}${notes('Research','Branches with tiers and prerequisites, one project at a time, as in V1.',['Branches: Ground, Air, Sensors, Economy (more as the 58-unit roster lands).','Progress shows its end time and what it grants.','Capital loss costs progress, shown as a warning.'])}</section>`}
+
+function market(){const R=[['Manpower','$ 1.0',+1,'g'],['Supplies','$ 0.8',-3,'r'],['Components','$ 6.2',+4,'g'],['Fuel','$ 2.4',0,'a'],['Electronics','$ 8.0',+2,'g'],['Rare materials','$ 14',-1,'r']];
+return fig('Market',ph(`<div class="sc"><div class="row"><span class="h">Market</span><span class="pill">fee 5% (trade pact)</span></div><div class="mut" style="margin:2px 0 8px">Prices move as you trade. Selling pushes the price down; it drifts back.</div>
+${R.map(r=>`<div class="card"><div class="row"><b>${r[0]}</b><span class="mono ${r[3]}">${r[1]} ${r[2]>0?'▲':r[2]<0?'▼':'—'}</span></div><div class="row mut" style="font-size:12px;margin:3px 0 6px"><span>Stock 340 · +20/h</span><span>Auto-sell above 600</span></div><div class="row"><div class="btn s">Sell 50</div><div class="btn s">Sell 250</div><div class="btn s go">Buy 50</div><div class="btn s">Buy 250</div></div></div>`).join('')}</div>`))}
+function viewMkt(){return `<section class="stage">${market()}${notes('Market','V1 market carried over with a cleaner list.',['Price index per resource with trend arrow.','Quote shown before confirming; fee drops with a trade pact.','Auto-sell level per resource, also while away.'])}</section>`}
+const VIEWS={'Cities':viewCities,'Economy':viewEcon,'Research':viewRes,'Market':viewMkt};
+const names=Object.keys(VIEWS);
+function show(n){$('#main').innerHTML=VIEWS[n]();document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.textContent===n));try{location.hash=encodeURIComponent(n)}catch(e){}}
+$('#tabs').innerHTML=names.map(n=>`<button role="tab">${n}</button>`).join('');
+$('#tabs').onclick=e=>{if(e.target.tagName==='BUTTON')show(e.target.textContent)};
+show(names.find(n=>n===decodeURIComponent(location.hash.slice(1)))||names[0]);
+</script></body></html>
