@@ -3,19 +3,24 @@ export interface Nav {
   nodeX: Float32Array; nodeY: Float32Array;
   edgeA: Uint32Array; edgeB: Uint32Array; edgeLen: Uint32Array; edgeSpeed: Uint8Array; edgeUp: Uint16Array;
   edgeShapeStart: Uint32Array; shapeX: Float32Array; shapeY: Float32Array;
+  /** Optional road attributes: bridge, tunnel and pass flags, and node heights (metres). */
+  edgeFlags?: Uint8Array; nodeElev?: Int16Array;
+  /** Neighbour lists (CSR), built by the host. */
+  adj: { start: Uint32Array; edge: Uint32Array };
   route(from: number, to: number, blocked: ReadonlySet<number>): { nodes: number[]; edges: number[] } | null;
 }
 
 /**
- * Unit kinds: cruise speed cap in km/h on roads and own sight radius in metres (design sections 4 and 6.2).
+ * Unit kinds: cruise speed cap in km/h on roads, own sight radius in metres and fuel range in km on a full tank (design sections 4 and 6.2).
  * `cat` is what an observer learns at Classified level; `decoy` units look like their `cat` until a close recon pass exposes them.
  */
 export const KINDS = [
-  { name: 'Truck column', kmh: 70, sight: 3000, cat: 'logistics', decoy: false },
-  { name: 'Armoured column', kmh: 40, sight: 4000, cat: 'armour', decoy: false },
-  { name: 'Foot patrol', kmh: 5, sight: 2000, cat: 'infantry', decoy: false },
-  { name: 'Recon vehicle', kmh: 80, sight: 10000, cat: 'recon', decoy: false },
-  { name: 'Decoy column', kmh: 40, sight: 0, cat: 'armour', decoy: true },
+  { name: 'Truck column', kmh: 70, sight: 3000, cat: 'logistics', decoy: false, rangeKm: 600 },
+  { name: 'Armoured column', kmh: 40, sight: 4000, cat: 'armour', decoy: false, rangeKm: 300 },
+  { name: 'Foot patrol', kmh: 5, sight: 2000, cat: 'infantry', decoy: false, rangeKm: Infinity },
+  { name: 'Recon vehicle', kmh: 80, sight: 10000, cat: 'recon', decoy: false, rangeKm: 700 },
+  { name: 'Decoy column', kmh: 40, sight: 0, cat: 'armour', decoy: true, rangeKm: Infinity },
+  { name: 'Engineer team', kmh: 50, sight: 2000, cat: 'logistics', decoy: false, rangeKm: 500 },
 ] as const;
 export const CATS = ['logistics', 'armour', 'infantry', 'recon'] as const;
 

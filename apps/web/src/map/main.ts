@@ -1,6 +1,6 @@
 import '../style.css';
 import './map.css';
-import { decodeGraph, buildAdjacency, findRoute, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, reachFrom, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
 import { KINDS, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
@@ -100,7 +100,8 @@ const zoomF = (): number => cam.scale / coverScale;
 
 // ---------- state ----------
 let view: 'terrain' | 'sat' | 'dash' = 'terrain';
-let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60, sideSel = 0, god = false;
+let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60, sideSel = 0, god = false, showSupply = false;
+let supplyKey = '', supplyEdges: number[] = [];
 let routeMode = false, routeFrom = -1, route: Route | null = null;
 let selNode = -1, selEdge = -1;
 let dirty = true;
@@ -247,7 +248,8 @@ function tap(sx: number, sy: number): void {
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 function showCard(html: string): void { const c = $('card'); c.innerHTML = `<button class="x" aria-label="Close">×</button>${html}`; c.hidden = false; }
-$('card').addEventListener('click', (e) => { const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
+$('card').addEventListener('click', (e) => { const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
+  const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
   if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
 $('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
@@ -259,7 +261,7 @@ function showNode(i: number): void {
 const CLASS_NAME = ['Interstate', 'Highway', 'State road', 'Ferry', 'Local access'];
 function showEdge(e: number): void {
   const len = (g.edgeLen[e] as number) / 1000;
-  showCard(`<h3>${CLASS_NAME[g.edgeClass[e] as number]}</h3><table>${row('Length', `${len.toFixed(1)} km`)}${row('Speed', `${g.edgeSpeed[e]} km/h`)}${row('Climb', `${g.edgeUp[e]} m up, ${g.edgeDown[e]} m down`)}${row('Steepest', `${((g.edgeGrade[e] as number) / 10).toFixed(1)} %`)}${row('At 1:1 time', hm(len / (g.edgeSpeed[e] as number)))}${(g.edgeFlags[e] as number) & EDGE_FLAG.pass ? row('Feature', 'Mountain pass') : ''}</table>${unitMode ? `<button class="blow" data-edge="${e}">Blow this segment</button>` : ''}`);
+  showCard(`<h3>${CLASS_NAME[g.edgeClass[e] as number]}</h3><table>${row('Length', `${len.toFixed(1)} km`)}${row('Speed', `${g.edgeSpeed[e]} km/h`)}${row('Climb', `${g.edgeUp[e]} m up, ${g.edgeDown[e]} m down`)}${row('Steepest', `${((g.edgeGrade[e] as number) / 10).toFixed(1)} %`)}${row('At 1:1 time', hm(len / (g.edgeSpeed[e] as number)))}${(g.edgeFlags[e] as number) & EDGE_FLAG.pass ? row('Feature', 'Mountain pass') : ''}${snap?.blown.includes(e) ? row('Status', 'Blown') : snap?.closed.includes(e) ? row('Status', 'Closed by snow') : ''}</table>${unitMode ? `${snap?.blown.includes(e) || snap?.closed.includes(e) ? `<button class="blow" data-work="${e}">Send selected engineers</button> ` : ''}<button class="blow" data-edge="${e}">Blow this segment</button>` : ''}`);
 }
 function showRoute(a: number, b: number): void {
   const nm = (i: number): string => (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number] as string;
@@ -276,15 +278,15 @@ function startSim(): void {
   sim.onmessage = (ev: MessageEvent<FromWorker>): void => {
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true;
-    const s = snap.seconds, d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-    $('clk').textContent = `Day ${d + 1} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
+    const s = snap.seconds, h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    $('clk').textContent = `${dateText(snap.day)} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
   };
   const copy = gbytes.slice(); // the worker decodes its own copy of the road network
   sim.postMessage({ kind: 'init', seed: 1 } satisfies ToWorker);
   sim.postMessage({ kind: 'graph', bytes: copy } satisfies ToWorker, [copy.buffer]);
   post({ kind: 'speed', ratio: simRatio });
 }
-const CAT_LETTER = ['L', 'A', 'I', 'R'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D'];
+const CAT_LETTER = ['L', 'A', 'I', 'R'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E'];
 let fogLayer: HTMLCanvasElement | null = null;
 /** Dim everything the player's units cannot currently see, with a hole around each unit's sight radius. */
 function drawFog(s: Snapshot): void {
@@ -307,7 +309,10 @@ function drawUnits(): void {
   if (!snap) return;
   if (!god) drawFog(snap);
   if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
+  if (showSupply) drawSupply(snap);
+  if (snap.closed.length) { ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 6; ctx.setLineDash([2, 5]); ctx.beginPath(); for (const e of snap.closed) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
   ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const n of snap.depots) { const x = X(g.nodeX[n] as number), y = Y(g.nodeY[n] as number); ctx.fillStyle = '#2e9e5b'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillRect(x - 9, y - 9, 18, 18); ctx.strokeRect(x - 9, y - 9, 18, 18); ctx.fillStyle = '#fff'; ctx.fillText('D', x, y + 0.5); }
   // what the player's sensors know about the enemy: blips, categories, identified units, fading with age
   for (const c of snap.contacts) {
     const x = X(c.x), y = Y(c.y); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
@@ -324,16 +329,33 @@ function drawUnits(): void {
   for (let i = 0; i < snap.count; i++) {
     const x = X(snap.pos[i * 2] as number), y = Y(snap.pos[i * 2 + 1] as number);
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
-    ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selIdx ? '#ffd24a' : '#fff'; ctx.lineWidth = i === selIdx ? 3.5 : 2;
+    ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selIdx ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 70 || (snap.fuel[i] as number) < 15 ? '#ffb020' : '#fff'; ctx.lineWidth = i === selIdx ? 3.5 : 2.5;
     ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.fillText(KIND_LETTER[snap.kind[i] as number] ?? '?', x, y + 0.5);
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
   }
 }
+/** Green lines on roads within reach of a depot (road distance 250 km, avoiding blown and snow-closed edges). */
+function drawSupply(s: Snapshot): void {
+  const key = `${s.depots.join(',')}|${s.blown.join(',')}|${s.closed.join(',')}`;
+  if (key !== supplyKey) {
+    supplyKey = key; supplyEdges = [];
+    if (s.depots.length) {
+      const reach = reachFrom(g, adj, s.depots, 250000, new Set([...s.blown, ...s.closed]));
+      for (let e = 0; e < g.header.edges; e++) if (reach.has(g.edgeA[e] as number) && reach.has(g.edgeB[e] as number)) supplyEdges.push(e);
+    }
+  }
+  if (!supplyEdges.length) return;
+  ctx.strokeStyle = 'rgba(46,158,91,0.85)'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.beginPath();
+  for (const e of supplyEdges) { if (!onScreen(e)) continue; for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } }
+  ctx.stroke();
+}
+const MONTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], MNAME = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dateText = (doy: number): string => { let d = doy, m = 0; while (m < 11 && d >= (MONTHS[m] as number)) { d -= MONTHS[m] as number; m++; } return `${MNAME[m]} ${d + 1}`; };
 const hmin = (s: number): string => hm(s / 3600);
 function unitTap(sx: number, sy: number, node: number): void {
   if (snap) for (let i = 0; i < snap.count; i++) {
-    if (Math.hypot(X(snap.pos[i * 2] as number) - sx, Y(snap.pos[i * 2 + 1] as number) - sy) < 24) { selUnit = snap.id[i] as number; showCard(`<h3>${KINDS[snap.kind[i] as number]?.name ?? 'Unit'}</h3><span class="k">${snap.state[i] === 2 ? 'No road route to the destination.' : snap.state[i] === 1 ? 'On the move.' : 'Waiting for orders.'} Tap a place or junction to send it there.</span>`); dirty = true; return; }
+    if (Math.hypot(X(snap.pos[i * 2] as number) - sx, Y(snap.pos[i * 2 + 1] as number) - sy) < 24) { selUnit = snap.id[i] as number; showCard(`<h3>${KINDS[snap.kind[i] as number]?.name ?? 'Unit'}</h3><table>${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}</table><span class="k">${snap.state[i] === 2 ? 'No road route to the destination.' : snap.state[i] === 1 ? 'On the move.' : 'Waiting for orders.'} Tap a place or junction to send it there.</span>`); dirty = true; return; }
   }
   if (node < 0) { showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); return; }
   const si = snap ? snap.id.indexOf(selUnit) : -1;
@@ -345,6 +367,7 @@ function unitTap(sx: number, sy: number, node: number): void {
     else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row('Drive time at 1:1', hmin(secs))}</table><span class="k">Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
     dirty = true; return;
   }
+  if (kindSel === 6) { post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">Units within 250 km of it by open road are supplied. Turn on Supply to see the reach.</span>'); return; }
   post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
   showCard(`<h3>${KINDS[kindSel]?.name} placed${sideSel ? ' (enemy)' : ''}</h3><span class="k">${sideSel && !god ? 'Enemy units are hidden by fog: turn on All to see and order them, or find them with your own units. ' : ''}Tap a unit, then tap a destination.</span>`);
 }
@@ -355,7 +378,8 @@ $('units').addEventListener('click', () => {
   dirty = true;
 });
 document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => { simRatio = Number(b.dataset['r']); post({ kind: 'speed', ratio: simRatio }); document.querySelectorAll('#sim button[data-r]').forEach((x) => x.classList.toggle('on', x === b)); }));
-$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % KINDS.length; $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy'][kindSel] as string; });
+$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Depot'][kindSel] as string; });
+$('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
 $('god').addEventListener('click', () => { god = !god; $('god').classList.toggle('on', god); post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; });
 

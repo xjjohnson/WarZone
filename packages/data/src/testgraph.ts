@@ -3,12 +3,12 @@ import type { Graph } from './graph.js';
 export interface SimpleEdge { a: number; b: number; speed?: number; cls?: number; flags?: number; len?: number; up?: number }
 
 /** Build a small straight-edged graph in memory (coordinates in metres). Used by scenario tests and demos. */
-export function makeGraph(points: [number, number][], edges: SimpleEdge[]): Graph {
+export function makeGraph(points: [number, number][], edges: SimpleEdge[], elev?: number[]): Graph {
   const n = points.length, m = edges.length;
   const shapeX: number[] = [], shapeY: number[] = [], start = [0];
   const g: Graph = {
     header: { v: 1, source: 'synthetic', extract: '', origin: [0, 0], nodes: n, edges: m, shape: 2 * m, names: [''], states: [], checksum: '' },
-    nodeX: Float32Array.from(points, (p) => p[0]), nodeY: Float32Array.from(points, (p) => p[1]), nodeElev: new Int16Array(n),
+    nodeX: Float32Array.from(points, (p) => p[0]), nodeY: Float32Array.from(points, (p) => p[1]), nodeElev: Int16Array.from(points, (_, i) => elev?.[i] ?? 0),
     nodeKind: new Uint8Array(n), nodeFlag: new Uint8Array(n), nodeState: new Uint8Array(n).fill(255), nodePop: new Uint32Array(n), nodeName: new Uint32Array(n),
     edgeA: Uint32Array.from(edges, (e) => e.a), edgeB: Uint32Array.from(edges, (e) => e.b),
     edgeLen: Uint32Array.from(edges, (e) => e.len ?? Math.round(Math.hypot((points[e.a] as [number, number])[0] - (points[e.b] as [number, number])[0], (points[e.a] as [number, number])[1] - (points[e.b] as [number, number])[1]))),

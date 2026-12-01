@@ -18,7 +18,7 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
   if (m.kind === 'init') { world = m.saved ? fromSave(decodeSave(m.saved)) : createWorld(m.seed); last = performance.now(); }
   else if (m.kind === 'graph') {
     const g = decodeGraph(m.bytes, false), adj = buildAdjacency(g);
-    attachNav(world, Object.assign(g, { route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
+    attachNav(world, Object.assign(g, { adj, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
   }
   else if (m.kind === 'command') enqueue(world, m.command);
   else if (m.kind === 'viewer') viewer = m.nation;
