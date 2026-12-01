@@ -1012,12 +1012,6 @@ Acceptance: an enemy unit is detected, classified and identified at the expected
 **2.3 Supply.** Sources, flow along edges with capacity, in-supply tests, fuel and ammo effects, convoys, interdiction, pockets, grade-based speed and fuel, seasonal closure of high passes, tunnel and bridge demolition and rebuild by engineers.
 Acceptance: cutting one pass edge starves a division on the far side in scenario tests; a loaded column takes measurably longer and burns more fuel over a high pass than on the plains; a high pass closes in a winter date and reopens with a plough team; blowing a tunnel cuts the road and a rebuild restores it in the stated time; supply UI shows lines and shortfalls; encirclement morale effects fire at the stated times.
 
-**2.5 Comms reach and jamming (added 2026-12-01).** Links from HQs, cities, relays, AWACS and satellites; cut-off units keep a local picture; jammers; relayed-contact quality rule for shooters (section 6.5).
-Acceptance: a unit out of reach does not add contacts to the national picture until it reconnects; a jammer cuts the links in its radius; artillery cannot fire on a relayed contact below Classified.
-
-**2.6 Logistics stocks (added 2026-12-01).** Fuel, Ammo and Parts per unit; depot stocks moved along edges; counted special stores; save version bump with a MIGRATE step that sets Ammo and Parts from the old supply value.
-Acceptance: an artillery battery runs dry after the stated firing time and its attack falls to 25%; destroying a depot starves the units it fed; an old save loads with Ammo and Parts equal to its old supply.
-
 ### Phase 3: Combat (M2)
 
 **2.4 Mountain warfare.** Horizon tables used for radar and optical line of sight, SAM terrain masks, altitude limits for helicopters, mountain infantry penalties, concealment in canyons and forest.
@@ -1032,11 +1026,13 @@ Acceptance: a city shelled for N hours loses Integrity as specified; capture, oc
 **3.3 Air, naval, air defence, missiles.** Sorties, airspace cells, SAMs and interception, naval engagement and bombardment, missile salvos; full roster (58) data-complete.
 Acceptance: all 58 units are creatable and behave per their table; bombers get shot down on a SAM route in the scenario test; submarine detection probability matches the model; the AI-free vertical slice (player vs scripted enemies) is playable end to end on the pilot region (M2).
 
-**3.4 Equipment modules and loadouts (added 2026-12-01).** Module slots and fitting, aircraft loadout presets with rearm time, drone payloads, emission posture switch, AI choice of modules and loadouts.
-Acceptance: a recon mast raises sight by the stated amount; an aircraft switched to Strike gains its S/H attack and loses A; Silent armies are not seen by passive receivers; the army card fits one phone screen.
+**2.2b Comms reach and emission posture (approved, decision 25).** Links (HQ, city, relay, AWACS), link delay tiers, jammers, Silent, Normal and Active postures. Acceptance: a recon unit cut off from any link delivers its contacts only when it reconnects; a jammer cuts the links inside its radius; a Silent army is seen at a shorter range and its radar is off.
 
-**3.5 Disabled systems (added 2026-12-01).** Sensors, Weapons, Mobility and Comms knocked out by hits, repair with Parts, magazine explosions for ships and depots, battle report lines.
-Acceptance: disable rates match the tuning table in scenario tests; a blind ship loses its sensor range until repaired; repairs take the stated time in and out of a city.
+**2.3b Logistics stocks (approved).** Fuel, Ammo and Parts per unit, finite depot stocks, fall-back threshold, save migration that splits the old supply value. Acceptance: an army with no Ammo attacks at 25%; a depot runs dry and the nearest refill is used; the migration keeps old saves loadable.
+
+**3.1b Disabled systems (approved).** Sensors, Weapons, Mobility and Comms can be knocked out for a few game hours, repaired with Parts, faster in a friendly city. Acceptance: a mobility hit stops a column until repaired; a comms hit drops its link.
+
+**3.4 Equipment modules and loadouts (approved).** About 12 modules, fitting time and cost at the right structure, aircraft presets with rearm time, drone payload slot, AI choice by known enemy mix. Acceptance: fitting a module changes the stats and upkeep shown with their why cards; an aircraft rearm takes the stated time.
 
 ### Phase 4: Economy (M3)
 
@@ -1187,7 +1183,7 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 22. *Decided (2026-12-01):* in the battle view (style A) NATO-style counters are the default zoom level; zoomed in far enough (including in the last-stand view) the counters give way to the individual units drawn as figures. The build has three zoom bands: map symbols, counters with echelon marks, individual unit figures.
 23. *Decided (2026-12-01):* on the HUD the lower speed buttons (1:1, 4:1, 15:1) stay visible and the high ones (60:1, 240:1, Skip) are tucked behind one button to save room. The city base needs a better-looking art pass than the placeholder blocks; it follows once the mockup screens are finished.
 24. *Decided (2026-12-01):* the city compound art direction is **base art style A, clean modern low-poly** (mockup `docs/mockups/frontline-v2-start-mockups.html`, Base art tab), replacing the placeholder blocks.
-25. *Decided (2026-12-01):* borrow five ideas from the Command: Modern Operations research (`docs/RESEARCH-COMMAND-MECHANICS.md`): equipment modules and aircraft loadouts (8.0), Fuel, Ammo and Parts stocks with depot stocks (7), comms reach and jamming (6.5), emission posture (6.2), disabled systems (9.1), plus fall-back doctrine (16.4) and roadmap chunks 2.5, 2.6, 3.4 and 3.5.
+25. *Decided (2026-12-01):* five mechanics from `docs/RESEARCH-COMMAND-MECHANICS.md` are approved: (a) equipment modules (1-2 slots on ground and sea units, about 12 modules) and aircraft loadout presets (3-4, no per-pylon editing); (b) Fuel, Ammo and Parts stocks per unit plus finite depot stocks, with a standing fall-back threshold per army (default 25%); (c) comms reach: contacts reach the national picture only through links (HQ, city, relay, AWACS, later satellite), and jammers cut links; (d) emission posture per army (Silent, Normal, Active); (e) disabled systems (Sensors, Weapons, Mobility, Comms) from damaging hits, repaired with Parts. The AI uses all five from its own fog-limited picture; difficulty changes how well, never what it gets. The text is merged into sections 6.2, 6.5, 7, 8.0, 9.1 and 16.4; the roadmap chunks are 2.2b, 2.3b, 3.1b and 3.4.
 
 ## 24. Changes to CLAUDE.md
 
