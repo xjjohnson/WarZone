@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frontline render benchmark</title>
+</head>
+<body>
+<div class="bench">
+  <h1>Render benchmark</h1>
+  <p class="muted">Pick the map renderer for Frontline. Close other apps, plug in the charger if you can, and keep the screen on. Each test runs 8 seconds on its own; "Run all" takes about a minute. The scenes pan and zoom by themselves. You can also drag and pinch the custom WebGL map while a test runs.</p>
+  <p class="muted" id="coldstart"></p>
+  <div class="row"><button id="all">Run all</button></div>
+  <div class="row">
+    <button data-s="gl-flat">WebGL2 flat</button><button data-s="gl-tilt">WebGL2 tilted</button>
+    <button data-s="ml-flat">MapLibre flat</button><button data-s="ml-tilt">MapLibre tilted</button>
+    <button data-s="city">City scene</button><button data-s="fade">Map to city fade</button>
+  </div>
+  <div id="stage"></div>
+  <p id="prog" class="muted">Ready.</p>
+  <div id="out"></div>
+  <div class="row"><button id="copy">Copy results</button></div>
+  <pre id="report"></pre>
+  <pre id="dev" class="muted"></pre>
+  <p><a href="./">Back</a></p>
+</div>
+<script type="module" src="./src/bench/main.ts"></script>
+</body>
+</html>
