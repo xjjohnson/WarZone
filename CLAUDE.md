@@ -3,7 +3,7 @@
 ## Status (2026-12-01)
 Two tracks live in this repo:
 - **V1 "Classic"** is the game described in the rest of this file. It is shipped (v1.0.0 APK, GitHub Pages) and stays maintained for fixes only. Every rule below under "Hard constraints", "Repo layout", "Testing" and "Style" applies to V1.
-- **V2 is a planned full rebuild** as a real-time military simulator where deterrence is the smart play, on a real OpenStreetMap-based map of the United States. The design is in `docs/DESIGN-V2.md` (read it before any V2 work). Nothing of V2 is built yet; the build plan is the roadmap in section 21 of that document, one thread per chunk. After chunk 0.1 the V1 code moves to `classic/` and is served at `/classic/` on Pages, and the repo becomes the monorepo in section 17.2.
+- **V2 is a planned full rebuild** as a real-time military simulator where deterrence is the smart play, on a real OpenStreetMap-based map of the United States. The design is in `docs/DESIGN-V2.md` (read it before any V2 work). Phase 0 is under way (chunk 0.1 done: the repo is the monorepo of section 17.2, V1 lives in `classic/`). The build plan is the roadmap in section 21 of that document, one thread per chunk. V1 is served at `/classic/` on Pages and V2 at the root.
 
 ## V2 direction (summary; the design document is the source of truth)
 Decisions from the 2026-12-01 design interview with Justin:
@@ -49,6 +49,7 @@ The owner (Justin) asked for these changes relative to the original game:
 6. Browser first, US map only for now (world map is a possible later step).
 
 ## Repo layout
+All V1 paths below are relative to `classic/` (so `sim.js` is `classic/sim.js`, `app/` is now `apps/android/`, and `dist/` is `classic/dist/`). `CHANGELOG.md` stays at the repo root. V2 lives in `apps/web`, `packages/sim`, `packages/data` (see README.md). Run V1 commands from `classic/`.
 - `sim.js`: the whole simulation, economy, combat, diplomacy and AI. Defines `const SIM = (function(){...})()` and expects a global `MAP`.
 - `ui.js`: the interface, one IIFE (SVG map, pan/zoom, panels, modals, save/load, frame loop).
 - `template.html`: CSS and markup with placeholders `/*MAPDATA*/ /*SIM*/ /*UI*/`.

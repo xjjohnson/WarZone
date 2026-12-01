@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2022"], "types": [], "outDir": "../../.tsbuild/sim", "rootDir": "src", "tsBuildInfoFile": "../../.tsbuild/sim.tsbuildinfo" },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

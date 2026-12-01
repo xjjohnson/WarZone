@@ -2,4 +2,7 @@ node_modules/
 wrapped.html
 *.png
 frontline-usa.html
-!app/android/app/src/main/res/**/*.png
+!apps/android/android/app/src/main/res/**/*.png
+.tsbuild/
+site/
+apps/web/dist/

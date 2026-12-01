@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2022"], "types": [], "resolveJsonModule": true, "outDir": "../../.tsbuild/data", "rootDir": "src", "tsBuildInfoFile": "../../.tsbuild/data.tsbuildinfo" },
+  "include": ["src", "src/**/*.json"]
+}
