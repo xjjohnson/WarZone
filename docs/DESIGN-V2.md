@@ -257,6 +257,27 @@ Stat columns:
 
 **Armies and transfers (Justin, 2026-12-01).** Units are grouped into armies (a group, or a company moving as one). Units can transfer between armies individually or as a company, at the same node, with a short regroup delay. Groups can also be split and merged.
 
+**Organization hierarchy (Justin's "Guide to U.S. Army Units" chart, 2026-12-01).** Armies are built from the real echelon ladder. The chart's sizes are the seed values; the names of the echelons are generic role names, no real unit designations.
+
+| Echelon | Made of | Typical size | Commander rank |
+|---|---|---|---|
+| Squad | 6 to 10 soldiers | 6 to 10 | Sergeant |
+| Platoon | 3 to 4 squads | 18 to 50 | Second lieutenant |
+| Company (battery, troop) | 3 to 4 platoons | 60 to 200 | Captain |
+| Battalion | 3 to 5 companies | 100 to 1,000 | Lieutenant colonel |
+| Brigade (regiment) | 3 to 5 battalions | 2,000 to 5,000 | Colonel or brigadier general |
+| Division | about 3 brigades | 10,000 to 15,000 | Major general |
+| Corps | 2 or more divisions | 20,000 to 45,000 | Lieutenant general |
+| Field army | 2 or more corps | 50,000 and up | General |
+
+How the game uses it:
+- **Game unit = a company-sized element** (a company, battery, troop or flight) is the smallest thing you order and transfer, and a **battalion** is the usual army you march. Squads and platoons exist inside a company as strength and casualties, not as things to micromanage. This keeps a phone playable and still matches the chart.
+- **Transfers** move one element, or a whole company, between armies at the same node. Higher formations (brigade, division, corps, field army) are **named groupings** the player builds by stacking armies under a commander, with a regroup delay that grows with the echelon.
+- **Commanders:** each formation has a commander whose rank follows the table. Commander quality (a small band) modifies cohesion, order delay and morale, and a lost commander is a shock. Rank is a label with an effect, never a pay-to-win lever.
+- **Stack sizes:** the army size caps follow the table (for example a battalion up to about 1,000 personnel-equivalents). The strength shown on the map is the sum of its elements' combat strength after supply and morale, which is the same number used by auto-resolved battle strength and by the AI's perception of you (fog, section 6).
+- **Map banners:** the banner shows the echelon as a standard symbol (company, battalion, brigade, division and so on), the portrait of the lead element, health, and a strength number. Seen through fog, an enemy banner shows a coarse echelon size band, not exact numbers.
+- **Battle strength:** combat is resolved between formations from element stats; larger echelons add a small coordination bonus (shared supply, artillery support, fewer command delays) and a real cost (a larger footprint to see and hit, slower to move), so mass is a choice, not an automatic win.
+
 | ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | G01 | Militia battalion | 6/1/0/0 | 70 | 4 | 1 | 2 | 0.5 | 8 | 1 | cheap garrison; low morale |
