@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, isAir, isShip, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, isAir, isShip, edgeSpeedMs, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -247,10 +247,16 @@ function tap(sx: number, sy: number): void {
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-function showCard(html: string): void { const c = $('card'); c.innerHTML = `<button class="x" aria-label="Close">×</button>${html}`; c.hidden = false; }
+let cardFor = -1;
+function showCard(html: string, unit = -1): void {
+  const c = $('card');
+  // a live card (the selected unit) only rewrites its body, and only when it changed, so the close button keeps working
+  if (unit >= 0 && unit === cardFor && !c.hidden) { const b = c.querySelector('.body'); if (b && b.innerHTML !== html) b.innerHTML = html; return; }
+  cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div>`; c.hidden = false;
+}
 $('card').addEventListener('click', (e) => { const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
   const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
-  if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
+  if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selUnit = -1; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
 $('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
   const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
@@ -272,12 +278,17 @@ function showRoute(a: number, b: number): void {
 // ---------- units: road movement from the simulation (chunk 2.1 demo) ----------
 const OWNER_COL = ['#1e90ff', '#d23b3b', '#2e9e5b'];
 const post = (m: ToWorker): void => { sim?.postMessage(m); };
+const seenReports = new Set<string>();
+let toastTimer = 0;
+function toast(text: string): void { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true; }, 4000); }
 function startSim(): void {
   if (sim) return;
   sim = new Worker(new URL('../sim.worker.ts', import.meta.url), { type: 'module' });
   sim.onmessage = (ev: MessageEvent<FromWorker>): void => {
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true;
+    if (cardFor >= 0 && !$('card').hidden) { const i = snap.id.indexOf(cardFor); if (i >= 0) unitCard(i); }
+    for (const r of snap.reports) { const key = `${r.tick}:${r.unit}`; if (seenReports.has(key)) continue; seenReports.add(key); if (snap.tick - r.tick < 20) toast(`${r.owner === 0 ? 'Your' : 'Enemy'} ${(KINDS[r.kind]?.name ?? 'unit').toLowerCase()} ${r.reason === 'destroyed' ? 'was destroyed' : r.reason === 'flanked' ? 'was flanked and broke' : r.reason === 'out of supply' ? 'broke, out of supply' : 'broke under fire'}`); }
     const s = snap.seconds, h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     $('clk').textContent = `${dateText(snap.day)} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
   };
@@ -287,7 +298,7 @@ function startSim(): void {
   sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb } satisfies ToWorker, [copy.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : [])]);
   post({ kind: 'speed', ratio: simRatio });
 }
-const CAT_LETTER = ['L', 'A', 'I', 'R'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E'];
+const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W'];
 let fogLayer: HTMLCanvasElement | null = null;
 /** Dim everything the player's units cannot currently see, with a hole around each unit's sight radius. */
 function drawFog(s: Snapshot): void {
@@ -332,6 +343,8 @@ function drawUnits(): void {
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selIdx ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 70 || (snap.fuel[i] as number) < 15 ? '#ffb020' : '#fff'; ctx.lineWidth = i === selIdx ? 3.5 : 2.5;
     ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.stroke();
+    { const st = snap.str[i] as number; if (st < 99.5) { ctx.strokeStyle = st > 50 ? '#3ccf6e' : st > 25 ? '#f2b631' : '#ef4b3c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + (2 * Math.PI * st) / 100); ctx.stroke(); } }
+    if ((snap.mor[i] as number) <= BROKEN) { ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.stroke(); }
     ctx.fillStyle = '#fff'; ctx.fillText(KIND_LETTER[snap.kind[i] as number] ?? '?', x, y + 0.5);
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
   }
@@ -354,9 +367,16 @@ function drawSupply(s: Snapshot): void {
 const MONTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], MNAME = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dateText = (doy: number): string => { let d = doy, m = 0; while (m < 11 && d >= (MONTHS[m] as number)) { d -= MONTHS[m] as number; m++; } return `${MNAME[m]} ${d + 1}`; };
 const hmin = (s: number): string => hm(s / 3600);
+/** The selected unit's card: kept up to date while it is open, so losses and morale show as they happen. */
+function unitCard(i: number): void {
+  if (!snap) return;
+  const k = snap.kind[i] as number, str = snap.str[i] as number, mor = snap.mor[i] as number, dug = snap.dug[i] as number;
+  const status = mor <= BROKEN ? 'Broken: it no longer fights and needs rest.' : snap.state[i] === 2 ? 'No open road to the destination (a blown bridge, a pass closed by snow, or an island).' : snap.state[i] === 1 ? 'On the move.' : dug > 1.02 ? `Holding and digging in: defence x${dug.toFixed(2)} (up to x1.8 after 2 hours still).` : 'Waiting for orders.';
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}</table><span class="k">${status} Tap a place or junction to send it there. Close this card to place more units.</span>`, snap.id[i] as number);
+}
 function unitTap(sx: number, sy: number, node: number): void {
   if (snap) for (let i = 0; i < snap.count; i++) {
-    if (Math.hypot(X(snap.pos[i * 2] as number) - sx, Y(snap.pos[i * 2 + 1] as number) - sy) < 24) { selUnit = snap.id[i] as number; showCard(`<h3>${KINDS[snap.kind[i] as number]?.name ?? 'Unit'}</h3><table>${row('Fuel', `${Math.round(snap.fuel[i] as number)} %`)}${row('Supply', `${Math.round(snap.sup[i] as number)} %${(snap.sup[i] as number) <= 0 ? ' (starved)' : ''}`)}</table><span class="k">${snap.state[i] === 2 ? 'No road route to the destination.' : snap.state[i] === 1 ? 'On the move.' : 'Waiting for orders.'} Tap a place or junction to send it there.</span>`); dirty = true; return; }
+    if (Math.hypot(X(snap.pos[i * 2] as number) - sx, Y(snap.pos[i * 2 + 1] as number) - sy) < 24) { selUnit = snap.id[i] as number; unitCard(i); dirty = true; return; }
   }
   if (node < 0) { showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); return; }
   const si = snap ? snap.id.indexOf(selUnit) : -1;
@@ -368,14 +388,14 @@ function unitTap(sx: number, sy: number, node: number): void {
       dirty = true; return;
     }
     if (isAir(kind)) {
-      const alt = kind === 6 ? 1500 : 8000, tx = g.nodeX[node] as number, ty = g.nodeY[node] as number, dist = Math.hypot(tx - (snap.pos[si * 2] as number), ty - (snap.pos[si * 2 + 1] as number)), kmh = (KINDS[kind] as { kmh: number }).kmh;
+      const ground = g.nodeElev[node] as number, alt = kind === 6 ? Math.min(4500, ground + 300) : kind === 13 ? Math.min(3000, ground + 150) : 8000, tx = g.nodeX[node] as number, ty = g.nodeY[node] as number, dist = Math.hypot(tx - (snap.pos[si * 2] as number), ty - (snap.pos[si * 2 + 1] as number)), kmh = (KINDS[kind] as { kmh: number }).kmh;
       post({ kind: 'command', command: { type: 'fly', unit: selUnit, x: tx, y: ty, alt } });
       showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${(dist / 1000).toFixed(0)} km straight`)}${row('Flight time at 1:1', hmin(dist / (kmh / 3.6)))}${row('Altitude', `${alt} m`)}</table><span class="k">Aircraft fly straight over any terrain. A helicopter refuses to lift off or land above 2,800 m.</span>`);
       dirty = true; return;
     }
     post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node } });
-    const r = from >= 0 ? findRoute(g, adj, from, node, new Set(snap.blown)) : null;
-    if (!r) showCard('<h3>No route</h3><span class="k">There is no road path left to that place.</span>');
+    const r = from >= 0 ? findRoute(g, adj, from, node, new Set([...snap.blown, ...snap.closed])) : null;
+    if (!r) showCard('<h3>No route</h3><span class="k">There is no open road to that place: a bridge may be blown, a pass closed by snow, or the place is on an island. The unit waits where it is (red ! on its marker).</span>');
     else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row('Drive time at 1:1', hmin(secs))}</table><span class="k">Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
     dirty = true; return;
   }

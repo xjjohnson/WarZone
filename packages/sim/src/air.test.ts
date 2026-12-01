@@ -108,7 +108,7 @@ describe('SAM interception', () => {
 });
 
 describe('cruise missiles', () => {
-  const MISSILE = 13;
+  const MISSILE = 13, MISSILE_STRENGTH_T = 10;
   it('blasts the units at the target point and the place beside it, and is spent', () => {
     const g = makeGraph([[40000, 0]], [], [100]);
     const w = createWorld(1); attachNav(w, nav(g));
@@ -120,6 +120,16 @@ describe('cruise missiles', () => {
     expect(w.str[1]).toBe(0); // missile spent
     expect(w.str[0]).toBe(55);
     expect(w.places.get(0)!.integrity).toBeLessThan(90);
+  });
+  it('waits on its launcher until it is given a target', () => {
+    const w = createWorld(1);
+    enqueue(w, { type: 'spawn', owner: 1, x: 300, y: 0, kind: 2 });
+    enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: MISSILE });
+    run(w, 30);
+    expect(w.str[1]).toBe(MISSILE_STRENGTH_T); expect(w.str[0]).toBe(100);
+    enqueue(w, { type: 'fly', unit: 1, x: 300, y: 0, alt: 200 });
+    run(w, 5);
+    expect(w.str[1]).toBe(0); expect(w.str[0]).toBe(55);
   });
   it('a SAM battery can shoot it down on the way', () => {
     const w = createWorld(1);

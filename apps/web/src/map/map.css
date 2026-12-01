@@ -37,3 +37,5 @@
 #card .blow { margin-top: 6px; padding: 8px 12px; border-radius: 8px; border: 1px solid #b0302a; background: none; color: #b0302a; font: inherit; }
 #legend .d.blip { background: #7d8794; border-radius: 0; transform: rotate(45deg) scale(.8); border-color: #fff; } #legend .d.cls { background: #7d8794; border-color: #fff; } #legend .d.idt { background: #d23b3b; border-color: #fff; }
 #legend .d.dep { background: #2e9e5b; border-radius: 2px; } #legend .l.sn { background: #8fd3ff; } #legend .l.sp { background: #2e9e5b; }
+#toast { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; max-width: calc(100% - 24px); background: #0b1424e6; color: #fff; border-radius: 16px; padding: 6px 12px; font-size: .82rem; z-index: 6; pointer-events: none; }
+#toast[hidden] { display: none; }

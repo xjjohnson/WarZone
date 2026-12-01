@@ -199,7 +199,8 @@ export function step(w: World): void {
     if (isShip(w.kind[i] as number) && w.nav?.sea) { sail(w, i); continue; }
     const dx = (w.tx[i] as number) - (w.x[i] as number), dy = (w.ty[i] as number) - (w.y[i] as number);
     const len = Math.hypot(dx, dy);
-    const d = isAir(w.kind[i] as number) ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS
+    // aircraft, and ships on a map without a water mask, move straight at their own speed
+    const d = isAir(w.kind[i] as number) || isShip(w.kind[i] as number) ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS
       : w.xc[i] ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * OFFROAD_K * TICK_SECONDS : d0;
     if (len <= d) { w.x[i] = w.tx[i] as number; w.y[i] = w.ty[i] as number; }
     else { w.x[i] = (w.x[i] as number) + (dx / len) * d; w.y[i] = (w.y[i] as number) + (dy / len) * d; }

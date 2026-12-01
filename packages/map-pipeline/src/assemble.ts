@@ -217,6 +217,7 @@ for (const a of access) {
 }
 // sites that merged keep their state, but unmerged place states were set above; set state for any junction left at 255 by position
 console.log(`nodes ${nodes.length}, edges ${edges.length}`);
+joinStranded(nodes, edges);
 
 // ---------- edge metrics ----------
 const CLASS_SPEED = [105, 90, 75, 25, 40];
@@ -337,4 +338,40 @@ const manifest = {
 writeFileSync(OUT + 'pack.json', JSON.stringify(manifest, null, 1));
 console.log('pack written to', OUT);
 
+}
+
+/** Places off the main network further than this from it stay off it (an island with no bridge). */
+export const JOIN_M = 6000;
+/**
+ * Join pieces of the road network that hold a place but are cut off from the main network, usually because a bridge or
+ * causeway was lost in the extract (Galveston was). Each such piece gets one straight bridge edge from its node nearest
+ * the main network, when that gap is under JOIN_M. Returns how many pieces were joined.
+ */
+export function joinStranded(nodes: { p: Pt; kind: number }[], edges: { a: number; b: number; pts: Pt[]; cls: number; flags: number }[]): number {
+  const n = nodes.length, first = new Int32Array(n).fill(-1), next = new Int32Array(edges.length * 2), to = new Int32Array(edges.length * 2);
+  edges.forEach((e, i) => { to[2 * i] = e.b; next[2 * i] = first[e.a] as number; first[e.a] = 2 * i; to[2 * i + 1] = e.a; next[2 * i + 1] = first[e.b] as number; first[e.b] = 2 * i + 1; });
+  const comp = new Int32Array(n).fill(-1), sizes: number[] = [];
+  for (let s = 0; s < n; s++) {
+    if (comp[s] !== -1) continue;
+    const id = sizes.length, stack = [s]; comp[s] = id; let k = 0;
+    while (stack.length) { const u = stack.pop() as number; k++; for (let j = first[u] as number; j >= 0; j = next[j] as number) { const v = to[j] as number; if (comp[v] === -1) { comp[v] = id; stack.push(v); } } }
+    sizes.push(k);
+  }
+  const main = sizes.indexOf(Math.max(...sizes)), CELL = JOIN_M, grid = new Map<string, number[]>();
+  const key = (x: number, y: number): string => Math.floor(x / CELL) + ',' + Math.floor(y / CELL);
+  nodes.forEach((nd, i) => { if (comp[i] === main) { const k = key(nd.p[0], nd.p[1]), a = grid.get(k); if (a) a.push(i); else grid.set(k, [i]); } });
+  const withPlace = new Set<number>();
+  nodes.forEach((nd, i) => { if (comp[i] !== main && nd.kind !== NODE_KIND.junction) withPlace.add(comp[i] as number); });
+  const best = new Map<number, { d: number; a: number; b: number }>();
+  nodes.forEach((nd, i) => {
+    const c = comp[i] as number; if (!withPlace.has(c)) return;
+    const cx = Math.floor(nd.p[0] / CELL), cy = Math.floor(nd.p[1] / CELL), lim = JOIN_M / cosAt(nd.p[1]);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of grid.get((cx + dx) + ',' + (cy + dy)) ?? []) {
+      const d = Math.hypot((nodes[j] as { p: Pt }).p[0] - nd.p[0], (nodes[j] as { p: Pt }).p[1] - nd.p[1]);
+      if (d < lim && d < (best.get(c)?.d ?? Infinity)) best.set(c, { d, a: i, b: j });
+    }
+  });
+  for (const { a, b } of best.values()) edges.push({ a, b, pts: [(nodes[a] as { p: Pt }).p, (nodes[b] as { p: Pt }).p], cls: EDGE_CLASS.state, flags: EDGE_FLAG.bridge });
+  console.log(`stranded pieces with places ${withPlace.size}, joined ${best.size}`);
+  return best.size;
 }
