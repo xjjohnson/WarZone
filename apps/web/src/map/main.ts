@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -284,6 +284,10 @@ $('card').addEventListener('click', (e) => {
   if (ld && snap) { const p = Number(ld.dataset['load']), i = snap.id.indexOf(selUnit), k = i >= 0 ? (snap.kind[i] as number) : 0; post({ kind: 'command', command: { type: 'loadout', unit: selUnit, preset: p } }); toast(`Rearming with ${LOADOUTS[k]?.[p]?.name ?? 'the new loadout'}: ${REARM_HOURS[k] ?? 1} h on the ground.`); equipFor = -1; return; }
   const em = (e.target as HTMLElement).closest<HTMLElement>('[data-emit]');
   if (em && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.emit[i] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; post({ kind: 'command', command: { type: 'emit', unit: selUnit, posture: next } }); toast(POSTURE_TIP[next] as string); } return; }
+  const rd = (e.target as HTMLElement).closest<HTMLElement>('[data-ready]');
+  if (rd && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const next = ((snap.ready[i] as number) + 1) % 4; post({ kind: 'command', command: { type: 'readiness', unit: selUnit, level: next } }); toast(READY_WHY[next] as string); } return; }
+  const tx = (e.target as HTMLElement).closest<HTMLElement>('[data-tax]');
+  if (tx && snap) { const k = (TAX_RATES as readonly number[]).indexOf(snap.taxRate), next = TAX_RATES[(k < 0 ? 2 : k + 1) % TAX_RATES.length] as number; post({ kind: 'command', command: { type: 'taxRate', owner: 0, rate: next } }); setTimeout(() => { if (intelMode) showCard(budgetHtml(), -1, taxBtn()); }, 500); return; }
   const fb = (e.target as HTMLElement).closest<HTMLElement>('[data-fallback]');
   if (fb && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.fallback[i] as number, next = cur === 0 ? 25 : cur === 25 ? 50 : 0; post({ kind: 'command', command: { type: 'fallback', unit: selUnit, percent: next } }); toast(next ? `Falls back to the nearest depot when fuel, ammo or strength drops below ${next} %.` : 'Holds where it is whatever its stocks.'); } return; }
   const rs = (e.target as HTMLElement).closest<HTMLElement>('[data-restock]');
@@ -576,6 +580,22 @@ function commsWhy(s: Snapshot, i: number): string {
   if (RADAR.has(k) && s.emit[i] === SILENT) w.push(`Radar off: it sees only ${EYE_M / 1000} km by eye.`);
   return w.length ? w.join(' ') + ' ' : '';
 }
+const money = (v: number): string => (v < 0 ? '-' : '') + '$' + (Math.abs(v) < 10 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v)).toLocaleString()) + 'M';
+function readyRows(s: Snapshot, i: number): string {
+  const r = s.ready[i] as number, w = s.wake[i] as number;
+  return row('Readiness', `${READINESS[r]}${w > 0 ? `, waking: ${w.toFixed(1)} h` : ''}`) + row('Upkeep', `${money(upkeepKind(s.kind[i] as number) * (READY_UPKEEP[r] ?? 1))} a day`);
+}
+function readyBtn(s: Snapshot, i: number): string {
+  return ` <button class="blow" data-ready="1" title="${READY_WHY[s.ready[i] as number]} Tap to change.">${READINESS[s.ready[i] as number]}</button>`;
+}
+/** The nation's daily ledger with a reason for each line (design 11.2, 11.3). */
+function budgetHtml(): string {
+  const s = snap as Snapshot, l = s.ledger;
+  const lines = READINESS.map((n, r) => ((l.byReadiness[r] ?? 0) ? row(`${n} units`, `${l.byReadiness[r]}: ${money(-(l.upkeepByReadiness[r] ?? 0))}`) : '')).join('');
+  const broke = s.broke > 0 ? `Bills are unpaid (${s.broke} h): Alert and Combat are cancelled and morale falls toward ${BROKE_MORALE_FLOOR} % until the treasury can pay. ` : '';
+  return `<h3>Budget, per game day</h3><table>${row('Treasury', money(s.funds))}${row('Taxes', money(l.tax))}${lines}${l.modules ? row('Equipment upkeep', money(-l.modules)) : ''}${row('Net', money(l.net))}${row('Tax rate', `${Math.round(s.taxRate * 100)} %`)}${l.net < 0 ? row('Lasts', Number.isFinite(l.days) ? `${l.days.toFixed(1)} days` : '-') : ''}</table><span class="k">${broke}Taxes come from the places you hold: about $0.02M a day per thousand people, less where they are damaged or dislike you. Raising the rate brings more money and wears down the locals' view of you; lowering it does the opposite. Units pay upkeep by readiness: Reserve ${READY_UPKEEP[0]}, Ready ${READY_UPKEEP[1]}, Alert ${READY_UPKEEP[2]}, Combat ${READY_UPKEEP[3]} times their base cost (a unit leaving Reserve needs ${WAKE_HOURS} h).</span>`;
+}
+const taxBtn = (): string => ' <button class="blow" data-tax="1" title="Cycles 50, 75, 100, 125 and 150 %">Tax rate</button>';
 function emitBtn(s: Snapshot, i: number): string {
   const e = s.emit[i] as number;
   return ` <button class="blow" data-emit="1" title="Emission posture: Silent hides, Active shows its strength">${POSTURES[e] ?? 'Normal'}</button>`;
@@ -735,7 +755,7 @@ function unitCard(i: number): void {
   const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
   const xcBtn = canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '';
   const tb = transportBits(snap, i);
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
 }
 function unitTap(sx: number, sy: number, node: number): void {
   if (intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }
@@ -798,7 +818,7 @@ document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) 
 moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
 $('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
-$('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard('<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>'); else $('card').hidden = true; });
+$('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard(budgetHtml() + '<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>', -1, taxBtn()); else $('card').hidden = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
 $('god').addEventListener('click', () => { god = !god; $('god').classList.toggle('on', god); post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; });
 
