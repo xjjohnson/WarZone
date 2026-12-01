@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frontline V2 Forces and Missions Mockups</title>
+<style>
+:root{--bg:#eef1ee;--fg:#15201a;--muted:#566960;--card:#fff;--line:#d2dbd5;--accent:#1d6b47;--accent-fg:#fff;
+--g0:#0a100d;--g1:#111a16;--g2:#192520;--gl:#2a3b32;--gt:#e8f1ec;--gd:#8ea599;--gold:#f2b83b;--blue:#4aa8ff;--red:#ff5d4f;--grn:#55e08c;--steel:#9db3c4;--amber:#ffa43a;
+--f:'Barlow Semi Condensed','Segoe UI',system-ui,sans-serif;--m:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0a100d;--fg:#e4ede7;--muted:#8da297;--card:#121b16;--line:#24332b;--accent:#5fcf8f;--accent-fg:#06130c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 var(--f);padding:20px 16px 48px}
+.wrap{max-width:1100px;margin:auto}
+h1{font-size:30px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.02em}
+.lede{color:var(--muted);margin:0 0 14px;max-width:60ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;font:600 15px var(--f);text-transform:uppercase;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;border-radius:6px;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stage{display:flex;flex-wrap:wrap;gap:24px 32px;justify-content:center;align-items:flex-start}
+.notes{flex:1 1 280px;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.notes h2{margin:0 0 6px;font-size:22px;text-transform:uppercase}
+.notes p{color:var(--muted);margin:0 0 8px}.notes ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.q{margin-top:28px}.q h2{text-transform:uppercase}
+.fig figcaption{font:12px var(--m);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 4px}
+.fig{margin:0}
+.phone{position:relative;width:360px;height:740px;border-radius:34px;overflow:hidden;background:var(--g0);color:var(--gt);font-size:13px;box-shadow:0 0 0 9px #161e1a,0 0 0 10px #34453c,0 16px 36px rgba(0,0,0,.35);user-select:none}
+.phone *{box-sizing:border-box}
+.sys{position:absolute;top:0;left:0;right:0;height:26px;display:flex;justify-content:space-between;padding:6px 20px;font:11px var(--m);color:var(--gd);z-index:30}
+.bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;z-index:20}
+.top{top:30px}.bot{bottom:10px}
+.chip{background:rgba(10,16,13,.82);border:1px solid var(--gl);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.2}
+.chip b{display:block;font-size:13px}
+.btn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;border:1px solid var(--gl);background:rgba(25,37,32,.92);border-radius:8px;font:600 14px var(--f);text-transform:uppercase;color:var(--gt)}
+.btn.go{background:var(--grn);color:#06130c;border-color:var(--grn)}.btn.red{background:var(--red);color:#1a0604;border-color:var(--red)}.btn.gold{background:var(--gold);color:#1a1200;border-color:var(--gold)}
+.sv{position:absolute;inset:0;width:100%;height:100%}
+.mini{position:absolute;left:8px;top:72px;width:84px;height:84px;border:1px solid var(--gl);border-radius:6px;background:#0d1511;z-index:20;overflow:hidden}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:rgba(14,22,18,.96);border-top:1px solid var(--gl);border-radius:16px 16px 0 0;padding:12px;z-index:20}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bar2{height:6px;border-radius:3px;background:#22302a;overflow:hidden}.bar2 i{display:block;height:100%}
+.mut{color:var(--gd)}.mono{font-family:var(--m)}
+table.t{width:100%;border-collapse:collapse;font-size:12px}table.t td,table.t th{padding:5px 4px;border-bottom:1px solid var(--gl);text-align:left}table.t th{color:var(--gd);font-weight:500}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;font:11px var(--m);border:1px solid var(--gl)}
+.sc{overflow-y:auto;position:absolute;inset:26px 0 0 0;padding:10px 12px 24px;scrollbar-width:none}
+@keyframes pulse{50%{opacity:.35}}.pl{animation:pulse 1.2s infinite}
+@keyframes fire{0%{stroke-dashoffset:40}100%{stroke-dashoffset:0}}.tr{stroke-dasharray:6 34;animation:fire 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.pl,.tr{animation:none}}
+</style></head><body><div class="wrap">
+<h1>Frontline V2 · Forces, roster, missions</h1>
+<p class="lede">Design exploration only, no game code. Phone-sized (360×740). Tap a tab. Forces, unit roster, unit detail, missions and milestones.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<main id="main"></main>
+</div>
+<style>.pill{display:inline-block;padding:2px 8px;border-radius:10px;font:11px var(--m);background:#22302a}.card{background:#15201b;border:1px solid var(--gl);border-radius:10px;padding:9px;margin-bottom:8px}.h{font-size:16px;font-weight:700}.btn.s{min-height:38px;font-size:11px;padding:0 2px}.g{color:var(--grn)}.r{color:var(--red)}.a{color:var(--amber)}</style>
+<script>
+const $=s=>document.querySelector(s);
+const ph=i=>`<div class="phone"><div class="sys"><span>9:41</span><span>5G 84%</span></div>${i}</div>`;
+const fig=(c,i)=>`<figure class="fig"><figcaption>${c}</figcaption>${i}</figure>`;
+const notes=(h,p,li)=>`<div class="notes"><h2>${h}</h2><p>${p}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+const bar=(v,c)=>`<div class="bar2"><i style="width:${v*100}%;background:${c||'var(--grn)'}"></i></div>`;
+const tabs=(a,n)=>`<div style="display:flex;gap:4px;margin:8px 0;overflow:hidden">${a.map((t,i)=>`<div class="btn s" style="flex:none;padding:0 9px;min-height:34px;${i==n?'background:var(--gold);color:#1a1200':''}">${t}</div>`).join('')}</div>`;
+const nav=a=>`<div class="bar bot">${['Map','Forces','Diplo','Intel','Cities'].map(t=>`<div class="btn s" style="${t===a?'background:var(--grn);color:#06130c':''}">${t}</div>`).join('')}</div>`;
+const G={tank:'<rect x="-11" y="0" width="22" height="7" rx="3"/><rect x="-6" y="-6" width="12" height="7" rx="2"/><rect x="5" y="-5" width="12" height="2.4"/>',inf:'<circle cy="-8" r="3.4"/><path d="M-5 -3h10l2 10h-3l-1 6h-2l-1-6h-2l-1 6h-2l-1-6h-3z"/>',art:'<rect x="-9" y="2" width="15" height="6" rx="2"/><path d="M-2 2L13 -9l2 3L1 4z"/>',heli:'<ellipse rx="9" ry="5"/><rect x="7" y="-1" width="10" height="2"/><rect x="-13" y="-8" width="26" height="1.8"/>',jet:'<path d="M0 -12L3 -2L13 5V8L3 5L2 11L0 9L-2 11L-3 5L-13 8V5L-3 -2z"/>',ship:'<path d="M-14 2h28l-5 7h-18z"/><rect x="-4" y="-5" width="9" height="7"/><rect x="0" y="-10" width="2" height="5"/>',msl:'<path d="M0 -13L4 -4V8L0 12L-4 8V-4z"/><path d="M-4 4L-9 11M4 4L9 11"/>',aa:'<rect x="-10" y="3" width="20" height="5" rx="2"/><path d="M-5 3L-1 -10h2l1 13zM3 3L6 -9h2l-1 12z"/>',radar:'<path d="M-9 8H9L4 0H-4z"/><path d="M-8 -8A12 12 0 0 1 8 -2" stroke="#9db3c4" stroke-width="2" fill="none"/>',nuke:'<circle r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M0 0L0 -8M0 0L7 4M0 0L-7 4" stroke="currentColor" stroke-width="3"/>'};
+const fg=(k,c='#9db3c4',s=1)=>`<svg width="${40*s}" height="${30*s}" viewBox="-20 -15 40 30" fill="${c}" style="color:${c}">${G[k]}</svg>`;
+const U={ground:[['Rifle company','inf','$ 600 · 60 mp','Atk 4 · HP 60 · Spd 5'],['Mech infantry','inf','$ 1,400','Atk 6 · HP 90 · Spd 40'],['Armour company','tank','$ 3,200','Atk 12 · HP 140 · Spd 45'],['Field artillery','art','$ 2,600','Atk 14 · range 20 km'],['Air defence troop','aa','$ 2,200','vs aircraft'],['Recon troop','inf','$ 900','Sight 12 km']],
+air:[['Attack helicopter','heli','$ 4,800','Ceiling 2.8 km'],['Interceptor','jet','$ 6,500','Air superiority'],['Strike bomber','jet','$ 9,000','Needs air base 2'],['Drone (recon)','heli','$ 1,800','Sight 30 km']],
+sea:[['Patrol boat','ship','$ 2,000','Coast'],['Destroyer','ship','$ 7,500','Anti-air'],['Attack submarine','ship','$ 8,200','Stealth']],
+missile:[['Cruise missile','msl','$ 1,900','Range 260 km'],['Tactical ballistic','msl','$ 3,400','Range 500 km'],['Strategic nuclear','nuke','LOCKED','Deterrent tier']],
+support:[['Ground radar','radar','$ 2,400','Sight 40 km'],['Engineers','tank','$ 1,300','Clear, rebuild'],['Supply convoy','tank','$ 800','Carries fuel']]};
+function unitCard(u,locked){const c=locked?'#ff5d4f':'#9db3c4';return `<div class="card" style="margin:0;${locked?'border-color:var(--red);opacity:.9':''}"><div style="text-align:center">${fg(u[1],c,1.3)}</div><div style="font-size:12px"><b>${u[0]}</b></div><div class="mono ${locked?'r':''}" style="font-size:11px">${u[2]}</div><div class="mut" style="font-size:11px">${u[3]}</div></div>`}
+function roster(cat){return fig('Roster · '+cat,ph(`<div class="sc"><div class="row"><span class="h">Roster</span><span class="pill">58 units</span></div>${tabs(['Ground','Air','Sea','Missile','Support'],['ground','air','sea','missile','support'].indexOf(cat))}<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${U[cat].map(u=>unitCard(u,u[2]==='LOCKED')).join('')}</div>${cat==='missile'?`<div class="card" style="margin-top:10px;border-color:var(--red)"><b class="r">Strategic nuclear: deterrent only</b><div class="mut" style="font-size:12px;margin:3px 0">Huge diplomatic and fallout costs. Two-step confirm. Needs research, a silo and 3 days of readiness. Opinion of every nation falls on use.</div><div class="btn s" style="flex:none;opacity:.6">Locked · research Strategic aviation</div></div>`:''}</div>`+nav('Forces')))}
+function forces(){return fig('Forces overview',ph(`<div class="sc"><div class="row"><span class="h">Forces</span><span class="pill">1,217 strength</span></div>${tabs(['Armies','Roster','Missions'],0)}
+<div class="card"><div class="row"><b>Readiness</b><span class="pill">Elevated</span></div><div class="row" style="margin-top:6px"><div class="btn s">Normal</div><div class="btn s" style="background:var(--gold);color:#1a1200">Elevated</div><div class="btn s">High</div><div class="btn s">Max</div></div><div class="mut" style="font-size:12px;margin-top:4px">Higher alert: more readiness and visible activity, more upkeep.</div></div>
+<div class="card"><b>Visible strength to neighbours</b>${[['Oklahoma sees',.62],['Kansas sees',.4],['New Mexico sees',.2]].map(r=>`<div class="row" style="margin-top:5px"><span style="width:110px">${r[0]}</span><div style="flex:1">${bar(r[1],'var(--blue)')}</div></div>`).join('')}<div class="mut" style="font-size:12px;margin-top:5px">What they can see decides whether they attack. Parade to show more, hold radio silence to show less.</div></div>
+<div class="card"><div class="row"><b>Parade</b><span class="mono">$ 900 · 4h fuel</span></div><div class="btn s gold" style="flex:none;margin-top:6px">Hold parade in Austin</div></div>
+<div class="card"><div class="row"><b>Armies (5)</b><span class="mut">see list ›</span></div></div></div>`+nav('Forces')))}
+function unitDetail(){return fig('Unit detail · armour company',ph(`<div class="sc"><div class="row"><div><div class="h">Armour company</div><div class="mut">Ground · Level 2</div></div><span>${fg('tank','#4aa8ff',1.6)}</span></div>
+<div class="card" style="margin-top:8px"><table class="t"><tr><td>Attack</td><td class="mono">12 <span class="mut">(+10% research)</span></td></tr><tr><td>HP</td><td class="mono">140</td></tr><tr><td>Speed (road)</td><td class="mono">45 km/h</td></tr><tr><td>Sight</td><td class="mono">6 km</td></tr><tr><td>Fuel / hour</td><td class="mono">30</td></tr><tr><td>Upkeep</td><td class="mono">$ 18/h</td></tr></table></div>
+<div class="card"><b>Strong against</b> <span class="mut">infantry, soft vehicles</span><br><b>Vulnerable to</b> <span class="mut">attack aircraft, artillery, mines</span><div class="mut" style="font-size:12px;margin-top:4px">Slowed on roads above 2,500 m and in canyons.</div></div>
+<div class="card"><b>Training</b><div class="row" style="margin:4px 0"><span class="mut">Needs army base level 2</span><span class="g">✓</span></div><div class="row"><span class="mut">Time</span><span class="mono">2h 10m</span></div><div class="row"><span class="mut">Cost</span><span class="mono">$ 3,200 · 40 mp · 30 comp</span></div><div class="row" style="margin-top:8px"><div class="btn s">− 1 +</div><div class="btn s go">Train at Austin</div></div></div></div>`))}
+function missions(){const M=[['Hold the Red River bridge for 2 hours','Defence',.6,'+$ 4,000'],['Deter Oklahoma for 7 days','Deterrence',.35,'+Research 120'],['Sign a trade pact','Diplomacy',0,'+$ 2,500'],['Build a depot in Amarillo','Logistics',.8,'+Fuel 200']];
+return fig('Missions and milestones',ph(`<div class="sc"><div class="row"><span class="h">Missions</span><span class="pill">3 active</span></div>${tabs(['Missions','Milestones'],0)}
+${M.map(m=>`<div class="card"><div class="row"><b style="max-width:210px">${m[0]}</b><span class="pill">${m[1]}</span></div>${bar(m[2],'var(--gold)')}<div class="row mut" style="font-size:12px;margin-top:4px"><span>Reward ${m[3]}</span><span>Skip ›</span></div></div>`).join('')}
+<div class="mut" style="font-size:12px;margin:6px 0">Rewards are only resources and research, never extra power.</div>
+<div class="h" style="margin-top:8px">Milestones</div>
+<div class="card"><div class="row"><b>Deterrence streak: 14 days</b><span class="g">✓</span></div><div class="mut" style="font-size:12px">No attack on you in 14 days while neighbours were tense.</div></div>
+<div class="card"><div class="row"><b>First ally</b><span class="mut">1 of 1</span></div></div>
+<div class="card"><div class="row"><b>Hold 3 states</b><span class="mut">1 of 3</span></div>${bar(.33)}</div>
+<div class="card" style="opacity:.6"><div class="row"><b>Tuned games earn no milestones</b></div></div></div>`+nav('Forces')))}
+function viewForces(){return `<section class="stage">${forces()}${roster('ground')}${roster('missile')}${unitDetail()}${notes('Forces and roster','Grid of unit cards by category, matching V1 recruit buttons but richer.',['Overview shows readiness, what neighbours can see of you (the deterrence view), parade.','Roster has 5 tabs; 58 units at launch.','Nuclear weapons: visible but locked, clearly marked, costs stated, two-step confirm.','Unit detail: stats with research bonuses, strong and vulnerable against, training needs and cost.'])}</section>`}
+function viewMiss(){return `<section class="stage">${missions()}${notes('Missions and milestones','Separate tab as you chose.',['Up to three missions, drawn to fit the game, skippable.','Rewards: resources and research only.','Milestones celebrate deterrence and diplomacy as much as conquest.','Tuned (sandbox) games earn none.'])}</section>`}
+const VIEWS={'Forces and roster':viewForces,'Missions':viewMiss};
+const names=Object.keys(VIEWS);
+function show(n){$('#main').innerHTML=VIEWS[n]();document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.textContent===n));try{location.hash=encodeURIComponent(n)}catch(e){}}
+$('#tabs').innerHTML=names.map(n=>`<button role="tab">${n}</button>`).join('');
+$('#tabs').onclick=e=>{if(e.target.tagName==='BUTTON')show(e.target.textContent)};
+show(names.find(n=>n===decodeURIComponent(location.hash.slice(1)))||names[0]);
+</script></body></html>
