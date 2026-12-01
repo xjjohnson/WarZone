@@ -1,0 +1,46 @@
+{
+ "id": "pilot-11",
+ "name": "Texas and the Rockies pilot",
+ "packVersion": 1,
+ "source": "Natural Earth 5 (roads, places, ports, airports, states) + Terrarium elevation z7",
+ "states": [
+  "TX",
+  "OK",
+  "NM",
+  "CO",
+  "KS",
+  "AR",
+  "LA",
+  "UT",
+  "WY",
+  "NE",
+  "AZ"
+ ],
+ "origin": [
+  -11334164,
+  4305795
+ ],
+ "bounds": [
+  -1481170.4544099811,
+  -1363095.001613296,
+  1481170.8774624672,
+  1363095.743732199
+ ],
+ "terrain": {
+  "file": "terrain.u16.gz",
+  "w": 808,
+  "h": 744,
+  "cell": 3668.97735768846,
+  "x0": -1481170.4544099811,
+  "y1": 1363095.743732199,
+  "offset": 500
+ },
+ "graph": {
+  "file": "graph.bin",
+  "nodes": 2230,
+  "edges": 2345,
+  "checksum": "b9617712"
+ },
+ "overlay": "overlay.json",
+ "attribution": "Natural Earth (public domain). Elevation: Mapzen terrain tiles from SRTM and USGS 3DEP (public domain)."
+}

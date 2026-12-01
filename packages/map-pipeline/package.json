@@ -1,0 +1,12 @@
+{
+  "name": "@frontline/map-pipeline",
+  "version": "2.0.0-dev",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:pack": "tsx src/build.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": { "@frontline/data": "*", "fflate": "^0.8.2", "pngjs": "^7.0.0", "shapefile": "^0.6.6" },
+  "devDependencies": { "@types/pngjs": "^6.0.5" }
+}

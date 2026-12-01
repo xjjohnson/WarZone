@@ -1,3 +1,4 @@
-// Tuning tables (units, structures, techs, personalities) live here as versioned JSON.
+// Tuning tables (units, structures, techs, personalities) live here as versioned JSON, plus the map pack formats.
 import pilot from './pilot.json';
 export const PILOT_REGION: { id: string; name: string; states: string[] } = pilot;
+export * from './graph.js';

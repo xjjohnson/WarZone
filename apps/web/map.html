@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07182B">
+<title>Frontline map preview</title>
+</head>
+<body class="mapbody">
+<canvas id="map"></canvas>
+<div id="bar">
+  <div class="seg" id="views"><button data-v="terrain" class="on">Terrain</button><button data-v="dash">Dashboard</button><button data-v="sat" disabled title="Imagery arrives in chunk 1.2">Satellite</button></div>
+  <div class="seg"><button id="route">Route</button><button id="fit">Fit</button></div>
+</div>
+<div id="card" hidden></div>
+<div id="foot"><a href="./">Back</a> · <span id="stats"></span> · <span id="attr"></span></div>
+<script type="module" src="./src/map/main.ts"></script>
+</body>
+</html>
