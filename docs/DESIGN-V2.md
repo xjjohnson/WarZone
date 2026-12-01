@@ -1,0 +1,1070 @@
+# Frontline V2: design document
+
+Status: proposal for review. Written 2026-12-01 from the design interview with Justin. Nothing in this document is built yet. The v1 game described in `CLAUDE.md` keeps running unchanged until V2 replaces it.
+
+Visual mockups of the main screens (capital base, world map in three views, threat meters and diplomacy, forces and spies, last stand, time control) are in `docs/mockups/frontline-v2-mockups.html`; open it in a browser. They are design exploration drawn for review, not game code, and some placeholder text in them (for example example place names in the sample alerts) is illustrative.
+
+Working title: **Frontline** (the V1 name "Frontline USA" stays until a final name is chosen; see open questions).
+
+How to read this: sections 1 to 3 are the vision and the loop, 4 to 15 are the systems, 16 to 19 are interface and technology, 20 to 21 are quality and the build plan, 22 to 24 are risks, open questions and the exact CLAUDE.md changes. Every number in a table is a seed value for tuning, not a final balance.
+
+---
+
+## 1. Vision and pillars
+
+Frontline is a real-time military simulator for the phone and the browser, played on the real map of the United States. You run a state (later several) among computer-run neighbours. It is in the family of Supremacy: World War 3, with the same command-and-wait rhythm, but built around a different idea: **the smartest way to win is to make attack look like a bad idea.** War is always allowed, either as retaliation or as conquest, and never required.
+
+Pillars, in priority order. When two ideas collide, the higher pillar wins.
+
+1. **Deterrence is a game of perception.** Neighbours act on what they can see and believe about you, not on the truth. Visible strength, credible alliances and well-placed defences keep the peace. Hidden strength wins wars but does not prevent them. Bluffs work until they are exposed.
+2. **Real places matter.** Real roads, bridges, mountain passes, ports and airfields shape where armies can go and where they can be stopped. Chokepoints and supply lines decide wars.
+3. **Slow, legible and fair.** Days of play, not minutes. Everything the AI knows about you is something you could have seen, and everything that happens has a reason you can read in the interface. No hidden resource cheats by default.
+4. **Sandbox with milestones.** No forced ending and no victory screen that stops play. Goals exist, but they are optional signposts.
+5. **No pay-to-win, no monetization, ever.** Kept from V1.
+6. **Phone first, browser first.** Portrait, one thumb, short sessions that can be put down at any time, and an app that updates over the air.
+
+Explicitly out of scope for V2.0: multiplayer, sound (planned later), a world map (planned later, the data pipeline is built so it can follow), iOS (the stack keeps the door open).
+
+### 1.1 Setting: the modern day, modern equipment only
+
+Confirmed by Justin on 2026-12-01. The game is set in the present day with equipment that is in service today.
+
+- **Units and structures:** everything in the roster and structure list is a real modern category (infantry with modern kit, mechanized and armored forces, self-propelled artillery and rocket artillery, SAM and anti-missile batteries, attack helicopters, multirole and stealth fighters, drones, AWACS, destroyers, submarines, carriers, cruise and ballistic missiles). No historical units (no WWI or WWII hardware, no cavalry, no medieval structures) and no science fiction (no lasers, railguns, mechs, orbital weapons or hypersonic glide vehicles). Tech tier 1 is a basic modern army, not an old one, and tier 5 is the top of what real forces field now.
+- **Tier meaning:** tiers are capability steps within today's equipment. Tier 1 is basic modern gear (light vehicles, line infantry, towed guns, MANPADS). Tier 5 is the latest large systems (stealth fighter, carrier, strategic bomber, missile submarine, satellites).
+- **Names:** use generic role names, not real brand or model names, so the roster stays original and free of trademark issues ("Main battle tank", not a named tank).
+- **Art direction:** modern military look. City compounds are bases with concrete, steel, canvas tents, hangars, radar dishes, vehicle parks and perimeter fences with watchtowers, not thatched huts or stone walls. The reference screenshots set the animation and interaction feel only, not the era.
+- **Setting and tone:** real US states and cities as they are today, abstract presentation, no gore.
+
+## 2. What carries over from V1 and what does not
+
+V1 stays playable as "Classic" at `/classic/` on GitHub Pages so existing saves and the Android app's current users are not stranded. V2 is a full rebuild with no shared runtime code.
+
+Carried over as design, not as code:
+
+- Nation personalities, the opinion breakdown shown with reasons, treaty types, proposals, the "great power rivalry" and "alliance without purpose" ideas that stop the world from freezing.
+- The market (price index, depth, fee, auto-sell), missions with resource-only rewards, the research tree structure, the combat class matrix feel (Justin likes it), the caretaker idea for time away.
+- The release flow: `CHANGELOG.md` drives the version, a merge to `main` ships, signed APK on GitHub Releases, Pages for the browser, in-game update check.
+- The signing key and `appId` `io.github.xjjohnson.frontline` (changing either would stop Android from updating the app in place).
+
+Dropped:
+
+- Abstract provinces and 10 invented nations. V2 uses real geography and real states as the political units.
+- The single-file HTML artifact constraint (section 17 explains why it no longer fits).
+- Instant teleport-style province borders. Territory is controlled by holding real nodes (cities, junctions, bridges), not by painting a polygon.
+
+## 3. Core loop and session shape
+
+The loop, on every time scale (steps 1 to 4 are deterrence, 5 is the city layer, 6 and 7 are action and growth):
+
+1. **Observe.** Fog of war means you see only what your sensors, scouts and spies reveal. The first job is always to look.
+2. **Assess.** Each neighbour has a visible Intent meter and Capability estimate with named reasons. You decide who is a danger, who is a prospect, who is a partner.
+3. **Posture.** Set standing orders (garrison, defend sector, patrol, interdict) and readiness level. This is the main lever, and it keeps working while you are not watching.
+4. **Signal.** Show what you want believed: move forces into the enemy's sight, hold a parade, raise alert, announce an alliance, leak a decoy. Or hide what you want hidden.
+5. **Build at home.** Step into your cities to place and upgrade structures and train units (section 16.7), then deploy out onto the map.
+6. **React or strike.** Answer ultimatums and incidents, retaliate, or decide a war is worth fighting and run a hands-on campaign.
+7. **Grow.** Spend on upgrades, research, trade and influence so the next round starts from a stronger position.
+
+Sessions are both short check-ins and long play (Justin, 2026-12-01), which is why time control is a core feature. A check-in is 5 to 15 real minutes: open the app, read the briefing, adjust posture, deal with one or two events, set the speed, close it. A long session runs hours with hands-on campaigns, often at higher speeds. When the app is closed the world either keeps running on standing orders (Live clock mode with Away mode) or pauses, per the game's clock mode (section 4).
+
+Example: an Opportunist neighbour's Intent rises from 20 to 55 over six game hours because a mountain division of yours moved away from the border. The briefing says "Oklahoma: Intent rising. They see 4 battalions where there were 9 near the Red River crossing at Gainesville." You move two back, parade a SAM battery near the river where their recon drones can see it, and the meter falls. The log records "Deterred Oklahoma (visible strength near the Red River crossing)". That log line is a reward in its own right (section 12.7).
+
+## 4. Time model
+
+Real time with player control, and one tick size that everything shares.
+
+| Concept | Value |
+|---|---|
+| Sim tick | 6 game seconds (10 ticks per game minute) |
+| Default speed | **1:1 true real time** (Justin): a 2 hour drive from Austin to San Antonio takes 2 hours in the game |
+| Speeds | Pause, 1:1 (default), 4:1, 15:1, 60:1, 240:1, and Skip to next event |
+| Skip to next event | fast-forwards at up to 1200:1 until something that needs you happens (arrival, completed build, Intent step, ultimatum, contact), then drops back to 1:1 |
+| Auto-slow | any speed above 1:1 drops to 1:1 on first contact, ultimatum, incident or alert; the player can turn this off |
+| Hourly systems | economy, supply flow, morale recovery, AI operational layer (every 5 game minutes), AI strategic layer (every 30 game minutes) |
+| Daily systems | budget close, population and unrest, milestones, market drift |
+
+Reference pace at 1:1: a main battle tank (35 to 40 km/h on roads) takes about 3 real hours to cross 100 km, a 400 km state takes about 10 hours, a city siege lasts hours to days, and a continental campaign lasts weeks. This is the slow, strategic, days-long pace Justin asked for. All distances, speeds and durations are real-world values, so the numbers in the roster and the map are the ones players can sanity-check. The speed controls exist so the player can compress the waiting.
+
+**Durations are tuned for 1:1.** Seed targets in real time: infantry battalion about 2 hours to train, tank about 6 hours, fighter about 12 hours, destroyer about 3 days, carrier about 3 weeks; a level 1 structure 1 to 4 hours, level 3 half a day to a day; research tier 1 about 6 hours, tier 2 12 hours, tier 3 one day, tier 4 three days, tier 5 a week; capture and entrench times in real minutes and hours. "Day" everywhere in this document is a real day at 1:1.
+
+**Clock mode (chosen per game).** Because 1:1 is slow, the clock mode decides what happens when the app is closed:
+- **Live (default for a 1:1 game):** Away mode is on. The world keeps running in real time while the app is closed, up to a cap (default 24 real hours, choices 8, 24 or 72; beyond the cap the world waits for you).
+- **Paused when closed:** closing or backgrounding saves and pauses at once. There is no hidden clock. Returning shows the game exactly as left. Better for players who only want to play while the app is open and use the faster speeds.
+
+**Short gaps.** If the page was hidden for a few seconds (notification shade, app switch) the sim simply continues from the saved state with no catch-up.
+
+**Away mode (Justin: include it as an optional mode so alerts can work).** The world keeps running while the app is closed. On return the sim catches up using macro-ticks of 30 game seconds with aggregated combat, and shows a summary of events. Your nation runs on **standing orders only** (posture, readiness, production queues you set) and never starts a war or an attack while you are away; it does defend, accept ceasefires and refuse ultimatums that would hand over nodes unless you set a standing answer. This is why standing posture is a first-class feature and not a convenience.
+
+**Phone alerts (Justin wants them).** Alerts for border build-ups (an AI reaching Mobilization against you), ultimatums, incidents, attacks and arrivals work with Away mode on.
+- **Lookahead alerts (primary design):** the sim is deterministic and the world is closed (single player), so when the app is closed or backgrounded it simulates forward on standing orders up to the cap, finds the moments that trigger an alert, and schedules them as exact local notifications (Capacitor Local Notifications with the Android alarm manager). No background process needs to run. On reopen, all pending notifications are cancelled and the real catch-up produces the same events. If an over-the-air update or an order change makes the prediction wrong, the cost is a missed or wrong alert, never a wrong game state.
+- **Fallback:** a periodic background job (WorkManager style) that runs short macro-ticks about every 15 minutes, used only if lookahead proves unreliable on some devices.
+- **Web:** a browser cannot run in the background, so alerts show on return.
+- Settings: which triggers notify, quiet hours, per-trigger switches. Android has limits on pending alarms (a few hundred), so notifications are batched by priority. Alerts never include real-money prompts or marketing.
+
+Determinism: the sim uses a seeded PRNG whose state is saved, never `Math.random`, and iterates in stable order, so a seed plus the same inputs reproduces a game exactly. This makes bugs reproducible and AI soak tests meaningful. It is not a multiplayer promise.
+
+Rendering interpolates between ticks so motion is smooth at any speed.
+
+## 5. World model
+
+### 5.1 The strategic graph
+
+The simulation does not run on pixels or polygons. It runs on a **strategic graph** extracted from OpenStreetMap, plus continuous space for air and sea.
+
+- **Nodes:** cities and towns (with population), road junctions that matter, bridges, tunnels, mountain passes, ports, airfields, rail yards, power plants, refineries, dams, military bases.
+- **Edges:** road segments with class (interstate, highway, arterial, local, track), length, speed limit, capacity (units per hour), and flags (bridge, tunnel, pass, ford). Rail is a second layer used for supply.
+- **Ground armies** stand on nodes or travel along edges. Off-road travel is allowed in short hops between nearby nodes at a speed penalty set by terrain; this is what lets armies go around a blocked road at a cost.
+- **Air** moves freely in 2D with altitude abstracted into three bands (low, medium, high). Airspace is divided into 25 km cells for air superiority.
+- **Sea** moves on a navigation graph derived from the coastline, major rivers and the Great Lakes, with ports as access points. Ships cannot cross land. Separate bodies of water (Atlantic and Gulf, Pacific, Great Lakes) are linked only by explicit canals or not at all. The pilot region has only the Gulf of Mexico coast (Texas and Louisiana).
+- **Territory:** a nation controls a node when it has had the only armed presence there for the capture time, or by treaty. State borders are drawn from the node ownership and the admin boundary, not stored as polygons.
+
+Graph size targets: pilot region of 9 states (Texas alone is large) at about 35,000 nodes after simplification (degree-2 chains contracted, tiny roads dropped). All 50 states at 150,000 to 250,000 nodes. Both fit in typed arrays well inside phone memory.
+
+### 5.2 Terrain
+
+Terrain comes from elevation (USGS 3DEP or SRTM) and land cover (NLCD), both public domain.
+
+| Terrain | Off-road speed | Defender bonus | Visual sight | Notes |
+|---|---|---|---|---|
+| Open / farmland | 0.6 | 0 | 1.0 | |
+| Forest | 0.35 | +20% | 0.5 | hides infantry from air |
+| Hills | 0.45 | +15% | 0.8 | |
+| Mountain | 0.15 | +35% | 0.7 | passes are the only practical routes for vehicles |
+| Urban | 0.5 | +30% | 0.4 | city damage accumulates (section 10) |
+| Wetland | 0.2 | +5% | 0.9 | |
+| Water | 0 | n/a | 1.0 | bridges and ferries only |
+
+Night cuts visual sight by 60% unless thermal sensors are researched. This is a cheap, readable effect and is a later polish item, not a core system.
+
+### 5.2a Mountains and the Rockies
+
+Justin is especially interested in how mountains, passes and Rockies logistics will play, so the pilot is built to stress them. The design treats the Rockies as **a few narrow, high-value corridors, not a wall.**
+
+- **Grade-based movement.** Every road edge carries a grade profile from the elevation data. Speed falls with grade and sharp curves; fuel use rises uphill (a loaded column going over a high pass burns far more than on the plains). Heavy vehicles slow more than light ones; mountain infantry (G03) halve the penalties and are the only practical way to cross off-road.
+- **Passes and tunnels as chokepoints.** Passes, tunnels and canyon roads are single-lane edges with low capacity (units per hour), vulnerable to demolition. Examples to verify against OSM in chunk 1.1: Eisenhower Tunnel and Vail Pass on I-70, Loveland Pass on US-6, Monarch Pass on US-50 and Wolf Creek Pass on US-160 in Colorado; Raton Pass on I-25 across the Colorado and New Mexico line, Glorieta Pass on I-25 and Tijeras Canyon in New Mexico; Sherman Hill on I-80 and South Pass in Wyoming; Parleys Canyon and Soldier Summit in Utah; Guadalupe Pass in Texas. Blowing a tunnel or a bridge cuts the road for days (engineers rebuild at a stated rate), and the detour is longer and weaker.
+- **Corridor structure.** In Colorado the **Front Range corridor** (I-25 from Cheyenne through Denver, Colorado Springs and Pueblo to Raton, Santa Fe and Albuquerque) is the main north-south artery on the plains side; the **Western Slope** is reached only through a handful of passes and tunnels, so holding the passes decides who can use the west. Kansas and the Texas and Oklahoma panhandles are the open plains approach with wide fronts and few chokepoints. Supply for a force on the Western Slope is therefore decided by a very small number of edges.
+- **Seasonal closures.** High passes close in winter (snow and avalanche risk) by elevation and by the game calendar, which follows the real calendar. Engineers with plough kits keep a pass open at a fuel and materiel cost. A force committed over a pass in November may be cut off by December.
+- **Altitude effects.** Helicopters lose lift, payload and range at high altitude (transport lift and attack helicopters degrade above about 2,500 m); fixed-wing aircraft are less affected but have shorter radius when operating from high airfields. Fuel and engines matter more.
+- **Line of sight.** Radar and direct-fire optics are blocked by ridgelines. The data pack stores a coarse horizon table per node, so a valley hides a division from a radar on the next ridge, a peak with an observation post extends sight, and SAM coverage has terrain masks that low-flying aircraft can exploit by following valleys. This makes the Rockies a place where hidden strength is easy and showing strength needs placement on high ground.
+- **Concealment and cold.** Forest and canyon conceal; high altitude and winter add morale and fuel penalties to unprepared units.
+- **Plains and the Gulf.** Texas, Oklahoma and Kansas reward mobility: long supply lines, few chokepoints except river crossings (Red, Brazos, Colorado, Arkansas, Canadian) and the I-35 corridor, with the Houston and Port Arthur refineries and Gulf ports (Houston, Galveston, Corpus Christi, New Orleans) as strategic fuel and trade centres. Louisiana's bayous and the Mississippi delta are wetland: slow, bridged, defensible. Arkansas has the Ozark and Ouachita hills.
+
+### 5.3 Pilot region and scaling to 50 states
+
+The first region exists to nail the design, then growth to all 50 states is a content and performance job, not a redesign.
+
+Pilot region (decided by Justin, 2026-12-01: includes Texas and the Rockies): **Texas, Oklahoma, New Mexico, Colorado, Kansas, Arkansas, Louisiana, Utah and Wyoming**, 9 states. Justin lives in the south and wants Texas, and wants to see how the Rockies work. Why it is a good design test: huge range of terrain (Gulf coast, plains, hills, desert, the Rockies), the Gulf coast with real ports and the national refinery belt, river crossings and highway corridors, border-crossings with very different terrain on each side, a mountain barrier with narrow passes, and states of very different size and wealth. It has only one sea (the Gulf), which keeps the first naval work small; the Atlantic, Pacific and Great Lakes arrive with later packs. Candidate additions, up to 12 states total: Nebraska, Mississippi, Arizona (open question 2).
+
+Scaling plan: data packs per theater (about six theaters cover the country), simulation level of detail so far-off nations are simulated coarsely (section 17.4), and staggered AI scheduling.
+
+### 5.3a State profiles
+
+Justin: states differ, and the player picks the starting state. Each state gets a **profile** computed from the open data so differences are real, not hand-written:
+
+| Trait | Data source | Effect |
+|---|---|---|
+| Coast and ports | coastline and port tags | naval bases, sea trade income, access to fleets; port cities have ports |
+| Terrain | elevation and land cover | mountains give defence and passes, plains give fast movement and farmland, forest gives concealment |
+| Agriculture (food) | NLCD cropland share | Food output, which supports manpower growth and stability |
+| Energy and industry | power plants, refineries, factories | fuel, materiel, Industry capacity |
+| Population and wealth | Census | taxes, manpower |
+| Position | borders, number of neighbours, chokepoints | how exposed the state is |
+
+The start screen shows the profile as a short list of strengths and weaknesses ("Strong: ports, farmland. Weak: open plains border, no refinery") so choosing a state is a strategy choice. Real leaders and local populations (section 13.4a) add flavour.
+
+### 5.4 Views
+
+Three map views, switched with one control, all using the same data.
+
+- **Satellite:** public-domain imagery baked into tiles, with units, fog and overlays on top. The pretty default.
+- **Terrain:** elevation shading, land cover, roads and passes emphasized. The planning view; passes and bridges are marked.
+- **Dashboard:** not a map. A card view of nations: Intent and Capability meters, treaties, budget, forces by theater, supply status. Built for the 30-second check-in.
+
+## 6. Fog of war, sensors and spies
+
+Fog is the core of the deterrence model: what the enemy sees of you is what they act on.
+
+### 6.1 Knowledge layers
+
+Every nation keeps its own picture of the world.
+
+- **Public:** terrain, roads, cities, who owns which node, treaties. Known to everyone.
+- **Contact list:** for each enemy unit ever detected: last position, time last seen, identification level, estimated strength. Stale contacts fade and are drawn as ghosts with an age.
+- **Identification levels:** *Detected* (a blip, no type), *Classified* (a category: armor, infantry, air, ship), *Identified* (exact type and a strength estimate with error). Radar usually reaches Detected or Classified at long range. Optical, recon units and spies reach Identified.
+- **Estimate error:** strength estimates carry an error band that shrinks with identification quality and recency. The AI reasons with the band, never with the truth.
+
+### 6.2 Sensors
+
+Detection chance per tick is a function of sensor range, target signature (size, speed, stealth, emitting radios, terrain concealment) and sensor quality. Seed roles:
+
+- Every unit has a small own sight radius (2 to 6 km).
+- Recon teams, recon vehicles and scout helicopters extend this to 8 to 12 km.
+- Ground radar sees air out to 120 km, early warning radar 400 km (large and immobile, very visible itself).
+- AWACS sees 400 km but must be defended.
+- Drones give optical identification over a loiter area, cheaply, but are shot down by anything with air defence.
+- Satellites (research tier 5) give a periodic snapshot of a whole region, one pass every 8 game hours.
+- Sonar and coastal radar cover the sea; submarines are hard to find.
+- **Radars set what you can see, and also what you reveal:** a radar emits, and enemy electronic warfare can find and map it.
+
+### 6.3 Spies and counter-spies
+
+Spies are assets, not map units. Assign an agent to a nation or city with one mode:
+
+| Mode | Effect | Risk |
+|---|---|---|
+| Observe | continuously reveals order of battle within a city region, Identified level | low |
+| Penetrate | reveals treaties, budget, readiness and AI intent hints | medium |
+| Sabotage | damages a node's supply or production | high |
+| Subvert | builds Influence and raises unrest | high |
+| Steal tech | research progress | high |
+
+Each agent has a Cover value; each target has Counterintel from counter-spy offices and units. Each game hour: catch chance = clamp(0.5 + (Counterintel − Cover) / 100, 0.02, 0.9) scaled by mode risk. A caught agent is lost, and if the owner can be identified it is a diplomatic incident (opinion penalty, possible casus belli for the victim). Justin's rule applies: you get caught by counter-spies. Agents can be pulled out before they are caught if you notice their Cover dropping.
+
+### 6.4 Deception and signalling
+
+- **Decoys:** inflatable and electronic decoys cost little, upkeep nearly nothing, and appear to enemy intel as real units at Classified level or low-quality Identified. A spy or recon pass that gets Identified with high quality exposes them.
+- **Bluff exposed:** the discovering nation gains a lasting "your word is hollow" modifier toward you, and the decoys' contribution to your visible strength is deleted. Credibility returns slowly.
+- **Parades and alerts:** a parade is a deliberate showing of force in a city, visible to every nation with sensors or spies in range. It costs fuel and readiness for a few hours and increases Perceived Strength for as long as it is seen, then decays. Raising alert level (Normal, Elevated, High, Maximum) raises readiness and visible activity at the price of upkeep and civilian morale.
+- **Camouflage and emission control:** units can hold radio silence and stay still to cut signature, which hides strength but also removes its deterrent value. Hiding is a choice with a cost.
+
+## 7. Supply and logistics
+
+War is decided by who can keep moving, and the map is real so the routes are real.
+
+- **Sources:** depots, ports, airfields and cities with a logistics building generate supply points (ammo, fuel, spares) from the nation's stocks.
+- **Flow:** supply moves along the road and rail graph from sources to units. Each edge has a capacity per hour, so a single bridge or pass limits how many units beyond it can be fed. Convoy units boost capacity and range off the rail head.
+- **Range:** a unit is *in supply* if connected to a source through nodes its side controls or contests within a hop limit. Out-of-supply units lose fuel (vehicles stop), then ammo (attack drops to 25%), then morale.
+- **Fuel lines:** armor, aircraft and ships burn fuel while active. Refineries and ports are therefore high-value targets. Standing still costs little, which is part of why entrenched defence is cheap.
+- **Interdiction:** bridges can be blown by engineers and rebuilt; roads can be cut by air or artillery for hours; passes can be mined. Cutting a single edge is often better than killing a stack.
+- **Encirclement:** a force cut from supply for 12 game hours is "pocketed": morale falls, it can surrender below 10% morale.
+- **Sea and air lines:** ports and airlifts can bypass land edges at a cost. A blockade of a port stops its flow.
+
+## 8. Unit roster
+
+58 units at launch, each a formation (a battalion, a battery, a flight, a ship or a small group) with strength from 0 to 100%, experience, morale, fuel and ammo. A nation fields tens to a few hundred.
+
+Stat columns:
+
+- **Atk S/H/A/N:** damage per game minute at full strength against Soft (infantry, trucks, buildings), Hard (armor and vehicles), Air and Naval targets, before modifiers. This is the same class-matrix idea as V1, which Justin likes. Building and city damage uses the S and H values multiplied by a siege factor for artillery, bombers and missiles.
+- **HP:** hit points of one formation.
+- **Spd:** km per game hour on road (foot units on any terrain). Aircraft are km per hour in flight.
+- **Rng:** weapon range in km. Air units list combat radius.
+- **Sight:** own detection radius in km (radar units list radar range).
+- **Cost:** purchase price in millions. **Upk:** upkeep per game day in thousands, at Ready readiness (section 11.2).
+- **T:** tech tier 1 to 5.
+
+### 8.1 Ground, support and special
+
+| ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| G01 | Militia battalion | 6/1/0/0 | 70 | 4 | 1 | 2 | 0.5 | 8 | 1 | cheap garrison; low morale |
+| G02 | Line infantry | 10/2/1/0 | 100 | 4 | 1.5 | 2 | 1.0 | 15 | 1 | |
+| G03 | Mountain infantry | 10/2/1/0 | 100 | 4 | 1.5 | 3 | 1.4 | 18 | 2 | halves hills and mountain penalties |
+| G04 | Mechanized infantry | 12/6/2/0 | 140 | 45 | 2 | 3 | 3.0 | 40 | 2 | carries itself |
+| G05 | Airborne battalion | 11/3/1/0 | 90 | 4 | 1.5 | 3 | 2.0 | 25 | 2 | air-dropped by transport aircraft |
+| G06 | Marine battalion | 11/3/1/2 | 100 | 4 | 1.5 | 3 | 1.8 | 24 | 2 | amphibious landings |
+| G07 | Special forces | 9/3/0/0 | 60 | 5 | 1.5 | 6 | 3.0 | 30 | 3 | low signature; raids, sabotage, designate targets |
+| G08 | Combat engineers | 4/1/0/0 | 70 | 4 | 1 | 2 | 1.2 | 14 | 1 | build and blow bridges, mines, forts, repair roads |
+| G09 | Scout team | 2/0/0/0 | 30 | 6 | 1 | 8 | 0.3 | 5 | 1 | lowest signature |
+| G10 | Recon vehicle | 5/2/0/0 | 70 | 70 | 3 | 12 | 1.6 | 20 | 2 | |
+| G11 | Supply convoy | 0/0/0/0 | 60 | 50 | 0 | 2 | 0.8 | 12 | 1 | raises edge capacity, carries stock |
+| G12 | Reconstruction brigade | 0/0/0/0 | 80 | 30 | 0 | 2 | 0.9 | 16 | 2 | repairs city and road damage |
+| A01 | Light tank | 7/9/0/0 | 110 | 50 | 3 | 3 | 3.5 | 30 | 1 | |
+| A02 | Main battle tank | 10/16/0/0 | 180 | 40 | 3.5 | 3 | 7.0 | 55 | 2 | |
+| A03 | Advanced MBT | 13/22/0/0 | 220 | 42 | 4 | 4 | 14 | 85 | 4 | thermal sights |
+| A04 | Tank destroyer | 3/20/0/0 | 120 | 55 | 4 | 3 | 5.0 | 40 | 2 | |
+| A05 | Anti-tank team | 2/12/0/0 | 50 | 4 | 2 | 2 | 0.8 | 8 | 1 | |
+| A06 | Mortar team | 9/1/0/0 | 40 | 4 | 5 | 2 | 0.6 | 9 | 1 | indirect |
+| A07 | Towed howitzer | 14/5/0/0 | 50 | 15 | 25 | 2 | 1.8 | 20 | 1 | indirect, needs a spotter |
+| A08 | Self-propelled howitzer | 18/7/0/0 | 80 | 40 | 35 | 3 | 4.0 | 45 | 2 | shoot and scoot |
+| A09 | Rocket artillery (MLRS) | 24/8/0/0 | 60 | 45 | 70 | 3 | 6.0 | 55 | 3 | large siege factor |
+
+### 8.2 Air defence, radar and electronic warfare
+
+| ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| D01 | MANPADS team | 0/0/6/0 | 30 | 4 | 4 | 3 | 0.4 | 6 | 1 | |
+| D02 | Self-propelled AA gun | 2/2/10/0 | 80 | 45 | 5 | 6 | 2.2 | 24 | 2 | escorts columns |
+| D03 | SAM battery, short range | 0/0/22/0 | 70 | 40 | 25 | 30 | 6.0 | 40 | 3 | |
+| D04 | SAM battery, long range | 0/0/30/0 | 90 | 25 | 120 | 200 | 22 | 90 | 4 | strategic cover, slow to relocate |
+| D05 | Anti-missile battery | 0/0/12/0 | 90 | 20 | 150 | 300 | 60 | 140 | 4 | 60% intercept vs missiles |
+| D06 | Ground radar station | 0/0/0/0 | 50 | 10 | 0 | 120 | 8 | 25 | 2 | emits, can be located |
+| D07 | Early warning radar | 0/0/0/0 | 80 | 0 | 0 | 400 | 30 | 40 | 4 | fixed site, large signature |
+| D08 | Electronic warfare unit | 0/0/0/0 | 60 | 35 | 40 | 40 | 12 | 30 | 3 | halves enemy sensors in radius |
+
+### 8.3 Air
+
+Speed is km per hour, Rng is combat radius, aircraft operate from airfields with sortie limits and need fuel.
+
+| ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| F01 | Scout helicopter | 3/1/2/0 | 50 | 220 | 250 | 12 | 5 | 30 | 2 | |
+| F02 | Attack helicopter | 14/20/3/4 | 90 | 250 | 300 | 8 | 18 | 55 | 3 | vulnerable to MANPADS and SAMs |
+| F03 | Transport helicopter | 0/0/0/0 | 70 | 240 | 400 | 6 | 12 | 30 | 2 | lifts one battalion |
+| F04 | Fighter (interceptor) | 0/0/24/0 | 70 | 1800 | 600 | 150 | 28 | 70 | 3 | air superiority |
+| F05 | Multirole fighter | 10/10/18/6 | 80 | 1700 | 800 | 120 | 38 | 85 | 4 | |
+| F06 | Stealth fighter | 14/14/32/8 | 85 | 1700 | 1000 | 150 | 95 | 200 | 5 | halves enemy detection chance |
+| F07 | Close air support jet | 18/16/4/4 | 70 | 700 | 500 | 15 | 24 | 65 | 3 | |
+| F08 | Strike bomber | 20/18/0/10 | 90 | 1000 | 900 | 20 | 45 | 110 | 3 | large siege factor |
+| F09 | Strategic bomber | 30/20/0/20 | 140 | 900 | 3000 | 20 | 160 | 380 | 5 | can carry nuclear weapons |
+| F10 | AWACS | 0/0/0/0 | 100 | 800 | 1500 | 400 | 120 | 260 | 4 | needs escort |
+| F11 | Reconnaissance aircraft | 0/0/0/0 | 60 | 900 | 1200 | 60 | 30 | 60 | 3 | |
+| F12 | Transport aircraft | 0/0/0/0 | 120 | 700 | 3000 | 8 | 40 | 70 | 3 | lifts three battalions or supply |
+| F13 | Reconnaissance drone | 0/0/0/0 | 20 | 150 | 300 | 25 | 1.5 | 4 | 3 | low signature |
+| F14 | Armed drone | 8/10/0/3 | 40 | 220 | 800 | 20 | 6 | 14 | 4 | |
+| F15 | Loitering munition swarm | 15/12/0/0 | 20 | 150 | 150 | 8 | 1.2 | 2 | 4 | single use |
+
+### 8.4 Sea
+
+Naval units are based at ports and consume fuel.
+
+| ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| N01 | Patrol boat | 4/0/2/5 | 60 | 55 | 25 | 12 | 6 | 16 | 1 | coastal and lake duty |
+| N02 | Corvette | 5/2/6/10 | 90 | 50 | 40 | 20 | 14 | 30 | 2 | |
+| N03 | Frigate | 6/3/12/14 | 140 | 55 | 60 | 40 | 28 | 55 | 3 | escort |
+| N04 | Destroyer | 10/5/22/20 | 200 | 60 | 120 | 120 | 70 | 140 | 4 | |
+| N05 | Cruiser | 16/8/30/26 | 300 | 55 | 200 | 180 | 150 | 280 | 5 | shore bombardment |
+| N06 | Attack submarine | 0/0/0/32 | 120 | 35 | 150 | 20 | 90 | 120 | 4 | stealth, sonar |
+| N07 | Amphibious assault ship | 3/2/6/2 | 250 | 40 | 40 | 20 | 120 | 160 | 4 | carries three battalions |
+| N08 | Aircraft carrier | 0/0/12/12 | 600 | 55 | 40 | 200 | 1800 | 1200 | 5 | 12 aircraft |
+| N09 | Mine warfare vessel | 0/0/0/3 | 70 | 35 | 10 | 10 | 14 | 22 | 2 | lays and clears mines |
+
+### 8.5 Missiles and strategic
+
+| ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| M01 | Coastal defence missiles | 0/0/0/28 | 60 | 25 | 150 | 60 | 22 | 30 | 3 | |
+| M02 | Tactical ballistic missiles | 30/24/0/12 | 70 | 35 | 300 | 6 | 28 | 40 | 4 | one salvo per 6 hours, hard to intercept |
+| M03 | Land-attack cruise missiles | 28/20/0/10 | 70 | 35 | 500 | 6 | 40 | 55 | 4 | interceptable by SAM and fighters |
+| M04 | Strategic missile silo | nuclear only | 300 | 0 | 9000 | 20 | 400 | 200 | 5 | needs a warhead, section 14 |
+| M05 | Ballistic missile submarine | nuclear only | 220 | 35 | 9000 | 20 | 900 | 400 | 5 | survivable second strike |
+
+### 8.6 Structures (built in cities, not units)
+
+Structures are placed on each city's compound grid (section 16.7).
+
+Barracks, motor pool, airfield (levels set aircraft capacity and bomber access), port (levels set ship size), depot, logistics hub, rail yard, radar site, factory, refinery, power plant, fortification, bunker, anti-air site, hospital, research lab, finance centre, counter-intelligence office, reconstruction yard, missile silo, and civil infrastructure. Level n costs n times the base and takes 1 + 0.6(n−1) times as long, as in V1. Fortifications are slow to build and cheap to hold; they make a node costly to take.
+
+### 8.7 Research
+
+Five branches: Ground, Air, Sea, Missiles and Air Defence, Intelligence and Economy. Tiers 1 to 5. Tier 1 is the starting modern kit. Each tech unlocks units or gives percentage bonuses (sight, speed, fuel use, build time, upkeep, interdiction resistance). One project at a time as in V1, with research points from labs and universities in big cities. Tier 5 (stealth fighter, cruiser, carrier, strategic bomber, silo, missile submarine, satellites) takes game days of research.
+
+## 9. Combat resolution
+
+Combat is auto-resolved from stats, terrain, supply and morale. The player gives orders and posture; they never aim shots.
+
+### 9.1 Engagements
+
+- Every tick, units are bucketed in a 2 km spatial hash. Hostile units within weapon range (or detection range for indirect fire) form a **contact cluster**.
+- For each unit in a cluster, a target is chosen by priority: the matchup table (what it hurts most), what it has identified, and the standing rules of engagement. Hold fire never shoots first, return fire answers shots, free fire attacks anything identified.
+- Damage per tick, per attacker against its target class:
+
+```
+dmg = Atk[class] × strength × dt × Kd × terrain × entrench × supply × morale × vision × air × frontage
+```
+
+  where `strength` is HP fraction to the 0.9 power, `dt` is the tick in minutes, `Kd` is a global tuning constant, and the modifiers are:
+
+| Modifier | Range | Reason |
+|---|---|---|
+| terrain | 0.65 to 1.35 | defender cover or attacker exposure |
+| entrench | 1.0 to 1.3 | armies standing still dig in for up to 60 game minutes, as in V1 |
+| supply | 0.25 to 1.0 | out of ammo or fuel |
+| morale | 0.5 to 1.2 | |
+| vision | 0.4 to 1.5 | attacker sees the target and not the reverse gets the bonus; firing blind gets the penalty |
+| air | 0.7 to 1.3 | air superiority above the node, friendly or hostile |
+| frontage | 0.4 or 1.0 | each node and edge has a frontage; attackers past the limit contribute 40% |
+
+- **Indirect fire and air strikes need a spotter.** Artillery, rockets, missiles and bombers hit a target only if some friendly sensor has it at Classified or better. Without that they can only suppress an area at low effect. Fog therefore changes combat directly.
+- **Ignoring defences:** artillery, special forces and missiles ignore part of entrenchment and terrain (as `ign` did in V1).
+- **Loss and recovery:** HP falls as strength falls. A fraction of losses are wounded and return at hospitals within a few days; the rest are permanent. Experience grows with surviving fights and lifts damage up to +20%.
+
+### 9.2 Morale and retreat
+
+Morale falls with damage taken, supply loss, encirclement, enemy air superiority and sight of overwhelming force. It rises with rest, supply and being in a friendly city. Below 25% a unit retreats along its supply line. A pocketed unit at 10% surrenders. Surrender is logged and the prisoners count in the peace talks.
+
+### 9.3 Air combat
+
+Aircraft fly sorties from airfields with a sortie limit and refit time. Missions: patrol (CAP), escort, strike, close support, recon, interdiction, transport. Air superiority is contested per airspace cell using fighters' A-values, radar cover and SAM presence; the side with more cover gets the air modifier over that cell's nodes. Bomber losses come from fighters and SAMs along the route, so planning a route around known air defence is part of the game.
+
+### 9.4 Naval
+
+Ships fight in sea cells by the same engagement rule with sea sensors. Submarines are detected by sonar from ships and patrol aircraft with a probability that falls with depth. Ships can bombard coastal nodes, escort convoys, blockade ports and carry troops. They cannot capture.
+
+### 9.5 Missiles
+
+Missiles are launched from a battery at a visible, identified target in range. Interception: SAMs, fighters and destroyers each roll against the salvo, and the anti-missile battery has a 60% defence. Survivors hit once. A hit damages the target and can reduce structure levels in the node.
+
+### 9.6 Targets, cities and captured territory
+
+Node capture, damage and rebuild are in section 10.
+
+## 10. Cities, damage and rebuilding
+
+City importance has three tiers (capital, major city, town) set out in section 16.7. Base-level combat (the last stand inside a compound) is also in 16.7 and chunk 4B.7; this section covers what happens to the node after it.
+
+- Each city node has **Population**, **Integrity** (0 to 100) and **Output** (cash, manpower, production, supply capacity, research), and Output scales with Integrity.
+- Damage is the sum of fire in and around the node: artillery, bombs, missiles and shell hits scaled by building density. A short skirmish at the edge does little; a week-long siege leaves a ruin.
+- A node under siege cannot train, build or repair, as in V1.
+- On capture the node enters **Occupation:** Output at 40%, unrest from the original owner's culture and the damage, capture-time modifiers from fortifications and being a home node. Unrest triggers uprisings if the garrison is thin.
+- **Rebuilding:** Integrity recovers at a rate set by reconstruction brigades and yards present plus money. Recovery cost is damage × city value; full restoration of a heavily bombed city takes game days and real money. The rebuild time is a deliberate brake on conquest: taking a city is easy next to making it pay.
+- A captured city rebuilt by the captor eventually reaches full Output and stops being restless; leaving ruins invites revolt and a call for restoration by the original state.
+- War crimes mean nothing mechanical here beyond infamy: heavy civilian damage raises **Infamy**, which hurts opinion with every nation (section 13.2).
+
+## 11. Economy
+
+### 11.1 Resources
+
+| Resource | Source | Use |
+|---|---|---|
+| Money | city taxes, trade, market sales, tribute, aid, loans | purchase, upkeep, rebuild, research, intelligence, diplomacy |
+| Manpower | population × mobilization level | training |
+| Food | farmland, ports | supports manpower growth and stability; shortage causes unrest |
+| Fuel | refineries, imports | vehicle, air and naval activity |
+| Materiel | factories | ammunition and spares; consumed in fighting and building |
+| Strategic materials | specific cities and imports | tier 4 and 5 units and tech |
+| Industry | factories, power, infrastructure | production queue capacity per day |
+| Research points | labs, capital | techs |
+
+Money is the usual limit, as in V1. Fuel and Materiel become the limit in long wars, which is when a blockade or a refinery strike matters.
+
+### 11.2 Upkeep and readiness
+
+Units cost upkeep, scaled by readiness:
+
+| Readiness | Upkeep factor | Effects |
+|---|---|---|
+| Reserve | 0.25 | slow to activate (hours), cheap, invisible to most enemy sensors |
+| Ready | 1.0 | normal posture |
+| Alert | 1.6 | full speed, visible activity, civilian morale cost |
+| Combat | 2.2 | fuel and materiel consumed at full rate |
+
+Readiness is a per-army setting, not a global one, so a border army can be on Alert while the interior sleeps. It also feeds deterrence: higher readiness is more visible (section 12).
+
+### 11.3 Raising money
+
+Justin: money comes from taxes, buildings and trading, with no real-money purchases:
+
+- **Upgrades:** finance centres, ports, industry, power and infrastructure raise Output. Upgrading is the long-term investment path.
+- **Trade:** the V1 market (price index, depth, fee) for fuel, materiel and strategic materials, plus **trade pacts and routes** between nations (shared with ports and rail), and tribute from client states. Trading with an enemy is allowed in peace and stopped in war or under sanctions.
+- **Taxes:** from city Output scaled by Integrity and local opinion, with a tax-rate setting per state (high taxes raise money and anger locals).
+- **Loans** are not part of V2.0. Justin's sources of money are taxes, buildings and trading only. War bonds could come later if wanted.
+- **Missions:** V1's missions continue (resource and research rewards only).
+
+No premium currency and no purchases with real money.
+
+### 11.4 Production
+
+Units are built at cities that have the right structure. A production order consumes Industry points over time plus money, manpower and materiel up front. Units can be upgraded in place (refit) at a discount. Cities under siege cannot produce.
+
+## 12. Nations, personalities and the deterrence model
+
+### 12.1 Who the nations are
+
+In the pilot region every state is a nation (9 states). In the 50-state game, states can merge into unions, split into free states and form blocs through play. The player picks a starting state (section 5.3a) and begins with the **capital plus a few cities and towns**. The home state is **safe**: no AI declares war on you while you remain inside it, for the opening-peace length set in the scenario, and its core nodes cannot be bought or subverted by others in that time. Everything beyond that is **unexplored**: you reveal and unlock other nodes (to buy, claim, ally with or attack) by exploring with scouts, recon units, radar and spies. The player can grow to hold several states. Each AI nation has a personality, a capital, a set of known borders, and its own knowledge picture.
+
+### 12.2 Personalities
+
+Every nation has six weights from 0 to 1. They are fixed for a game, with a little drift from events.
+
+| Weight | Meaning |
+|---|---|
+| Aggression | appetite for conquest |
+| Caution | aversion to uncertain odds |
+| Greed | how much it values what a conquest yields |
+| Honor | treaty reliability; reluctance to betray |
+| Paranoia | sensitivity to growing neighbours and to the unknown |
+| Pride | reaction to insults, ultimatums and humiliation |
+
+Archetypes (a nation is an archetype plus random variation): **Hawk** (high aggression, low caution), **Opportunist** (high greed, medium caution, attacks the weak), **Fortress** (high caution and paranoia, defends and rarely attacks), **Diplomat** (high honor, low aggression, builds blocs), **Merchant** (greed through trade, avoids war that hurts trade), **Wildcard** (rolls extremes). V1's warmonger, opportunist, turtle, diplomat and builder map onto these.
+
+### 12.3 Perception
+
+Every AI nation computes a **Perceived Strength** of each neighbour from its own contact list and spies, never from the truth. It sums identified and classified units in a response radius (the area the neighbour can bring to bear within 24 game hours given roads and supply), weights them by estimated value and adds structures it has seen, then applies uncertainty:
+
+```
+low, high = estimate band from identification quality and age of contact
+perceived = high − (1 − caution) × (high − low) × 0.5
+```
+
+So a fully cautious nation (caution 1) reads the high end of the band, and a fully reckless one (caution 0) reads the midpoint. This makes both showing and hiding meaningful: hidden strength looks like uncertainty, and uncertainty scares only cautious nations.
+
+### 12.4 Attack utility
+
+Each AI evaluates every neighbour at its strategic think (every 30 game minutes). Terms:
+
+```
+ρ          = ally-adjusted own power in reach  /  perceived power of target in its response radius
+p_win      = sigmoid(k × (ln ρ − ln ρ_needed))          # ρ_needed from personality: Hawk 0.9, Opportunist 1.4, Fortress 2.5, ...
+gain       = value of nodes it would take (population, industry, ports, capital bonus) × greed
+revenge    = grudge from past wars and insults × pride
+cost       = expected losses × (1 − p_win) + occupation burden + sanctions risk × (1 − honor)
+fear_allies = Σ strength of target's allies and guarantors that would join, discounted by the AI's trust in their reliability
+utility    = aggression × p_win × gain + revenge − cost × (0.5 + caution) − fear_allies
+```
+
+The AI declares war only when `utility` is above a personality threshold for several consecutive thinks (hysteresis), and not before the opening peace period of the scenario. If an attack is available but blocked by the threshold, the AI records a **near-miss** with the dominant blocking term, which feeds the player's deterrence ledger.
+
+**What the player can do about each term:**
+
+| Term | Player lever |
+|---|---|
+| ρ and p_win | visible forces in the AI's contact list; allies' presence; reduce what the AI can see of your weak spots |
+| gain | fortify high-value nodes (cost goes up as defence rises), move the capital's wealth behind terrain |
+| revenge | do not insult; pay tribute; return prisoners; honor treaties |
+| cost | fortifications, bunkers, air defence raise expected losses |
+| fear_allies | alliances, guarantees, basing agreements, joint exercises |
+| p_win via perception | parades, alert level, decoys (risk: exposure), spies planted in the AI's networks to leak orders |
+
+### 12.5 The escalation ladder
+
+An AI does not jump from peace to war. Each step is visible to the player through the intel the player has, and each step gives a window to react. Minimum warning is about 12 real hours at 1:1 (so a player who checks in twice a day sees every step), scaled by personality (Hawks escalate faster, Diplomats slower).
+
+1. **Cold:** nothing special.
+2. **Tension:** opinion drifts down, propaganda text appears in the news feed, border patrols grow.
+3. **Mobilization:** units shift to Alert and gather near the border; visible to your sensors if you have them there. Intent meter above 50.
+4. **Ultimatum:** a demand with a deadline (tribute, territory, treaty, withdrawal). You can pay, concede, bargain, show force, or ignore it.
+5. **Incident:** a limited border action or sabotage with deniable cause. A chance to de-escalate or answer in kind.
+6. **War:** a formal declaration or an open attack, depending on honor.
+
+At any step the AI can back down if its utility drops (for example because you show a convincing force at step 3), which is the successful-deterrence outcome. It does so with a log message the player sees.
+
+### 12.6 Threat meter
+
+For every neighbour, the interface shows:
+
+- **Intent** (0 to 100): how close the AI is to attacking, from the utility and the ladder step.
+- **Capability** (a low-to-high band): what you can see of what it could bring against you in 24 hours.
+- **Reasons:** the top three drivers in plain words ("sees weak flank near Amarillo", "angry about your tariff", "ally Louisiana asked for help").
+- **Your visibility to them:** how much of your strength they are probably seeing (a coarse indicator, honest because the player can see their sensors' coverage if they have intel on them).
+
+The meter is as honest as the player's own intel. With no intel on a neighbour, the interface says "No intelligence" and offers a cheap way to get some (scout team, radar, spy), which makes intelligence the first purchase of a careful player.
+
+### 12.7 Deterrence ledger
+
+Every near-miss with a clear blocker becomes a ledger line: "Deterred Oklahoma (day 12): your 6 visible battalions near Gainesville". A running ledger and a streak counter turn quiet success into something the player can see and feel good about. It also feeds milestones.
+
+### 12.8 Computer nations that actually do things
+
+V1's lesson was that passive AI is "useless" in single-player. Therefore AI nations all work on the same loop as the player: build forces from a role list (garrison, field army, fleet, air wing, air defence), fortify by threat, research, trade, run intelligence, keep or break treaties, form blocs against hegemons, and fight wars with campaigns. Three layers:
+
+- **Strategic (every 30 game minutes):** assessments, utility per neighbour, budget split, treaty actions, research choice, war aims.
+- **Operational (every 5 game minutes):** theater commands, force allocation to fronts, supply planning, target selection, air and fleet missions.
+- **Tactical (every tick, local):** unit behaviours in contact (hold, withdraw, counterattack, retreat to supply); reuses the same standing-order system as the player.
+
+The AI plays by the same rules: same fog, same supply, same money. Difficulty changes AI **competence** (decision quality, reaction time, information accuracy), never its income or stock. Justin wants selectable difficulty and AI personalities plus a **sandbox tuning mode**: before or during a sandbox game, sliders set AI aggression, competence, personality mix per nation, starting resources and income multipliers for the player or for AIs. These are explicit player choices; a game that uses them is marked "Tuned" in the Chronicle and does not earn milestones.
+
+## 13. Diplomacy and influence
+
+### 13.1 Instruments
+
+Treaties: truce and ceasefire, non-aggression, access (transit), basing, trade pact, defence pact, alliance, guarantee of independence (a one-way promise), sanctions and embargo, tribute, vassalage and union. Alliances carry obligations: members called to arms can refuse and pay in opinion. V1's anti-spam rules (a pact must be old enough before an alliance) and breakups ("alliance without purpose") carry over.
+
+Proposals (to and from AI): ceasefire, treaties, tribute demands, join-war invitations, ultimatums, requests for aid. The AI explains its answer ("Refuses: you are too strong near our border", "Accepts: common enemy Ohio").
+
+### 13.2 Opinion
+
+Opinion is a visible list of reasons as in V1, now including: Perceived strength and fear, Treaty ties, Common enemy, Border tension, Hegemon fear, Infamy, Broken promises, Bluff exposed, Spy incidents, Trade dependence, Grudge memory (decays), Great power rivalry and Alliance without purpose.
+
+### 13.3 Peace and war goals
+
+War has goals chosen at declaration (retaliation, border, conquest, regime change, humiliate). Peace talks use war score: nodes held, units destroyed, prisoners, damage. Terms can include ceding nodes, reparations, demilitarized zones, tribute, treaties and release of prisoners. A war without a goal ends only by surrender or ceasefire.
+
+### 13.4 Influence ("the way you want")
+
+Influence is a per-nation score of 0 to 100 representing the player's pull over that nation. It is built through trade dependence, aid, military presence by treaty, shared enemies, credible fear, culture and subversion by spies. It is spent on actions that change the other nation's choices:
+
+- cheaper treaties and alliances, access and basing;
+- persuasion on policies (join a war, drop an alliance, switch trade partners);
+- coups and unrest in a rival;
+- peaceful union of states: at 100 with the right conditions, a state may join the player's nation; the player then governs it with local priorities (a governor setting for taxes and mobilization).
+
+So the player can hold several states by conquest, by union or by patient influence, and can choose to never fire a shot.
+
+### 13.4a Local opinion, leaders and buying towns
+
+- **Real leaders:** AI nations can be led by real leaders (Justin: fine). Leader names and portraits are display only; the personality archetype (section 12.2) is assigned by the design and never claims to describe a real person's conduct. A setting turns real names off for a generic title, and the doc recommends keeping a short in-game note that traits are fictional.
+- **Local opinion:** every node has an opinion of its owner and of the candidates who could own it, from 0 to 100, shaped by tax rate, services and Integrity, culture and distance from the capital, military presence, past treatment (occupation, rebuild), trade ties, and your Influence there. It sets taxes, unrest, how hard a conquest is to hold, and whether a town accepts a sale.
+- **Towns can be sold by their state.** A state may sell a town to you when its opinion of you and its budget needs justify it, the price follows population, Integrity and strategic value, and the **locals have a say**: a town whose people dislike you refuses or becomes restless after the sale, and a popular buyer gets a discount. You can also sell towns to others.
+
+### 13.5 Coalitions and the late game
+
+Nations at war with a hegemon (more than about a quarter of the population in the region) ask neighbours to join. Hegemons attract coalitions. Restoration: occupied states can revolt and return as free states or as the original nation. No hard win condition is ever added.
+
+## 14. Nuclear weapons
+
+Strategic nuclear weapons exist, and the game is designed so that using them is a serious decision with heavy consequences, not a win button.
+
+- **Gating:** research tier 5, a silo or missile submarine or bomber, a warhead built with strategic materials and a long project. Nuclear nations are visible in the diplomatic screen.
+- **Effect of use:** destroys most of the target city's Integrity and population in the blast zone, and leaves a **fallout zone** that denies movement and halves Output for game days, decaying slowly.
+- **Diplomatic cost:** every nation gets a permanent "nuclear taboo" opinion penalty against the user, sanctions proposals and coalition invitations follow, and trade partners cancel pacts. Infamy jumps.
+- **Deterrence:** nations with second-strike weapons deter each other; the AI's utility includes an explicit "retaliation by nuclear power" term. AI nations with weapons use them only when losing the capital, under existential threat, or when they are a Wildcard.
+- **The player is allowed to do it**, because the sandbox rule says so, and the milestone log records it as a "Crossed the line" entry. There is no game-over; the rest of the game is the consequence.
+
+## 15. Progression: sandbox with milestones
+
+There is no victory and no defeat screen that stops play. If the player's last node falls, the player is shown the Chronicle and can take over a restored nation or start a new scenario; the world continues.
+
+Milestones are optional signposts, grouped:
+
+- **Security:** survive N game days without losing a node; deter a Hawk; hold a quiet border with a high-Intent neighbour for 30 days; win a defensive war with no net loss.
+- **Prosperity:** reach income thresholds; rebuild a ruined city; run a surplus for 20 days.
+- **Intelligence:** expose a decoy; catch a spy; reach Identified on every neighbour.
+- **Influence:** sign a defence pact; be the leader of a bloc; unify a state peacefully.
+- **Conquest and crisis:** take a capital; survive a coalition; recover from the loss of a capital; end a war by treaty on your terms.
+- **Dark:** cross the nuclear line.
+
+Rewards never add power. They unlock scenarios, harder AI settings, cosmetic map themes, entries in the **Chronicle** (a readable timeline of the game, shareable as text) and new region packs to download. This keeps the no pay-to-win and no forced-ending pillars intact.
+
+Scenario setup: region pack, starting state (with its profile), number and personality mix of AI nations, difficulty (AI competence), sandbox tuning options, default speed, opening peace length, real-leader names on or off, and an optional seed. Several save slots hold several games at once.
+
+## 16. User interface and experience
+
+### 16.1 Principles
+
+Portrait phone first at 390 px wide, one thumb, no hover. Map takes the whole screen; everything else is a bottom sheet. 44 px minimum touch targets. Every number that matters explains itself on tap. Light and dark themes, large-text mode, colour-blind-safe palette (nation colours checked for deuteranopia), and no information carried by colour alone. The interface must be legible at 400 px wide with no horizontal scroll.
+
+### 16.2 Layout
+
+```
++--------------------------------------+
+| $ 340  fuel 80  mat 120  man 12   ⏸ ▶▶ |   status bar (tap a chip for the market) + time controls
+|  Day 14  10:00        THREAT ▮▮▯       |   clock, global alert
++--------------------------------------+
+|                                      |
+|            M A P                     |   Satellite / Terrain / Dashboard switch (floating)
+|     units, fog, routes, threat       |   threat chevrons along each frontier
+|     chevrons                         |
+|                                      |
++--------------------------------------+
+|  ▔▔▔ bottom sheet (peek / half / full)|   selection card, orders, lists
++--------------------------------------+
+| Map | Forces | Intel | Diplo | Economy|   5 tabs (cities strip on Map, research, missions, settings under More)
++--------------------------------------+
+```
+
+- **Map:** pan and pinch zoom; tap a unit stack to select; tap a node for city info; drag from a selected unit to a node to order a move, showing route, ETA, and supply status along the route. Fog is drawn as dim; last-known contacts are ghosts with age labels. Roads, bridges and passes appear as you zoom in; chokepoints get an icon.
+- **Cities:** a strip of your city badges (tap to enter a compound, section 16.7), base level and power per city; the Map tab's city card has the same Enter button.
+- **Forces:** armies, readiness, posture templates ("Border shield", "Mobile reserve", "Coastal watch"), production queue, refit.
+- **Intel:** neighbours with Intent meters and the Deterrence ledger, spies and their cover, sensor coverage layer, contact list, incidents.
+- **Diplomacy:** nations, treaties, opinion with reasons, proposals inbox, influence, war goals and peace talks.
+- **Economy:** budget, upkeep by readiness, loans, market, production, buildings, research.
+- **Dashboard view:** nations as cards with meters, for the 30-second check-in; tap a card to open its diplomacy or intel page.
+
+### 16.3 Time controls and alerts
+
+The top-right control cycles Pause, 1:1, 4:1, 15:1, 60:1, 240:1 and Skip to next event. A banner tells you why the game slowed ("Contact near Gainesville"). Alerts have three tiers: critical (contact, ultimatum, incident, loss of a node), important (a treaty answer, a project done) and info (log). Critical alerts pause if the setting is on. A notification inbox collects them. With Away mode on, important alerts also arrive as phone notifications while the app is closed (section 4); with Paused-when-closed there are none, because the game is paused.
+
+### 16.4 Orders
+
+Both modes Justin asked for:
+
+- **Standing posture:** Garrison (hold, dig in), Defend sector (react within a radius, counterattack, return to post), Patrol (a loop of waypoints, engages per rules), Screen (recon withdraws on contact and reports), Interdict (air and artillery fire at spotted targets in range), Escort, Reserve. Each carries rules of engagement and readiness.
+- **Hands-on:** Move, Attack-move, Assault node, Raid, Retreat, Embark and land, Sortie, Strike target, Airlift. Group and split armies. Queue waypoints.
+
+A new nation starts with sensible default postures so the game is playable at once and learns from the player's changes.
+
+### 16.5 Onboarding
+
+A short guided scenario in the pilot region teaches observe, assess, posture and signal, with the first neighbour tuned to test deterrence in about 20 real minutes. Every system has a one-tap "why" help card.
+
+### 16.6 Accessibility and feel
+
+Haptics for critical alerts, reduced-motion setting, text sizes, 1x and 2x map icon scale, a "calm mode" with auto-pause at every critical alert. Sound comes later and is a separate project.
+
+### 16.7 City interior (base view)
+
+Added after Justin's reference screenshots of a walled-base game (2026-12-01). The idea: every city you own has its own **compound** you can step into to build, upgrade and train, then step back out to the world map and fight. The reference is for the interaction and animation feel only. All art, names and layouts are original and nothing is copied from that game (the CLAUDE.md rule on Supremacy applies to any reference game).
+
+**Structure.** Each owned city node has a compound with a footprint grid. Compound size follows the city: a small town has a 6x6 grid and few slots, a large city 16x16 or more, and base-command upgrades expand the walls. The strategic graph is still the truth for movement and supply; the compound is where that node's structures live. You can hop between your cities with a strip of city badges at the top of the interior, without going back to the map.
+
+**Entering and leaving.** Tap an owned city on the world map and press Enter, or zoom into it until the map cross-fades to the compound. A Back button and a swipe down return to the map at the same spot. Units trained in the compound drill inside and can be deployed: pressing Deploy sends them out of the gate and onto the world map as an army.
+
+**City tiers (Justin, 2026-12-01).** Not every node gets a compound.
+- **Capital:** the most important city and the one that can do the most. Largest compound (24x24 at full base level), the only place for national-level structures (strategic command, the national research university, embassy for diplomacy, strategic missile silo, the nuclear programme, intelligence agency), the highest caps on military structures, and a bonus to every nation-wide system (research, income, command range). It has the strongest home garrison and defence bonus. Losing it is a serious blow (see below) but never a game-over.
+- **Major cities:** the big cities (roughly the top two or three by population in each state) are buildable. Each has its own compound with a mid-size grid and most military and economic structures, up to a level cap below the capital's.
+- **Towns:** smaller towns have no compound. They are **bought or built up through simple menus**: a town card offers Purchase (the owning state sells it, priced by population, Integrity and strategic value, with the town's local opinion able to veto or discount the sale, section 13.4a), then a short list of upgrades (garrison, depot, radar post, small factory, port, airstrip) with levels. A town can be promoted to a major city by growing its population and base level, which unlocks a compound.
+- Capital and major-city status is shown on the world map by the nameplate.
+
+**Last stand: base-level combat.** Defence is meant to happen on the map first, and the city is the last stand.
+- Armies fight on the map around the node as normal. Garrison, fortifications and air defence in the compound contribute from the start through the node's defence values and area fire.
+- **Breach:** when an attacker has broken or bypassed the map defenders and holds the node, the fight moves into the compound. A banner says "Base under assault". Attacking units enter through the gate or the weakest part of the perimeter, and the city view shows the fight with figures, fire and damage.
+- **Assault phases:** perimeter (fences, towers, bunkers), outer ring (supply and industry), inner ring (barracks, motor pool, hangar), command post. Structures act as defences: bunkers and towers shoot, anti-air hits aircraft, the garrison and any units inside defend with their stats. Each phase is auto-resolved with the same engagement rules (section 9), with terrain replaced by compound cover and fortification levels.
+- **Both control modes (Justin):** in a last stand the player chooses at any moment between **Emergency orders** (the default automatic defence plus a few orders: commit the reserve, train and deploy emergency units from the barracks, trigger demolition, evacuate staff, call for relief) and **Take command** (full hands-on control: select units and structures inside the compound, move and place defenders, choose targets and rally points, using the same grid and the same engagement rules). Switching is instant and entering the view does not slow the fight. Take command is the larger build item (chunk 4B.8).
+- **Capture:** the base falls when the command post is taken or the garrison is destroyed. Structures drop a level as in V1, some are destroyed outright by the fighting, and the node enters Occupation (section 10). A capital falling triggers a national shock: morale and income drop, national structures are lost or seized, research is set back (the current project is lost and a share of banked research points and recent progress), the player may relocate the capital to another major city at a cost, and unrest or breakaway states may follow. The game goes on.
+- **Strikes without a ground assault:** artillery, bombs and missiles can damage compound structures from range using area damage (4B.1), which is what makes dispersal and air defence worth the space.
+- The AI assaults and defends compounds with the same rules, and weighs a city's structures and the capital's value in its gain and cost terms (section 12.4).
+
+**Camera and look.** A fixed tilted camera (about 50 degrees, a gentle perspective feel) over a tile grid, with a fenced and walled perimeter, corner watchtowers and a gate. Pan and pinch-zoom within limits. Slightly stylised, readable at phone size, in a modern military theme (see section 1.1; art style decided by Justin's delegation on 2026-12-01): concrete, canvas, steel, radar dishes, hangars, with a fenced perimeter and watchtowers instead of a stone wall. Light and dark themes map to day and night lighting.
+
+**Interaction (matches the references).**
+- **Place:** Build opens a catalogue sheet; choosing a structure puts a ghost on the grid with a green or red footprint, a bobbing arrow, and a hexagonal confirm and cancel pair beside it. Drag the ghost to move it before confirming. Edit mode lets you pick up and move built structures (small cost and time).
+- **Tap a structure:** a name banner with its level and a radial of three hexagonal buttons: **Info**, **Upgrade**, and one **context action** (Train for barracks, motor pool, hangar and dock; Research for labs; Produce for factories and refineries; Trade for the depot; Repair for the reconstruction yard; Parade for the parade ground).
+- **Collect:** resource structures (refinery, factory, power plant, finance centre and so on) fill a local store up to a cap and show a floating bubble with the resource icon and a tip such as "Collect fuel here". Tapping it moves the stock to the nation. A **Collect all** button handles the many-city case, and an upgrade ("collection convoys") can make it automatic.
+- **Construction:** scaffolding and workers on the footprint, a countdown, a speed-up-by-spending-money-only option (cash, never real money), and a queue as in V1 (max 3 projects per city).
+- **Heads-up display:** top left the state emblem and a **Power** number (your total military and base strength, which also shows how strong neighbours probably think you are, linking to the Intent meters), top right the resource bar (money, fuel, materiel, manpower). The same resource chips as the map, so the market opens from here too.
+
+**Life and animation.** Workers walk between structures and haul crates, soldiers drill in groups sized by the garrison, vehicles roll out of the motor pool and park in rows by count, aircraft taxi at the hangar, radar dishes turn, smoke rises from refineries, guards walk the walls, and the gate opens when an army leaves. Integrity drives the look: at low Integrity buildings crack, burn and show rubble, and reconstruction brigades visibly work on them. Day and night follow the game clock. All of these animations are presentation only; they never influence the simulation.
+
+**Structures and light placement rules.** Single-instance structures with levels (command post, barracks, motor pool, hangar or airfield, dock, depot, radar, hospital, lab, finance centre, parade ground, counter-intelligence office, reconstruction yard, silo) and a few multi-instance ones with a per-city cap (fortification towers, bunkers, anti-air sites, fuel wells). The **command post** level gates the rest and the wall size. Placement has a few small, legible effects so the grid means something and fits the "placement matters" pillar:
+- Barracks next to the parade ground trains faster, hospital next to barracks speeds recovery.
+- Fuel depots and magazines are explosive: a hit on one damages neighbours. Spreading them out costs space but limits chain damage when the city is bombed.
+- Anti-air and radar cover a radius inside the compound; towers and bunkers on the walls raise the garrison's defence.
+- Bombs and shells damage structures in the area they hit, not at random, so dispersal is a defence.
+
+**Intel peek.** An Observe agent or a captured plan lets you open an enemy compound read-only, showing only what your identification level permits (structure types and rough levels). Seeing a silo or a big hangar inside an enemy city changes your threat assessment, and the same is true of what they see in yours.
+
+**Data and simulation.** The compound is part of the sim state: per-city grid, structure instances with position, rotation, level, queue and local store. Placement validation, adjacency effects, build progress, damage and stores run in the deterministic sim. Workers, troops drilling and traffic are generated by the interface from the state (garrison count, queue, power) and are not simulated or saved.
+
+**World map presentation updates** (from the same references):
+- City icons show a nameplate with the city name and base level, and a ring in your colour.
+- **Marching armies** show a persistent dotted path (blue for yours, red for hostile, grey for last-known) with the ETA at the destination.
+- **Army banners** are hexagonal badges with the strongest unit's portrait, a health bar and small fuel and ammo pips, a green outline for yours and red for hostile.
+- At close zoom a banner opens into small animated figures (soldiers, vehicles, aircraft) so fights and marches look alive, as in the references. Figures are shown only for armies near the camera.
+- An optional tilt (pitch) on the world map for the terrain look; flat top-down stays the default for planning.
+
+## 17. Technical architecture
+
+### 17.1 Stack recommendation
+
+| Option | Browser first | OTA | Phone feel | Reuse | Verdict |
+|---|---|---|---|---|---|
+| A. TypeScript + Vite + WebGL map, Capacitor shell | yes | web bundle swaps, data packs | good on mid-range Android, 60 fps with budget | existing release flow and signing | **recommended** |
+| B. Godot | web export is heavy and slow to load | harder | very good | none | rejected: browser-first fails |
+| C. Flutter | web support exists but canvas-heavy map is awkward | possible | good | none | rejected: no advantage and rewrites the pipeline |
+| D. Native Kotlin | no browser | Play only | best | none | rejected: browser-first fails |
+
+Decision: **TypeScript, Vite, Capacitor 8 (existing app), WebGL2 map**, with a worker-hosted simulation. The V1 constraint "single self-contained HTML, no libraries" existed because the game was published as a Claude artifact with a strict CSP. V2 ships through GitHub Pages and the APK, so that constraint is dropped for V2 and the dependency list is kept short and audited: Vite, TypeScript, a map renderer (section 17.3), Vitest and Playwright for tests. No analytics, no ads and no network calls except update checks and data pack downloads from the project's own release host.
+
+### 17.2 Repository layout
+
+Monorepo, one package manager (npm workspaces).
+
+```
+packages/sim/        pure TypeScript simulation, no DOM, no Node-only APIs
+packages/data/       tuning tables (units, structures, techs, personalities) as JSON, versioned
+packages/map-pipeline/  OSM to graph and tiles (Node scripts, Docker for osmium and tippecanoe)
+apps/web/            UI, renderer, save, update client (Vite)
+apps/android/        Capacitor project (existing app, moved)
+classic/             V1 game, unchanged, deployed to /classic/
+docs/                design docs, ADRs
+```
+
+### 17.3 Simulation core
+
+- **Pure and portable:** `packages/sim` has no browser or Node dependency, so it runs in a Web Worker, in Node tests, and later in any other host.
+- **Data layout:** struct-of-arrays in typed arrays for units, nodes and edges (positions, HP, morale, fuel, ammo, owner, order index). Entity ids are indices with generation counts. This keeps memory small and snapshots cheap.
+- **System order per tick:** apply player commands → AI intents → orders → movement → sensing and fog → contact clustering → combat → supply → morale → events and log → publish snapshot. Hourly and daily systems run on their own cadence.
+- **Messaging:** UI sends commands (`{type, args}`) to the worker; the worker publishes a snapshot (transferable buffers plus a small event list) at the render rate. The UI never mutates sim state.
+- **Save:** the sim state serializes to a compact binary or JSON blob, compressed with `CompressionStream`, stored in IndexedDB (not localStorage), with a schema version and migrations (`MIGRATE[v]`) as in V1, a rolling backup before a new game version first loads a save, autosave every 60 real seconds and on hide, into one of several named save slots (each shows a thumbnail, game day, state and last-played time), with export and import of a slot as a file.
+- **Time:** the host drives ticks. The worker runs as many ticks per frame as speed requires within a time budget and drops the speed if it cannot keep up (the interface shows "Sim can't keep up" and the cause).
+
+### 17.4 Level of detail for 50 states
+
+All 50 states in full detail is too much for a phone. The sim has three levels:
+
+- **Full:** units within or near the player's contact zones, vision range and active wars. Per-tick combat, per-unit movement.
+- **Coarse:** distant nations. Armies move node to node in hourly steps, combat is resolved in aggregate, economy on daily ticks.
+- **Abstract:** far theaters not loaded. A nation is a few numbers (power, treasury, posture) until the player's reach touches them.
+
+Moving between levels preserves state (a promoted army expands into units; a demoted one collapses to its stats). Budget: 5 ms per tick for the full level on a mid-range phone, and the worker's AI scheduling is staggered so the strategic layer of one nation runs per tick at most.
+
+### 17.5 Rendering
+
+Spike first (chunk 0.2), then choose. The two candidates:
+
+- **MapLibre GL JS** with a custom WebGL layer for units and fog: gets satellite raster, vector roads and labels, hillshade, and tested gestures for free. Risk: unit and fog layers on top need care for performance.
+- **Custom WebGL2 renderer (for example with a thin library such as PixiJS)** for maps baked into our own tiles: full control of fog masks and unit sprites. Risk: more code for pan, zoom and labels.
+
+Pass criteria for either: 60 fps pan and zoom on a mid-range Android with 2,000 unit markers, a fog mask, 20,000 road edges drawn, and a terrain view; memory under 300 MB; cold start under 3 seconds with the pilot pack cached.
+
+### 17.5a City interior renderer (2.5D)
+
+The city view needs a second scene type: a tilted, animated tile world. Recommendation: **pre-rendered 2.5D sprites on a 2D WebGL renderer (PixiJS v8)**, not full 3D.
+
+| Option | Look | Phone cost | Art cost | Verdict |
+|---|---|---|---|---|
+| A. Pre-rendered 2.5D sprites (buildings and characters rendered once from 3D models at a fixed camera, packed into atlases), PixiJS | tilted view like the references, fixed angle, no rotation | low: runs on mid-range phones, small memory | medium: models rendered offline, animation as sprite sheets | **recommended** |
+| B. Real-time 3D (three.js or Babylon, glTF models, skeletal animation) | true perspective, rotation, shadows | high, battery and heat | high: rigged and animated models | later option, keep the scene data-driven so it can be swapped |
+| C. DOM or SVG | flat | fine for few items | low | rejected: too many animated actors |
+
+Stack changes this adds:
+- **PixiJS v8** as the scene renderer for the compound. If the spike picks a custom WebGL renderer for the world map, PixiJS serves both. If it picks MapLibre, MapLibre is paused and hidden while the city scene is shown, with a cross-fade transition.
+- **Sprite atlas pipeline** in `packages/art-pipeline`: Blender (headless, scripted) or CC0 source models rendered at the fixed camera to PNG sequences, packed to WebP atlases with a manifest (a Node packer). Output is versioned **art packs** delivered as data packs over the air (target 15 to 30 MB for the first pack), so art can change without a new app.
+- **Art sourcing, honestly:** the game needs a lot of consistent art and I cannot produce finished production art alone. Plan: build everything against procedural placeholder art (coloured extruded blocks with simple animation) so the engine and UX are done first, then fill in with CC0 low-poly libraries (such as Kenney and Quaternius, licences checked per asset), models made with Blender scripts, or a commissioned artist, all behind the same atlas manifest. A style decision is needed (open question 15).
+- **Grid pathing** for the ambient actors (A* on the compound grid), run in the UI layer, not the sim.
+- **Interaction layer** is plain DOM on top of the canvas (banner, radial, bubbles, sheets) for accessibility and crisp text.
+- Perf gate for the city scene: 60 fps with 80 structures and 150 animated actors on the target phone, under 120 MB texture memory.
+
+### 17.6 Persistence and offline
+
+All gameplay works offline once the data pack is downloaded. The data pack is cached in the Cache Storage API in the browser and in the app's files directory (Capacitor Filesystem) in the app, with integrity checks.
+
+## 18. Map pipeline from OpenStreetMap
+
+### 18.1 Sources and licences
+
+- **OSM** extracts (Geofabrik state `.osm.pbf` files): roads, bridges, tunnels, rail, places, ports, airfields, power, refineries, bases, admin boundaries. Licence ODbL, requires visible attribution in the app and share-alike for the derived data (the packs are published openly from the public repo, so this is met).
+- **Elevation:** USGS 3DEP, or SRTM as fallback. Public domain.
+- **Land cover:** NLCD. Public domain.
+- **Population:** US Census (city and county). Public domain.
+- **Satellite imagery:** public-domain sources only (USGS and NASA-derived products, for example Landsat-based mosaics and NAIP at coarse zooms). Sentinel-2 cloudless mosaics from third parties carry non-commercial or attribution terms and need a licence check before use. Phase 1 includes an explicit imagery licence review so that a licence problem is found before art is baked.
+
+### 18.2 Steps
+
+1. **Extract:** osmium cuts the region; keep the relevant tags only.
+2. **Build the strategic graph:** classify highways; compute lengths, speed, capacity from lanes and class; mark bridges, tunnels, ferries; detect **mountain passes** as road saddle points along the road graph using elevation (local minimum of elevation along a road where both sides rise); contract degree-2 nodes; drop local roads that do not connect anything important unless needed for connectivity; ensure each city is reachable.
+3. **Places and infrastructure:** cities and towns with population; ports (harbour and naval-base tags); airfields (aerodrome with ICAO or IATA, runway length, military flag); refineries, power plants, dams, bridges that qualify as strategic (span, road class); rail yards.
+4. **Admin boundaries:** state and county polygons for ownership display and for assigning nodes to states.
+5. **Sea graph:** coastline and major waterways to a navigation graph; ports connected to it.
+6. **Tiles:** vector tiles (roads, labels, boundaries) with tippecanoe into PMTiles; raster-DEM and hillshade; satellite raster tiles; all in one or a few PMTiles per theater.
+7. **Pack:** a binary graph file with version header and checksum, plus the tiles and a manifest.
+
+### 18.3 Packs and size targets
+
+| Pack | Content | Target size |
+|---|---|---|
+| Pilot region (9 states: TX, OK, NM, CO, KS, AR, LA, UT, WY) | graph, tiles z0–z10, imagery to a zoom that is readable at region scale, terrain, horizon tables | at most 120 MB |
+| Each later theater | same | 60 to 100 MB |
+| All 50 states | | about 500 MB, downloaded per theater on demand |
+
+Pages publishes at most 1 GB and releases carry large assets, so the full set will not live on Pages. Plan: the pilot pack and the manifest live on Pages; later packs sit in GitHub Releases for the app (native HTTP downloads bypass CORS) and need a bucket for browsers if they ever exceed the Pages limit (open question 10).
+
+### 18.4 Reproducibility
+
+The pipeline is deterministic and run in CI. The pack carries the OSM extract date. A new extract changes the pack version; saves record the pack version and the sim refuses to load a save into a pack where a node it uses no longer exists, falling back to migrating by nearest node. Map updates ship as new data packs (section 19).
+
+## 19. Updates, releases and over-the-air delivery
+
+Three independent update channels, all driven from one signed manifest.
+
+| Channel | Contents | Where it lives | How it reaches players |
+|---|---|---|---|
+| Web bundle | JS, CSS, HTML, UI assets | Pages (browser), release asset zip (app) | browser reloads; app downloads the zip and swaps it |
+| Data | tuning tables, map packs | release assets and Pages | version-checked downloads, hot balance changes without code |
+| Native shell | APK | GitHub Releases | rare; the existing APK download flow remains for shell changes |
+
+- **Manifest `update.json`:** `{app: {version, minShell, bundleUrl, sha256}, data: {tuning: {...}, packs: {...}}, signature}` signed with an Ed25519 key whose public half is compiled into the shell. Unsigned or mismatched manifests are refused.
+- **App bundle swap:** a small Capacitor plugin (or a maintained self-hostable live-update plugin if one fits at the time) downloads, verifies and stages the new web bundle, applies it at next launch, keeps the previous bundle, and reverts it automatically if the app fails to reach a healthy state twice.
+- **Saves:** unchanged contract from V1: `SAVE_V`, `MIGRATE`, a backup before first load by a new version, and a restore option in Updates.
+- **Release flow:** same as V1 (CHANGELOG entry with a higher version, merge to `main`), extended so CI also builds the web bundle zip, the signed manifest and any changed data packs. The signing key is never committed; the manifest signing key is a new secret next to the APK key.
+- **Channels:** stable and beta (a beta toggle in settings pointing at a beta manifest).
+- **In-game:** Intel (or Settings) shows version, what's new, a Check button, automatic checks at start and every few hours, and a prompt when something is ready ("Update ready: Restart to apply"). No update ever changes a running game's rules mid-session without a save migration.
+
+## 20. Quality, testing and performance
+
+- **Unit tests** for sim systems with fixed seeds (movement, supply flow, sensing, combat formulas, economy).
+- **Scenario tests:** hand-built mini maps with known outcomes (a tank column stopped at a bridge, a pocketed army surrenders, a decoy exposed by a spy).
+- **AI soak:** headless runs for 100 game days over several seeds and personality mixes. Invariants: no exceptions, no NaN, wars start and end, some nations die and some are restored, no permanent freeze, the strategic layer's CPU share stays within budget.
+- **Deterrence test (key acceptance test):** with a seeded Opportunist neighbour, a player who keeps visible strength above a threshold near the border is attacked in under 10% of runs, and a player with the same strength hidden is attacked in at least 50%. The numbers are tuned, but the direction is enforced as a regression test.
+- **UI smoke:** Playwright (the pre-installed Chromium) runs through every panel at 390 px, takes screenshots in both themes, and checks no horizontal scroll.
+- **Performance budgets** (mid-range Android, for example a Pixel 6a class device): 60 fps pan with 2,000 markers, sim tick under 5 ms at Full level, cold start under 3 s, memory under 300 MB, bundle under 1.5 MB gzipped excluding packs, APK under 40 MB excluding packs.
+- **Save safety:** every release runs a migration test from the previous release's saves.
+
+## 21. Roadmap: phases and thread-sized chunks
+
+Each chunk is sized for one working thread (a few hours of Claude work) and ends in a runnable, reviewable state with a PR. Phases end with a milestone that Justin can play and judge.
+
+**Milestones:** M0 Foundations; M1 "Walk the map" (a region you can look at and move on); M2 "First fight" (vertical slice with combat and simple AI); M3 "Living neighbours" (economy and deterrence AI); M4 "Fog and deception" (intel, spies, decoys); M5 "Beta" (UI polish, OTA, Android, scaling to many states).
+
+### Phase 0: Foundations (M0)
+
+**0.1 Repo restructure and toolchain.** Move V1 to `classic/`, set up npm workspaces, TypeScript, Vite, Vitest, lint, CI. Deploy V1 at `/classic/` and a placeholder V2 at the Pages root.
+Acceptance: V1 still builds and passes its tests at `/classic/`; V2 placeholder builds; CI green; the release workflow still publishes an APK and Pages from `main` using the same key and appId; a short README explains layout.
+
+**0.2 Rendering spike and decision record.** Prototype both world-map renderer options (section 17.5) with synthetic data: 2,000 markers, a fog mask, 20,000 edges, three views, plus a map tilt (pitch) test. Also prototype the city scene (section 17.5a) with placeholder art: 80 structures and 150 animated actors on a tilted grid, and the cross-fade between map and compound.
+Acceptance: measured numbers (including the city scene gate) on the Playwright Chromium and on a real Android device if available; a short ADR in `docs/adr/` recording the choice with the numbers; the loser's code deleted.
+
+**0.3 Sim kernel.** Fixed-step loop, seeded PRNG, typed-array state, worker host, command and snapshot protocol, speed control, pause, save and load to IndexedDB with schema version and backup, deterministic replay test.
+Acceptance: a headless test runs 10 game days twice from the same seed with identical hashes; save, reload and continue produce the same hash as an uninterrupted run; switching speed never changes the outcome.
+
+### Phase 1: Map pipeline (M1)
+
+**1.1 OSM to strategic graph for the pilot region.** Geofabrik extracts, graph build, passes, bridges, places, ports, airfields, admin boundaries, sea graph; node and edge binary file.
+Acceptance: graph for the 9 pilot states loads in under 800 ms; every city above 5,000 people is connected; grade profile on every edge; at least 25 named passes and tunnels (including the Colorado, New Mexico and Wyoming examples in section 5.2a) and 60 strategic bridges identified and spot-checked against a list; horizon tables per node; reproducible build in CI.
+
+**1.2 Terrain, imagery and tile packs, plus the data-pack loader.** Elevation, land cover, hillshade, imagery with licence review, PMTiles, manifest, download and cache in browser and Capacitor, integrity check.
+Acceptance: pilot pack at most 120 MB; offline load after first download works in a browser and in the app; licence review documented; attribution shown.
+
+**1.3 Region viewer.** The three views (Satellite, Terrain, Dashboard shell), pan and zoom, node selection and info card, road and pass and bridge overlays by zoom, theme support.
+Acceptance: performance budgets from section 20 met on the target device; works at 390 px with no horizontal scroll; screenshots in both themes.
+
+### Phase 2: Movement, sensing, supply (M1 to M2)
+
+**2.1 Units and movement.** Roster stubs for ground, air and sea with data from `packages/data`; movement on the graph with road speeds, off-road hops, capacity, bridges; air and sea movement; orders (move, queue, retreat); route preview and ETA in the UI.
+Acceptance: a tank column takes the expected time on a known 100 km route; a blown bridge forces a detour or blocks; units cannot cross water except by bridge or ship; replay determinism holds.
+
+**2.2 Fog and sensors.** Sight, radar, recon, identification levels, contact lists, ghosts with age, fog rendering.
+Acceptance: an enemy unit is detected, classified and identified at the expected ranges in scenario tests; contacts age and fade; the player's view shows only known contacts; a decoy and a real unit look identical at Classified.
+
+**2.3 Supply.** Sources, flow along edges with capacity, in-supply tests, fuel and ammo effects, convoys, interdiction, pockets, grade-based speed and fuel, seasonal closure of high passes, tunnel and bridge demolition and rebuild by engineers.
+Acceptance: cutting one pass edge starves a division on the far side in scenario tests; a loaded column takes measurably longer and burns more fuel over a high pass than on the plains; a high pass closes in a winter date and reopens with a plough team; blowing a tunnel cuts the road and a rebuild restores it in the stated time; supply UI shows lines and shortfalls; encirclement morale effects fire at the stated times.
+
+### Phase 3: Combat (M2)
+
+**2.4 Mountain warfare.** Horizon tables used for radar and optical line of sight, SAM terrain masks, altitude limits for helicopters, mountain infantry penalties, concealment in canyons and forest.
+Acceptance: a unit behind a ridge is not seen by a radar on the next ridge and is seen from a peak observation post; a bomber route through a valley avoids a SAM that covers the ridge; a transport helicopter cannot lift at the stated altitude; scenario test of a Western Slope force whose supply depends on two passes.
+
+**3.1 Engagement and morale.** Contact clusters, damage formula, terrain, entrench, frontage, morale, retreat and surrender, ROE; first 20 units.
+Acceptance: scenario suite (equal infantry on open ground resolves in about 4 game hours; entrenched defender wins at 1.3:1; a flanked force breaks sooner); formulas unit-tested; no exceptions in a 100-engagement fuzz.
+
+**3.2 Nodes, damage, capture and rebuild.** Integrity, occupation, unrest, reconstruction, buildings stubs.
+Acceptance: a city shelled for N hours loses Integrity as specified; capture, occupation output and rebuild timelines match the tuning table; revolt triggers with thin garrison.
+
+**3.3 Air, naval, air defence, missiles.** Sorties, airspace cells, SAMs and interception, naval engagement and bombardment, missile salvos; full roster (58) data-complete.
+Acceptance: all 58 units are creatable and behave per their table; bombers get shot down on a SAM route in the scenario test; submarine detection probability matches the model; the AI-free vertical slice (player vs scripted enemies) is playable end to end on the pilot region (M2).
+
+### Phase 4: Economy (M3)
+
+**4.1 Budget, upkeep, readiness.** Resources, upkeep factors, readiness per army, mobilization, taxes by Integrity.
+Acceptance: a nation's daily ledger matches a hand calculation; bankruptcy rules work; readiness changes affect visibility and upkeep.
+
+**4.2 Production, structures, research.** Queues, structure levels and build times, refit, research tree with tech effects.
+Acceptance: every unit's `needs` are enforced; research unlocks and bonuses apply; tier gates hold; UI for queues.
+
+**4.3 Market, trade, taxes, missions.** V1 market ported, trade pacts and routes, tax rates with local-opinion effect, missions.
+Acceptance: market formulas reproduce V1's price behaviour on a test table; changing the tax rate changes income and local opinion as tuned; bankruptcy has the stated consequences; three missions at a time with resource rewards.
+
+### Phase 4B: City interior (M3)
+
+Depends on 0.2 for the renderer choice and on 4.2 for structures. Chunks 4B.2 and 4B.3 can start on placeholder art as soon as 4B.1 exists.
+
+**4B.1 Compound data model and sim rules.** Per-city grid, footprints, placement validation, base-command gating and wall expansion, structure instances with level, queue and local store, collect and collect-all, light placement effects (adjacency bonuses, chain damage), damage by area, save and migration.
+Acceptance: placing, moving and removing structures obeys footprints and gating in unit tests; a shelling on a known tile damages exactly the structures in its area; collect moves stock to the nation and respects the cap; adjacency effects match the tuning table; replay determinism holds; a save made before this chunk migrates with default compounds.
+
+**4B.2 City scene renderer.** PixiJS scene with tilted camera, grid, walls, pan and zoom limits, tile ghost with green and red footprint, drag, hexagonal confirm and cancel, procedural placeholder art, atlas manifest loader.
+Acceptance: the perf gate in 17.5a is met on the target phone; placing and moving a structure works by touch at 390 px; art can be swapped by changing the manifest with no code change; tilted look matches the reference feel in screenshots reviewed by Justin.
+
+**4B.3 City interaction layer.** Catalogue sheet, name banner and radial menu (Info, Upgrade, context action), collect bubbles, construction scaffolds and timers, training sheet using the unit roster and queue, city switcher strip, power number and resource bar, enter and exit transitions from the world map, Deploy through the gate.
+Acceptance: from the map, a new player can enter a city, place a barracks, train two units and deploy them in at most 10 taps and under 60 seconds; every radial action opens the right sheet; transitions hold 60 fps; Playwright screenshots in both themes with no horizontal scroll.
+
+**4B.7 Base assault (last stand).** Breach trigger from the map fight, compound combat phases with structures as defences, limited hands-on orders, capture rules, capital shock and relocation, AI assault and defence of compounds, tier rules (capital, major city, town menus and purchase).
+Acceptance: an attacker that wins the map fight triggers a breach and the assault phases resolve in scenario tests; bunkers, towers and anti-air measurably change outcomes; capturing a capital applies the documented shock and the game continues; the player can relocate the capital; town purchase and upgrade menus work without a compound; the AI takes and defends compounds in soak runs.
+
+**4B.8 Take command (full hands-on last stand).** Compound-level unit movement and targeting in the sim, selection and orders UI inside the base, instant switching between Emergency orders and Take command, AI use of the same layer.
+Acceptance: a player can win a scenario last stand by hand that the automatic defence loses, and vice versa; switching modes mid-fight keeps state; no desync between the auto and hands-on resolution in replay tests; touch controls work at 390 px.
+
+**4B.4 Living city.** Ambient actors (workers, drilling troops by garrison count, vehicles, aircraft taxiing, radar, smoke, guards), construction effects, day and night from the game clock, damage and ruin states from Integrity, reconstruction work, gate animation, intel peek of an enemy compound at the right identification level.
+Acceptance: actor counts follow the sim state (garrison, queue, Integrity) in tests; a bombed city visibly shows damage that heals as Integrity recovers; peeking never shows more than the viewer's identification level; frame budget holds with 150 actors.
+
+**4B.5 World map presentation.** City icons with nameplate and level, persistent dotted march paths with ETA, hexagonal army banners with portrait, health and fuel pips, close-zoom figures that open from a banner, optional tilt.
+Acceptance: banners and paths update with sim state each tick; figures appear only within a zoom and distance threshold and the 2,000-marker budget still holds; hostile and last-known contacts are visually distinct; tilt toggle works without breaking fog or selection.
+
+**4B.6 Art pack pipeline and first art pass.** Blender or CC0 source to atlas script, art pack versioning and OTA delivery, first real art for the core structures, units and workers, licence ledger.
+Acceptance: an art pack builds reproducibly in CI, loads over the air in the app, and replaces the placeholders without a code change; every asset has a recorded licence; first pack is at most 30 MB.
+
+### Phase 5: Nations, AI and deterrence (M3 to M4)
+
+**5.1 Nations, personalities and perception.** Six-weight personalities, per-nation knowledge, perceived strength with uncertainty.
+Acceptance: perceived strength of a test nation tracks truth with the expected error bands; cautious versus reckless readings differ as designed; no AI code reads ground truth (enforced by a lint rule or a test harness that blocks it).
+
+**5.2 AI strategic layer and the escalation ladder.** Utility, thresholds, hysteresis, ladder steps, ultimatums, backing down, near-misses.
+Acceptance: the deterrence test of section 20 passes in direction (visible versus hidden strength); the ladder gives at least 12 game hours of warning in 90% of wars; near-misses are logged with the blocking term.
+
+**5.3 AI operational and tactical layers.** Force roles, theater commands, campaigns, fortify-by-threat, supply planning, air and fleet missions.
+Acceptance: AI-only 100-day soak runs on three seeds without freezing; at least a third of nations are in some war at some point; AI wins and loses wars; no exceptions; CPU within budget.
+
+**5.4 Diplomacy and influence.** Treaties, proposals, opinion breakdown, coalitions, restoration, peace talks with war goals, Influence score and actions, union of states.
+Acceptance: every proposal returns an accept or refuse with a reason; treaty breakups and coalitions occur in soak runs; peace deals apply; peaceful union works end to end in a scripted scenario.
+
+**5.5 Espionage, decoys, parades, alerts.** Agents, cover and counterintel, incidents, decoys and exposure, parades, alert levels.
+Acceptance: catch chance matches the formula over 1,000 trials; exposed decoys remove their contribution to visible strength and set the credibility penalty; a parade changes the AI's perceived strength for the stated duration; the deterrence test still passes (M4).
+
+### Phase 6: Interface and onboarding (M4 to M5)
+
+**6.1 Command interface.** Selection, standing postures, hands-on orders, army splitting and merging, route and ETA, time controls and auto-slow, alerts and inbox.
+Acceptance: every order type is reachable in at most three taps from the map; playtest script runs without a dead end; works at 390 px.
+
+**6.2 Intel, diplomacy, economy panels and the dashboard.** Threat meters with reasons, the ledger, contact list, nations dashboard, treaty and opinion screens, market and production UIs.
+Acceptance: every meter has a "why" card; Playwright screenshots in both themes; contrast checks pass; colour-blind palette verified.
+
+**6.3 Onboarding scenario and milestones.** Guided pilot scenario, Chronicle, milestone engine.
+Acceptance: a new player with no instructions completes the tutorial scenario in about 20 real minutes in test sessions; milestones fire and persist; Chronicle exports as text.
+
+### Phase 7: Platform and updates (M5)
+
+**7.1 Android app on the new stack.** Move the Capacitor project, native data-pack storage, background pause and resume, app icon and splash retained.
+Acceptance: signed APK installs over the V1 app (same key and appId), launches V2, V1 reachable via `/classic/` in browser, data pack downloads natively, game pauses on background and resumes exactly.
+
+**7.2 OTA update system.** Signed manifest, bundle download and swap, rollback on failed boot, data packs and tuning hot updates, channels, in-game update screen.
+Acceptance: an update from version N to N+1 applies without a new APK in a test device; a corrupted bundle is refused; a bundle that fails to boot twice reverts; a save made on N loads on N+1.
+
+**7.3 Away mode and phone alerts.** Clock modes (Live and Paused-when-closed), macro-tick catch-up up to the cap, standing-orders-only caretaker, return summary, lookahead simulation that schedules exact local notifications when the app closes, notification settings and quiet hours, fallback background job if needed.
+Acceptance: 24 real hours of away completes in under 5 seconds of real compute; the player's nation never declares war or attacks in away mode; the scheduled notification times match the events produced by the real catch-up in 20 seeded runs; cancelling and rescheduling on reopen leaves no duplicates; a summary lists events.
+
+### Phase 8: Scale to 50 states and polish (M5 and beyond)
+
+**8.1 Level of detail and scheduling.** Full, coarse and abstract levels, staggered AI, memory budgets.
+Acceptance: a 50-state AI-only soak on a desktop completes 100 game days within a set time; tick budget holds on the target phone with a pilot-region player.
+
+**8.2 Theater packs.** Pipeline runs for the remaining theaters, per-theater download in app.
+Acceptance: each pack passes the same graph acceptance checks as 1.1; imagery licence confirmed; sizes within targets or the bucket decision is made.
+
+**8.3 Nuclear weapons.** Gating, effect, fallout, diplomatic consequences, AI use rules.
+Acceptance: use produces the documented effects and opinion penalties in a scripted scenario; AI with weapons use them only under the stated rules in soak runs.
+
+**8.4 Balance pass and beta.** Seed tables tuned from soak and play, difficulty levels (AI competence), accessibility, performance pass, public beta channel.
+Acceptance: first nation eliminated and wars per 100 game days within ranges set in 5.3; deterrence directional test still passing; no known crashes; beta channel live.
+
+## 22. Risks and mitigations
+
+| Risk | Why it matters | Mitigation |
+|---|---|---|
+| Rendering performance on phones | fog, 20,000 edges and thousands of markers can drop frames | spike first (0.2), budgets as gates, level of detail |
+| Sim cost at 50 states | 5,000 or more units | three detail levels, staggered AI, typed arrays |
+| Deterrence not fun | if the AI is too predictable players cannot read it, if too random deterrence feels unfair | explainable Intent with reasons, hysteresis, ladder with warning windows, the regression test |
+| Imagery licence | satellite art could block release | review in 1.2, public-domain only by default, terrain view as fallback |
+| Pack size and hosting | Pages 1 GB limit, release downloads and CORS in browsers | pilot on Pages, native downloads from releases, bucket decision at 8.2 |
+| OTA bundle bugs | a bad update can brick the app | signed manifest, staged apply, rollback on failed boot, previous bundle kept |
+| Pacing | days of play can feel empty | auto-slow on events, time controls, milestones, short session design, balance pass |
+| Scope | very large | strict phase gates, vertical slice at M2, every chunk shippable |
+| Art volume and consistency | the city view and animated armies need a lot of art, which I cannot produce alone at production quality | engine built on procedural placeholders first, data-driven atlas manifest, CC0 libraries or a commissioned artist, art packs delivered over the air, decision at open question 15 |
+| Last-stand complexity | compound combat is a second battle layer on top of the map | reuse the same engagement rules, auto-resolve with a few hands-on orders, own chunk 4B.7 after combat and compounds exist |
+| Reference-game similarity | Justin's references are a commercial game | take interaction and feel only; original art, names and layouts; licence ledger for every asset |
+| Sensitive subject | real places and war | abstract presentation, no gore, civilian damage framed as infrastructure and consequence |
+| Save migration across the rebuild | V1 saves cannot carry over | V1 stays at `/classic/` and in the existing APK flow until retired, with a note in What's new |
+
+## 23. Open questions
+
+1. *Decided:* the default is true 1:1 real time, with speed controls (4:1, 15:1, 60:1, 240:1 and Skip to next event) and a time shift to compress waiting. Still open: should a game started at 1:1 default to Live clock mode (the world runs while the app is closed), which is my recommendation?
+2. *Decided:* the pilot includes Texas and the Rockies (TX, OK, NM, CO, KS, AR, LA, UT, WY). Still open: add Nebraska, Mississippi or Arizona to reach 12?
+3. *Decided:* Away mode is included as an optional mode so phone alerts can work (lookahead alerts, section 4). Still open: default cap (24 hours proposed) and whether alerts are on by default.
+4. *Decided:* the player picks the starting state and starts with the capital plus a few cities and towns; the home state is safe and the rest must be explored. Still open: how long the safe opening lasts by default.
+5. *Decided:* real leaders are fine for AI nations (section 13.4a). Mitigation: personalities are assigned by the design, a toggle shows generic titles instead, and no real political parties. Still open: current governors only, or also past leaders?
+6. **Name.** Keep "Frontline USA", or rename the rebuild (for example "Frontline" or something else)?
+7. **Nuclear weapons.** Allowed with heavy consequences is the plan. Should they be locked behind an explicit "Sandbox: nuclear" setting for players who prefer a conventional game?
+8. **V1 retirement.** Keep `/classic/` indefinitely, or retire it once V2 reaches beta?
+9. *Decided:* selectable AI difficulty and personalities, plus a sandbox tuning mode with sliders (games using it are marked Tuned).
+10. **Hosting for large packs.** If the full pack exceeds the Pages limit, is a free external bucket acceptable for downloads, or must everything stay on GitHub?
+11. **Imagery.** If public-domain imagery is too coarse to look good at city zoom, is a stylised satellite look (terrain plus land cover) acceptable?
+12. **Sound.** Confirmed as later. Is a basic alert sound set wanted at M5 or after?
+13. **iOS.** Keep the door open only, or plan an iOS build after Android?
+14. *Decided:* several save slots. Still open: export and import a slot as a file is planned, and cloud sync is not in V2.0.
+
+15. **Art sourcing.** The style is decided (slightly stylised modern military, readable on a phone). Are CC0 asset packs acceptable as a base, or do you plan to commission art or supply references?
+16. **Collecting.** Should resource structures need manual collection taps (as in the references), always collect automatically, or collect manually until an upgrade automates it (the current plan)?
+17. **Placement depth.** Are the light placement rules (adjacency bonuses, chain explosions, area damage) the right amount, or should the grid be purely cosmetic?
+18. **One structure of each kind or several?** The plan is single instances with levels plus a few capped multi-instance types, which suits a phone. Do you want more building variety per city?
+
+## 24. Changes to CLAUDE.md
+
+These changes are applied in the same pull request:
+
+1. Add a status header saying V2 is a planned full rebuild and pointing at `docs/DESIGN-V2.md`.
+2. Rename the existing description to **V1 (Classic)** and say it is maintained only for fixes until `/classic/` retirement is decided, with its hard constraints scoped to V1.
+3. Add a **V2 direction** section summarising the pillars, the decisions from 2026-12-01 and the roadmap phases, and state which V1 constraints are dropped (single-file HTML, no libraries) and which are kept (no monetization, no pay-to-win, no forced ending, signing key never committed, saves must never break, appId unchanged, Google Fonts rule only for V1).
+4. Add V2 rules of the road: the AI never reads ground truth, difficulty never changes AI income, rewards never add power, every number the player sees has a "why" card, the sim stays pure and deterministic, the update manifest must be signed.
+5. Add city interior to the V2 direction: each owned city has a compound view to build, upgrade and train (design section 16.7), rendered as pre-rendered 2.5D sprites in PixiJS with art packs delivered over the air (section 17.5a). Reference screenshots are for feel only: original art, never copied from the reference game.
+6. Update the repo layout note: after chunk 0.1 the layout becomes the monorepo of section 17.2, and the V1 build commands apply under `classic/`.
+
+## Appendix A: glossary
+
+- **Intent:** the visible 0 to 100 measure of how close a neighbour is to attacking you.
+- **Perceived strength:** what a nation believes another nation's power is, from its own intel.
+- **Contact:** a record of a sighted unit with an identification level and an age.
+- **Posture:** the standing order and rules of engagement an army follows when you are not directing it.
+- **Readiness:** an army's alert state, trading upkeep for speed and visibility.
+- **Pocket:** a force cut off from supply.
+- **Near-miss:** an attack an AI considered but did not make, with the reason.
+- **Deterrence ledger:** your list of near-misses and the streak of peace behind them.
+- **Chronicle:** the readable timeline of your game.

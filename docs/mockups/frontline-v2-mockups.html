@@ -1,0 +1,828 @@
+<title>Frontline V2 Mockups</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Barlow+Semi+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a tab strip over a stage of portrait phone frames, each with design notes beside or below it. */
+:root{
+  --bg:#eef1ee; --fg:#15201a; --muted:#566960; --card:#ffffff; --line:#d2dbd5; --accent:#1d6b47; --accent-fg:#fff;
+  --f-disp:'Big Shoulders Display','Arial Narrow',Impact,sans-serif;
+  --f-body:'Barlow Semi Condensed','Segoe UI',system-ui,sans-serif;
+  --f-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  /* in-game palette, identical in both page themes */
+  --g0:#0a100d; --g1:#111a16; --g2:#192520; --gl:#2a3b32; --gt:#e8f1ec; --gd:#8ea599;
+  --gold:#f2b83b; --blue:#4aa8ff; --red:#ff5d4f; --grn:#55e08c; --steel:#9db3c4; --amber:#ffa43a;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0a100d;--fg:#e4ede7;--muted:#8da297;--card:#121b16;--line:#24332b;--accent:#5fcf8f;--accent-fg:#06130c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0a100d;--fg:#e4ede7;--muted:#8da297;--card:#121b16;--line:#24332b;--accent:#5fcf8f;--accent-fg:#06130c;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.4;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+.wrap{max-width:1180px;margin:0 auto}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 24px;margin-bottom:14px}
+h1{font-family:var(--f-disp);font-weight:800;font-size:clamp(34px,6vw,54px);line-height:.95;margin:0;letter-spacing:.01em;text-transform:uppercase}
+h1 small{display:block;font-family:var(--f-mono);font-weight:400;font-size:12px;letter-spacing:.14em;color:var(--muted);margin-bottom:8px}
+.lede{max-width:46ch;color:var(--muted);margin:0;font-size:15px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;margin-bottom:14px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.tabs button{flex:none;font:600 15px var(--f-body);letter-spacing:.03em;text-transform:uppercase;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;border-radius:6px;cursor:pointer;min-height:44px}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.tabs button:focus-visible,.phone button:focus-visible,.phone [tabindex]:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.stage{display:flex;flex-wrap:wrap;gap:28px 36px;justify-content:center;align-items:flex-start;padding-top:8px}
+.device{zoom:var(--z,1)}
+.device figcaption{font-family:var(--f-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 10px 4px}
+.notes{flex:1 1 280px;max-width:420px;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.notes h2{font-family:var(--f-disp);font-size:26px;text-transform:uppercase;margin:0 0 8px;letter-spacing:.02em}
+.notes p{margin:0 0 10px;color:var(--muted)}
+.notes ul{margin:0;padding-left:18px;display:grid;gap:7px}
+.notes li b{color:var(--fg);font-weight:600}
+.notes .ref{font-family:var(--f-mono);font-size:12px;color:var(--accent);white-space:nowrap}
+.foot{margin-top:34px;color:var(--muted);font-size:13px;max-width:70ch}
+
+/* ---------- phone ---------- */
+.phone{position:relative;width:360px;height:740px;border-radius:36px;overflow:hidden;background:var(--g0);color:var(--gt);font-family:var(--f-body);font-size:13px;box-shadow:0 0 0 9px #161e1a,0 0 0 10px #34453c,0 18px 40px rgba(0,0,0,.35);user-select:none;-webkit-user-select:none}
+.phone svg{display:block}
+:where(.phone) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.btn svg,.seg button svg,.chipb svg{width:14px;height:14px;flex:none}
+.pg{-webkit-mask-image:linear-gradient(#000 90%,transparent);mask-image:linear-gradient(#000 90%,transparent)}
+.sys{position:absolute;inset:0 0 auto 0;height:24px;display:flex;justify-content:space-between;align-items:center;padding:4px 22px 0;font:500 11px var(--f-mono);color:#fff;z-index:30;pointer-events:none}
+.sys i{width:70px;height:16px;border-radius:9px;background:#000;margin-top:-2px}
+.layer{position:absolute;inset:0}
+.scene{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;inset:24px 0 auto 0;padding:6px 10px 8px;background:linear-gradient(#050a07ee,#050a07aa 70%,#050a0700);z-index:20}
+.hud .row1{display:flex;gap:5px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 8px 0 5px;border-radius:13px;background:#0c1511cc;border:1px solid var(--gl);font:500 12px var(--f-mono);white-space:nowrap}
+.chip svg{width:15px;height:15px}
+.chip.cash svg{color:var(--gold)}.chip.fuel svg{color:#ff8a3d}.chip.mat svg{color:var(--steel)}.chip.man svg{color:var(--grn)}
+.hud .row2{display:flex;align-items:center;gap:8px;margin-top:6px;font:500 11px var(--f-mono);color:var(--gd)}
+.hud .row2 b{color:var(--gt);font-weight:500}
+.tcbtn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;background:var(--g2);border:1px solid #3a5446;font:500 12px var(--f-mono);color:var(--gt)}
+.tcbtn svg{width:12px;height:12px}
+.thr{margin-left:auto;display:inline-flex;align-items:center;gap:5px;letter-spacing:.08em}
+.thr i{display:inline-block;width:9px;height:12px;border-radius:2px;background:var(--gl)}
+.thr i.on{background:var(--amber)}.thr i.hot{background:var(--red)}
+.tabbar{position:absolute;inset:auto 0 0 0;height:58px;background:#0a110dee;border-top:1px solid var(--gl);display:grid;grid-template-columns:repeat(5,1fr);z-index:20;padding-bottom:6px}
+.tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 10.5px var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--gd)}
+.tabbar button svg{width:21px;height:21px}
+.tabbar button.on{color:var(--grn)}
+.tabbar button.on::after{content:"";width:22px;height:2px;background:var(--grn);margin-top:1px;border-radius:1px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;background:#0c1511e6;border:1px solid var(--gl);font:600 11px var(--f-body);letter-spacing:.06em;text-transform:uppercase}
+.alert{position:absolute;left:10px;right:10px;top:92px;z-index:19;display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:8px;background:#3a0f0cf0;border:1px solid #a33a30;font-size:12px;line-height:1.2}
+.alert b{color:#ff9a8f;font:600 11px var(--f-body);letter-spacing:.1em;text-transform:uppercase}
+.alert svg{flex:none;width:16px;height:16px;color:var(--red)}
+.vsw{position:absolute;left:10px;top:136px;z-index:19;display:flex;border-radius:8px;overflow:hidden;border:1px solid var(--gl);background:#0b120fe6}
+.vsw button{padding:7px 10px;font:600 11px var(--f-body);letter-spacing:.07em;text-transform:uppercase;color:var(--gd);min-height:30px}
+.vsw button[aria-pressed="true"]{background:var(--grn);color:#04120a}
+.sheet{position:absolute;left:0;right:0;bottom:58px;z-index:19;background:linear-gradient(#131d18,#0e1612);border-top:1px solid #35493e;border-radius:16px 16px 0 0;padding:8px 14px 12px;box-shadow:0 -10px 24px #0008}
+.sheet .grab{width:38px;height:4px;border-radius:2px;background:#3b5145;margin:0 auto 8px}
+.sheet h3{margin:0;font:800 19px var(--f-disp);letter-spacing:.03em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.sheet .sub{color:var(--gd);font-size:12px;margin:1px 0 8px}
+.kv{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.kv div{background:var(--g2);border-radius:6px;padding:5px 7px;min-width:0}
+.kv span{display:block;font:500 9.5px var(--f-mono);color:var(--gd);letter-spacing:.06em;text-transform:uppercase}
+.kv b{font:600 13px var(--f-body)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chipb{height:30px;padding:0 11px;border-radius:15px;border:1px solid #3a5446;background:var(--g2);font:600 11.5px var(--f-body);letter-spacing:.03em;white-space:nowrap}
+.chipb.on{background:var(--grn);color:#04120a;border-color:var(--grn)}
+.chipb.danger{border-color:#8b3a32;color:#ff9a8f}
+.tag{display:inline-block;font:600 10px var(--f-mono);letter-spacing:.08em;padding:2px 6px;border-radius:3px;text-transform:uppercase}
+.tag.own{background:#12395e;color:#9bd0ff}.tag.foe{background:#4a1612;color:#ff9a8f}.tag.gh{background:#2b3330;color:#b2c0b9}
+.ok{color:var(--grn)}.warn{color:var(--amber)}.bad{color:var(--red)}
+/* base */
+.cities{position:absolute;left:0;right:0;top:100px;z-index:19;display:flex;gap:6px;padding:0 10px;overflow:hidden}
+.cb{flex:none;display:flex;align-items:center;gap:6px;height:36px;padding:0 9px 0 5px;border-radius:8px;background:#0b130fe6;border:1px solid var(--gl)}
+.cb.sel{border-color:var(--grn);box-shadow:0 0 0 1px var(--grn) inset}
+.cb .lv{width:24px;height:24px;display:grid;place-items:center;border-radius:5px;background:var(--g2);font:600 12px var(--f-mono)}
+.cb small{display:block;color:var(--gd);font:500 9.5px var(--f-mono);line-height:1}
+.cb strong{display:block;font:600 12px var(--f-body);line-height:1.1}
+.emblem{display:flex;align-items:center;gap:8px}
+.emblem svg{width:34px;height:38px}
+.pw{line-height:1}
+.pw small{display:block;font:500 9.5px var(--f-mono);letter-spacing:.12em;color:var(--gd)}
+.pw b{font:800 22px var(--f-disp);letter-spacing:.04em;color:var(--gold)}
+.dock{position:absolute;inset:auto 0 0 0;height:84px;z-index:20;display:flex;justify-content:center;align-items:center;gap:8px;padding:0 10px 10px;background:linear-gradient(#050a0700,#050a07dd 55%)}
+.dock .db{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;height:54px;padding:0 8px;border-radius:10px;background:var(--g2);border:1px solid #3a5446;font:600 10.5px var(--f-body);letter-spacing:.05em;text-transform:uppercase}
+.dock .db svg{width:22px;height:22px}
+.dock .db.pri{background:var(--grn);color:#04120a;border-color:var(--grn)}
+.qline{position:absolute;right:10px;bottom:92px;z-index:19;display:flex;gap:5px;align-items:center;font:500 11px var(--f-mono);color:var(--gd);background:#0b130fe0;border:1px solid var(--gl);border-radius:12px;padding:4px 9px}
+.qline i{width:7px;height:7px;border-radius:50%;background:var(--gl)}.qline i.on{background:var(--amber)}
+.bub{position:absolute;z-index:15;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;animation:bob 1.6s ease-in-out infinite}
+.bub .c{display:flex;align-items:center;gap:4px;height:26px;padding:0 9px 0 6px;border-radius:13px;background:#fffffff2;color:#12201a;font:600 12px var(--f-body);box-shadow:0 3px 8px #0007}
+.bub .c svg{width:16px;height:16px}
+.bub .t{font:600 10px var(--f-body);margin-top:2px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap}
+.bub::after{content:"";width:0;height:0;border:5px solid transparent;border-top:6px solid #fffffff2;margin-top:-1px;order:-1;position:absolute;bottom:-9px}
+.bub.gone{display:none}
+@keyframes bob{50%{transform:translate(-50%,calc(-100% - 5px))}}
+.hexb{position:absolute;z-index:25;width:46px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;filter:drop-shadow(0 3px 5px #000a)}
+.hexb::before{content:"";position:absolute;inset:0;background:linear-gradient(#2c4a3a,#18291f);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.hexb::after{content:"";position:absolute;inset:2px;background:linear-gradient(#1f3328,#122019);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.hexb>*{position:relative;z-index:1}
+.hexb svg{width:20px;height:20px;color:var(--grn)}
+.hexb span{font:600 9.5px var(--f-body);letter-spacing:.04em;text-transform:uppercase;margin-top:1px}
+.hexb.pri::after{background:linear-gradient(#2f7a4f,#1d5a39)}
+.hexb.pri svg{color:#fff}
+.nameb{position:absolute;z-index:25;transform:translate(-50%,-100%);padding:4px 10px;border-radius:5px;background:#0a120ef2;border:1px solid #3d5a4a;font:600 12px var(--f-body);white-space:nowrap;letter-spacing:.02em}
+.nameb em{font:500 10px var(--f-mono);color:var(--gold);font-style:normal;margin-left:6px}
+.toast{position:absolute;left:12px;right:12px;bottom:96px;z-index:40;padding:10px 12px;border-radius:9px;background:#0e1713f5;border:1px solid #3a5446;font-size:12.5px;line-height:1.3;box-shadow:0 8px 20px #000a}
+.toast b{font-family:var(--f-disp);font-size:16px;letter-spacing:.03em;text-transform:uppercase;display:block;margin-bottom:2px}
+.bld{cursor:pointer}
+.bld:hover .glow,.bld.sel .glow{opacity:1}
+.glow{opacity:0;transition:opacity .15s}
+.smoke{animation:rise 3.2s linear infinite}
+.smoke:nth-of-type(2){animation-delay:1.1s}.smoke:nth-of-type(3){animation-delay:2.1s}
+@keyframes rise{from{transform:translateY(0) scale(.6);opacity:.65}to{transform:translateY(-22px) scale(1.5);opacity:0}}
+.dish{animation:dish 3.4s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+@keyframes dish{from{transform:scaleX(.35)}to{transform:scaleX(1)}}
+.sweep{animation:spin 5s linear infinite;transform-box:view-box}
+@keyframes spin{to{transform:rotate(360deg)}}
+.march{animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-14}}
+.blink{animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.2}}
+.flash{animation:fl .9s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes fl{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
+.night .lamp{opacity:1}.lamp{opacity:0;transition:opacity .4s}
+.night-ov{opacity:0;transition:opacity .4s;mix-blend-mode:multiply;pointer-events:none}
+.night .night-ov{opacity:1}
+@media (prefers-reduced-motion:reduce){.bub,.smoke,.dish,.sweep,.march,.blink,.flash{animation:none}}
+/* panels */
+.pg{position:absolute;inset:130px 0 58px;overflow:hidden;padding:0 12px}
+.pg.full{inset:96px 0 58px}
+.ttl{font:800 24px var(--f-disp);letter-spacing:.03em;text-transform:uppercase;margin:0}
+.sec{font:600 10.5px var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--gd);display:flex;align-items:center;gap:8px;margin:10px 0 6px}
+.sec::after{content:"";flex:1;height:1px;background:var(--gl)}
+.card{background:var(--g1);border:1px solid var(--gl);border-radius:10px;padding:10px 11px}
+.nrow{display:flex;gap:10px;align-items:center}
+.sw{width:6px;align-self:stretch;border-radius:3px}
+.gauge{position:relative;width:84px;height:54px;flex:none;margin-bottom:14px}
+.gauge svg{width:84px;height:54px}
+.gauge b{position:absolute;inset:auto 0 -1px 0;text-align:center;font:800 22px var(--f-disp);line-height:1}
+.gauge small{position:absolute;inset:auto 0 -12px 0;text-align:center;font:500 8.5px var(--f-mono);letter-spacing:.1em;color:var(--gd)}
+.bar{height:6px;border-radius:3px;background:#22322a;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px}
+.lad{display:flex;gap:3px;margin-top:6px}
+.lad span{flex:1;height:5px;border-radius:2px;background:#22322a}
+.lad span.d{background:var(--amber)}.lad span.c{background:var(--red)}
+.ladl{display:flex;justify-content:space-between;font:500 8.5px var(--f-mono);color:var(--gd);margin-top:3px;letter-spacing:.04em}
+.why{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-size:12px;color:#c3d3ca}
+.why li::before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--amber);margin-right:7px;vertical-align:1px}
+.row{display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px solid #1d2b24}
+.row:last-child{border:0}
+.row .ic{width:38px;height:38px;border-radius:8px;background:var(--g2);display:grid;place-items:center;flex:none}
+.row .ic svg{width:28px;height:28px;color:var(--steel)}
+.row .mid{flex:1;min-width:0}
+.row .mid b{display:block;font:600 13.5px var(--f-body)}
+.row .mid small{color:var(--gd);font-size:11px}
+.row .num{font:500 13px var(--f-mono);text-align:right}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--gl);border-radius:8px;overflow:hidden}
+.seg button{padding:7px 4px;font:600 11px var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--gd);min-height:34px;border-right:1px solid var(--gl)}
+.seg button:last-child{border:0}
+.seg button[aria-pressed="true"]{background:var(--g2);color:var(--grn);box-shadow:inset 0 -2px var(--grn)}
+.sbtn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 4px;border-radius:8px;background:var(--g2);border:1px solid #33493d;font:600 10.5px var(--f-body);letter-spacing:.04em;text-transform:uppercase;min-height:48px;justify-content:center;text-align:center}
+.sbtn svg{width:20px;height:20px;color:var(--grn)}
+.sbtn.dng svg{color:var(--red)}.sbtn.dng{border-color:#703129}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.opn{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:3px 0}
+.opn b{font:500 12.5px var(--f-mono)}
+.pos{color:var(--grn)}.neg{color:var(--red)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:8px;background:var(--g2);border:1px solid #3a5446;font:600 12px var(--f-body);letter-spacing:.05em;text-transform:uppercase}
+.btn.pri{background:var(--grn);color:#04120a;border-color:var(--grn)}
+.btn.red{background:#7a231c;border-color:#b0392f}
+.toggle{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #1d2b24}
+.toggle:last-child{border:0}
+.toggle small{display:block;color:var(--gd);font-size:11px;line-height:1.25;margin-top:1px}
+.sw2{flex:none;width:40px;height:22px;border-radius:11px;background:#2b3a32;position:relative;transition:background .15s}
+.sw2::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#cfe0d6;transition:left .15s}
+.sw2[aria-checked="true"]{background:var(--grn)}.sw2[aria-checked="true"]::after{left:21px;background:#04120a}
+.big{font:800 54px var(--f-disp);letter-spacing:.03em;line-height:1;font-variant-numeric:tabular-nums}
+.ev{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid #1d2b24;align-items:flex-start}
+.ev:last-child{border:0}
+.ev i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:5px}
+.ev small{color:var(--gd);display:block;font-size:11px}
+.ev time{margin-left:auto;font:500 10.5px var(--f-mono);color:var(--gd);flex:none}
+.siegehud{position:absolute;inset:24px 0 auto 0;z-index:20;padding:6px 10px 10px;background:linear-gradient(#2a0805f2,#2a0805cc 75%,#2a080500)}
+.siegehud .ban{display:flex;align-items:center;gap:8px;font:800 20px var(--f-disp);letter-spacing:.06em;text-transform:uppercase;color:#fff}
+.siegehud .ban i{width:10px;height:10px;border-radius:50%;background:var(--red);animation:bl 1s steps(2) infinite}
+.phases{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}
+.phases div{padding:5px 6px;border-radius:5px;background:#1b0f0dcc;border:1px solid #5b2a24;font:600 10px var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:#d3a8a1}
+.phases div.done{background:#12261a;border-color:#2c6a45;color:#8fe0b0}
+.phases div.now{background:#5a1a14;border-color:var(--red);color:#fff}
+.phases small{display:block;font:500 9px var(--f-mono);color:inherit;opacity:.75;letter-spacing:.04em}
+.hpb{display:flex;align-items:center;gap:8px;margin-top:6px;font:500 10.5px var(--f-mono);color:#e7c3be}
+.hpb .bar{flex:1;background:#3a1b17}
+.cmd{position:absolute;inset:auto 0 0 0;z-index:21;background:linear-gradient(#0e1612f5,#09100dfa);border-top:1px solid #3d5649;border-radius:16px 16px 0 0;padding:8px 12px 14px}
+.cmd .seg{margin-bottom:9px}
+.ord{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ord small{display:block;color:var(--gd);font-size:11px}
+.mini{font:500 10px var(--f-mono);color:var(--gd)}
+@media (max-width:420px){.notes{max-width:none}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<defs>
+  <symbol id="i-cash" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 4.5v11M12.8 7.3c-.5-1-1.6-1.4-2.8-1.4-1.5 0-2.7.8-2.7 2 0 3 5.6 1.4 5.6 4.2 0 1.2-1.2 2-2.9 2-1.3 0-2.4-.5-3-1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-fuel" viewBox="0 0 20 20"><path d="M10 2.5c3 3.8 5 6.4 5 9a5 5 0 0 1-10 0c0-2.6 2-5.2 5-9z" fill="currentColor"/><path d="M7.6 12.2a2.6 2.6 0 0 0 2.2 2.6" fill="none" stroke="#0008" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  <symbol id="i-mat" viewBox="0 0 20 20"><path d="M10 2l6.5 3.7v7.6L10 17l-6.5-3.7V5.7z" fill="currentColor"/><circle cx="10" cy="9.5" r="2.6" fill="#0a100d"/></symbol>
+  <symbol id="i-man" viewBox="0 0 20 20"><circle cx="10" cy="6" r="3.3" fill="currentColor"/><path d="M3.8 17c.4-3.6 2.7-5.6 6.2-5.6s5.8 2 6.2 5.6z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 12 12"><path d="M2.5 1.5h2.6v9H2.5zM6.9 1.5h2.6v9H6.9z" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 12 12"><path d="M2.5 1.5l8 4.5-8 4.5z" fill="currentColor"/></symbol>
+  <symbol id="i-fast" viewBox="0 0 12 12"><path d="M1 1.5l5 4.5-5 4.5zM6 1.5l5 4.5-5 4.5z" fill="currentColor"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 12 12"><path d="M1.5 1.5l6 4.5-6 4.5zM8.5 1.5h2v9h-2z" fill="currentColor"/></symbol>
+  <symbol id="i-info" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 9v5.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-up" viewBox="0 0 20 20"><path d="M10 2.5l6 6.5h-3.6V15H7.6V9H4z" fill="currentColor"/><path d="M4.5 17.5h11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-train" viewBox="0 0 20 20"><circle cx="7" cy="6" r="2.6" fill="currentColor"/><path d="M2 16c.3-3.3 2.2-5 5-5s4.7 1.7 5 5z" fill="currentColor"/><path d="M13.5 5v7M10.5 8.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 20 20"><path d="M7.5 2.5h5M8.5 2.5v5.2L3.8 15.5a1.4 1.4 0 0 0 1.2 2.1h10a1.4 1.4 0 0 0 1.2-2.1l-4.7-7.8V2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-build" viewBox="0 0 20 20"><path d="M3 17V8l5-3v12M8 17V3.5l9 3.5v10M5 11h1M5 14h1M11 8h3M11 11h3M11 14h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-grab" viewBox="0 0 20 20"><path d="M10 2v10M6 8.5l4 4 4-4M3.5 16.5h13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 20 20"><path d="M3 17l1-4 9.5-9.5 3 3L7 16z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-map" viewBox="0 0 20 20"><path d="M2.5 5l5-2 5 2 5-2v12l-5 2-5-2-5 2zM7.5 3v12M12.5 5v12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-forces" viewBox="0 0 20 20"><path d="M10 2l6 2.2v5c0 4-2.6 6.6-6 8.3-3.4-1.7-6-4.3-6-8.3v-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 6.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="currentColor"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 20 20"><path d="M1.5 10S5 4.5 10 4.5 18.5 10 18.5 10 15 15.5 10 15.5 1.5 10 1.5 10z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="10" r="2.8" fill="currentColor"/></symbol>
+  <symbol id="i-dip" viewBox="0 0 20 20"><path d="M2 11l4-4 3 1 3-2 3 2 3-1v3l-4 4-2.5-1.5L9 16 6 14z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-eco" viewBox="0 0 20 20"><path d="M3 16.5V10M8 16.5V6M13 16.5V8.5M18 16.5V3.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 20 20"><path d="M10 2.5l8 14H2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 8v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.2" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 20 20"><rect x="4" y="9" width="12" height="8" rx="1.5" fill="currentColor"/><path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.6" fill="currentColor"/><path d="M10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18M4.3 4.3l1.8 1.8M13.9 13.9l1.8 1.8M4.3 15.7l1.8-1.8M13.9 6.1l1.8-1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <!-- unit portraits, 40x40 -->
+  <symbol id="u-tank" viewBox="0 0 40 40"><rect x="5" y="25" width="30" height="9" rx="4.5" fill="currentColor" opacity=".75"/><path d="M8 25l3-6h18l3 6z" fill="currentColor"/><rect x="14" y="13" width="13" height="7" rx="2" fill="currentColor"/><rect x="26" y="15" width="12" height="2.6" fill="currentColor"/><circle cx="11" cy="29.5" r="1.6" fill="#0a100d"/><circle cx="20" cy="29.5" r="1.6" fill="#0a100d"/><circle cx="29" cy="29.5" r="1.6" fill="#0a100d"/></symbol>
+  <symbol id="u-inf" viewBox="0 0 40 40"><path d="M14 11a6 6 0 0 1 12 0v1H14z" fill="currentColor"/><circle cx="20" cy="14" r="4.2" fill="currentColor" opacity=".85"/><path d="M11 36c0-8 3-13 9-13s9 5 9 13z" fill="currentColor"/><path d="M26 25l9-8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="u-apc" viewBox="0 0 40 40"><path d="M4 28V20l5-6h18l7 7v7z" fill="currentColor"/><rect x="11" y="16" width="8" height="5" fill="#0a100d" opacity=".55"/><circle cx="10" cy="30" r="4.2" fill="currentColor" stroke="#0a100d" stroke-width="1.6"/><circle cx="20" cy="30" r="4.2" fill="currentColor" stroke="#0a100d" stroke-width="1.6"/><circle cx="30" cy="30" r="4.2" fill="currentColor" stroke="#0a100d" stroke-width="1.6"/><rect x="21" y="10" width="9" height="3" fill="currentColor"/></symbol>
+  <symbol id="u-art" viewBox="0 0 40 40"><rect x="5" y="26" width="26" height="8" rx="4" fill="currentColor" opacity=".75"/><path d="M8 26l3-6h16l3 6z" fill="currentColor"/><path d="M20 21L37 8" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></symbol>
+  <symbol id="u-aa" viewBox="0 0 40 40"><path d="M4 31v-6l4-4h20l4 4v6z" fill="currentColor"/><path d="M12 21l-3-12M18 21l-1-14M24 21l1-14M30 21l3-12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="10" cy="32" r="3.5" fill="currentColor" stroke="#0a100d" stroke-width="1.5"/><circle cx="29" cy="32" r="3.5" fill="currentColor" stroke="#0a100d" stroke-width="1.5"/></symbol>
+  <symbol id="u-heli" viewBox="0 0 40 40"><ellipse cx="17" cy="22" rx="10" ry="6" fill="currentColor"/><path d="M26 20l12-3v3.4l-12 3.6z" fill="currentColor"/><path d="M4 13h28M17 13v3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M9 31h16M12 28l-1 3M22 28l1 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="u-jet" viewBox="0 0 40 40"><path d="M20 3l3 11 14 12v3l-14-4-1 8 4 3v1H14v-1l4-3-1-8-14 4v-3l14-12z" fill="currentColor"/></symbol>
+  <symbol id="u-bmb" viewBox="0 0 40 40"><path d="M20 3l2.4 9L38 24v4l-16-4-1.6 9 4 3v1h-17v-1l4-3L10 24 2 28v-4l15.600-12z" fill="currentColor" transform="translate(1,0)"/></symbol>
+  <symbol id="u-uav" viewBox="0 0 40 40"><path d="M20 8v24M3 20l17-3 17 3-17 3z" fill="currentColor"/><path d="M14 33h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="u-radar" viewBox="0 0 40 40"><path d="M6 14a16 16 0 0 1 22 0l-11 12z" fill="currentColor" transform="rotate(-18 17 20)"/><path d="M17 24l-2 11h10l-2-11" fill="currentColor"/><path d="M28 6a12 12 0 0 1 6 8M31 2a17 17 0 0 1 8 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="u-msl" viewBox="0 0 40 40"><path d="M30 5l5 5-4 12-3-3-9 9-4-4 9-9-3-3z" fill="currentColor"/><path d="M8 32l4 4M5 36l2-2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="u-sf" viewBox="0 0 40 40"><circle cx="20" cy="12" r="5" fill="currentColor"/><path d="M10 34c0-8 3-14 10-14s10 6 10 14z" fill="currentColor"/><path d="M12 10l-6 1M28 10l6 1M20 3v-1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <!-- shared filters -->
+  <filter id="nz" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".035 .05" numOctaves="4" seed="7"/><feColorMatrix type="saturate" values="0"/></filter>
+  <filter id="nz2" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".16" numOctaves="2" seed="3"/><feColorMatrix type="saturate" values="0"/></filter>
+  <filter id="snowf" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".05 .07" numOctaves="3" seed="11"/><feColorMatrix values="0 0 0 0 .93  0 0 0 0 .96  0 0 0 0 .98  0 0 0 7 -3.9"/></filter>
+  <filter id="shade" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".018 .024" numOctaves="5" seed="5" result="n"/><feDiffuseLighting in="n" lighting-color="#fff" surfaceScale="9" diffuseConstant="1.1"><feDistantLight azimuth="225" elevation="48"/></feDiffuseLighting></filter>
+  <filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>
+  <filter id="blur3"><feGaussianBlur stdDeviation="3"/></filter>
+  <linearGradient id="gSea" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16364d"/><stop offset="1" stop-color="#0b2234"/></linearGradient>
+  <linearGradient id="gSat" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a6746"/><stop offset=".38" stop-color="#6e6a45"/><stop offset=".62" stop-color="#4d5c34"/><stop offset="1" stop-color="#2f4a2a"/></linearGradient>
+  <linearGradient id="gTer" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c9b383"/><stop offset=".35" stop-color="#d4cc8f"/><stop offset=".7" stop-color="#b6cc86"/><stop offset="1" stop-color="#86b673"/></linearGradient>
+  <radialGradient id="gMtn" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <radialGradient id="gGround" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#9a9b8e"/><stop offset="1" stop-color="#7f8174"/></radialGradient>
+</defs>
+</svg>
+
+<div class="wrap">
+  <header class="top">
+    <h1><small>FRONTLINE V2 · DESIGN EXPLORATION</small>Mockups before we build</h1>
+    <p class="lede">Portrait phone, modern military, a slightly stylised 2.5D look. Everything here is drawn for the design pass, not game code. Tap things: buildings, banners, city plates, speed buttons.</p>
+  </header>
+  <nav class="tabs" role="tablist" id="tabs"></nav>
+  <main id="main"></main>
+  <p class="foot">The walled base is inspired by the interaction feel of the screenshots you shared (tap a building, radial buttons, collect bubbles) and nothing is copied: the art, layout and names are original. Nation names are placeholders. Places on the map (Raton Pass, Red River Bridge) are real chokepoints the OSM pipeline would find.</p>
+</div>
+
+<script>
+/* ============ helpers ============ */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const ico=(id,cls='')=>`<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const sh=(h,f)=>'#'+hx(h).map(v=>Math.max(0,Math.min(255,Math.round(v*f))).toString(16).padStart(2,'0')).join('');
+const pal=h=>({t:sh(h,1.14),l:sh(h,.84),r:sh(h,.62)});
+const pt=a=>a.map(v=>v[0].toFixed(1)+','+v[1].toFixed(1)).join(' ');
+const poly=(a,fill,x='')=>`<polygon points="${pt(a)}" fill="${fill}" ${x}/>`;
+const clockState={t:14*86400+10*3600+42*60,speed:1};
+const SPEEDS=[0,1,4,15,60,240];
+const SLAB=['Paused','1:1','4:1','15:1','60:1','240:1'];
+const fmt2=n=>String(n).padStart(2,'0');
+function clockStr(sec){const d=Math.floor(clockState.t/86400),s=clockState.t%86400,h=Math.floor(s/3600),m=Math.floor(s/60)%60;return sec?`${fmt2(h)}:${fmt2(m)}:${fmt2(s%60)}`:`${fmt2(h)}:${fmt2(m)}`}
+function paintClock(){
+  const d=Math.floor(clockState.t/86400);
+  $$('[data-clock]').forEach(e=>e.textContent=clockStr(e.hasAttribute('data-sec')));
+  $$('[data-day]').forEach(e=>e.textContent=d);
+  const i=SPEEDS.indexOf(clockState.speed),lab=SLAB[i];
+  $$('[data-speed]').forEach(e=>e.textContent=lab);
+  $$('[data-tcico]').forEach(e=>e.innerHTML=ico(i===0?'i-pause':i<=1?'i-play':'i-fast'));
+  $$('[data-spd]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.spd===clockState.speed)));
+  $$('[data-eqv]').forEach(e=>{const s=clockState.speed;e.textContent=s===0?'The world is frozen. Nothing moves until you press play.':s===1?'Real time. One minute here is one minute in the world.':`One real minute is ${s>=60?(s/60)+' game hour'+(s>60?'s':''):s+' game minutes'}. A game day takes ${(1440/s).toFixed(s>=60?0:0)} real minutes.`});
+}
+setInterval(()=>{clockState.t+=clockState.speed;paintClock()},1000);
+function setSpeed(s){clockState.speed=s;paintClock()}
+const mkchip=(i,v,c)=>`<span class="chip ${c}">${ico(i)}${v}</span>`;
+const resBar=()=>mkchip('i-cash','340k','cash')+mkchip('i-fuel','80k','fuel')+mkchip('i-mat','120k','mat')+mkchip('i-man','12k','man');
+const tcBtn=()=>`<button class="tcbtn" data-cycle aria-label="Time control, tap to change speed"><span data-tcico></span><span data-speed>1:1</span></button>`;
+const hudMap=(thr=2)=>`<div class="hud"><div class="row1">${resBar()}${tcBtn()}</div><div class="row2"><span>DAY <b data-day>14</b> · <b data-clock>10:42</b></span><span class="thr">THREAT <i class="on"></i><i class="${thr>1?'on':''}"></i><i class="${thr>2?'hot':''}"></i></span></div></div>`;
+const tabbar=(on)=>{const t=[['Map','i-map'],['Forces','i-forces'],['Intel','i-eye'],['Diplo','i-dip'],['Economy','i-eco']];return `<nav class="tabbar">${t.map(([n,i])=>`<button class="${n===on?'on':''}">${ico(i)}${n}</button>`).join('')}</nav>`};
+const ph=(inner,cls='')=>`<div class="phone ${cls}"><div class="sys"><span>9:41</span><i></i><span>5G 84%</span></div>${inner}</div>`;
+const dev=(cap,html)=>`<figure class="device" style="margin:0"><figcaption>${cap}</figcaption>${html}</figure>`;
+
+/* ============ banners (hex army portraits) ============ */
+function banner(x,y,o){
+  const col={own:'#4aa8ff',foe:'#ff5d4f',gh:'#8d9a94'}[o.side],fill={own:'#0f2a45',foe:'#3a1512',gh:'#222a27'}[o.side];
+  const hpc=o.hp>.6?'#55e08c':o.hp>.3?'#ffa43a':'#ff5d4f';
+  const s=o.s||1;
+  return `<g class="bn" transform="translate(${x},${y}) scale(${s})" data-sel="${o.id||''}" style="cursor:pointer" role="button" tabindex="0" aria-label="${o.label||''}">
+   <ellipse cx="0" cy="25" rx="14" ry="3.5" fill="#000" opacity=".4"/>
+   <polygon points="0,-24 20,-12 20,12 0,24 -20,12 -20,-12" fill="${fill}" stroke="${col}" stroke-width="2.2" ${o.side==='gh'?'stroke-dasharray="3 2.5"':''}/>
+   <polygon points="0,-20 16.5,-10 16.5,10 0,20 -16.5,10 -16.5,-10" fill="none" stroke="${col}" stroke-opacity=".35"/>
+   ${o.side==='gh'?`<text x="0" y="6" text-anchor="middle" font-size="20" font-weight="700" fill="#aab6b0" font-family="Barlow Semi Condensed">?</text>`:`<svg x="-13" y="-14" width="26" height="26" style="color:${o.side==='own'?'#cfe6ff':'#ffd0cb'}"><use href="#${o.icon}"/></svg>`}
+   ${o.n?`<g transform="translate(14,15)"><rect x="-9" y="-6.5" width="18" height="13" rx="3" fill="#0a100d" stroke="${col}" stroke-width="1"/><text x="0" y="3.4" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff" font-family="IBM Plex Mono">${o.n}</text></g>`:''}
+   ${o.side!=='gh'?`<rect x="-15" y="27" width="30" height="4.5" rx="2" fill="#000" opacity=".7"/><rect x="-15" y="27" width="${30*o.hp}" height="4.5" rx="2" fill="${hpc}"/>
+   <rect x="-15" y="33" width="${12*o.fuel}" height="2.4" fill="#ff8a3d"/><rect x="3" y="33" width="${12*o.ammo}" height="2.4" fill="#f2d24a"/>`:`<text x="0" y="38" text-anchor="middle" font-size="9" fill="#b6c3bc" font-family="IBM Plex Mono">${o.age||''}</text>`}
+   ${o.label&&!o.nolabel?`<text x="0" y="${o.side==='gh'?-30:-29}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#fff" stroke="#000" stroke-width="2.6" paint-order="stroke" font-family="Barlow Semi Condensed" letter-spacing=".04em">${o.label}</text>`:''}
+  </g>`;
+}
+
+/* ============ ISOMETRIC COMPOUND ============ */
+const N=8,TW=45,TH=26,OX=180,OY=336;
+const P=(x,y,z=0)=>[OX+(x-y)*TW/2,OY+(x+y)*TH/2-z];
+function box(x,y,w,d,h,c,z0=0){
+  const t=[P(x,y,z0+h),P(x+w,y,z0+h),P(x+w,y+d,z0+h),P(x,y+d,z0+h)];
+  const r=[P(x+w,y,z0+h),P(x+w,y+d,z0+h),P(x+w,y+d,z0),P(x+w,y,z0)];
+  const l=[P(x,y+d,z0+h),P(x+w,y+d,z0+h),P(x+w,y+d,z0),P(x,y+d,z0)];
+  return poly(l,c.l)+poly(r,c.r)+poly(t,c.t);
+}
+function flat(x,y,w,d,fill,z=0.4,x2=''){return poly([P(x,y,z),P(x+w,y,z),P(x+w,y+d,z),P(x,y+d,z)],fill,x2)}
+function band(x,y,w,d,z1,z2,n=3,col='#a9dcff'){
+  const l=[P(x,y+d,z2),P(x+w,y+d,z2),P(x+w,y+d,z1),P(x,y+d,z1)];
+  const r=[P(x+w,y,z2),P(x+w,y+d,z2),P(x+w,y+d,z1),P(x+w,y,z1)];
+  let s=poly(l,col,'opacity=".55"')+poly(r,col,'opacity=".28"');
+  for(let i=1;i<=n;i++){const a=i/(n+1);
+    s+=`<line x1="${P(x+w*a,y+d,z1)[0]}" y1="${P(x+w*a,y+d,z1)[1]}" x2="${P(x+w*a,y+d,z2)[0]}" y2="${P(x+w*a,y+d,z2)[1]}" stroke="#0a1a2688" stroke-width="1"/>`;
+    s+=`<line x1="${P(x+w,y+d*a,z1)[0]}" y1="${P(x+w,y+d*a,z1)[1]}" x2="${P(x+w,y+d*a,z2)[0]}" y2="${P(x+w,y+d*a,z2)[1]}" stroke="#0a1a2666" stroke-width="1"/>`}
+  return s;
+}
+function cyl(cx,cy,r,h,col,z0=0){
+  const [X,Y]=P(cx,cy,z0),rx=r*TW*.5,ry=r*TH*.5,c=pal(col);
+  return `<ellipse cx="${X}" cy="${Y}" rx="${rx}" ry="${ry}" fill="${c.r}"/><rect x="${X-rx}" y="${Y-h}" width="${rx*2}" height="${h}" fill="${c.l}"/><rect x="${X+rx*.25}" y="${Y-h}" width="${rx*.75}" height="${h}" fill="${c.r}" opacity=".6"/><ellipse cx="${X}" cy="${Y-h}" rx="${rx}" ry="${ry}" fill="${c.t}"/>`;
+}
+function man(gx,gy,col='#c9d3a0',z=0){const [X,Y]=P(gx,gy,z);return `<ellipse cx="${X}" cy="${Y+1}" rx="2.4" ry="1.1" fill="#0006"/><rect x="${X-1.2}" y="${Y-5}" width="2.4" height="5" rx="1" fill="${col}"/><circle cx="${X}" cy="${Y-6.2}" r="1.6" fill="#e1c6a4"/>`}
+function veh(gx,gy,col='#6c7a52',w=.55,d=.32,h=4){return box(gx,gy,w,d,h,pal(col))+`<rect x="${P(gx+w*.3,gy+d,h+1)[0]}" y="${P(gx+w*.3,gy+d,h+1)[1]-2}" width="4" height="2.4" fill="#222"/>`}
+function smoke(gx,gy,z,n=3){const [X,Y]=P(gx,gy,z);return Array.from({length:n},(_,i)=>`<circle class="smoke" cx="${X+i*2-2}" cy="${Y}" r="4" fill="#cfd6d2" opacity=".6"/>`).join('')}
+function flag(gx,gy,z0=0,h=22,col='#d63a30'){const [X,Y]=P(gx,gy,z0);return `<line x1="${X}" y1="${Y}" x2="${X}" y2="${Y-h}" stroke="#ccd" stroke-width="1.4"/><path d="M${X} ${Y-h}l12 3-12 4z" fill="${col}"/>`}
+function fire(gx,gy,z=0,s=1){const [X,Y]=P(gx,gy,z);return `<g transform="translate(${X},${Y}) scale(${s})"><ellipse cx="0" cy="0" rx="9" ry="4" fill="#1a0e0a" opacity=".7"/><path class="blink" d="M-6 0C-6-8-2-9-3-16c5 3 6 7 5 10 2-1 3-3 3-6 3 5 4 11 1 12z" fill="#ff8a1f"/><path d="M-3 0c0-5 2-6 1-10 3 2 4 5 3 7 1-1 1-2 1-4 2 3 2 6 0 7z" fill="#ffd34a"/><circle class="smoke" cx="0" cy="-16" r="5" fill="#2b2b2b" opacity=".6"/><circle class="smoke" cx="3" cy="-18" r="6" fill="#333" opacity=".6"/></g>`}
+const COL={concrete:'#aab0a4',olive:'#73805a',steel:'#7e909c',sand:'#b7a77d',dark:'#58625c',glass:'#6f93b3',white:'#d5dbd6',brick:'#9b7358'};
+
+/* building specs: draw(b, mode) -> svg string, returns top centre for labels */
+function mkBuildings(mode){
+  const dmg=mode==='siege';
+  return [
+  {k:'radar',n:'Radar station',lv:6,x:.55,y:.55,w:1,d:1,act:'Scan',aico:'i-eye',info:'Detects air and ground contacts within 40 km. Level 7 adds identification range.',draw:b=>box(b.x,b.y,b.w,b.d,9,pal(COL.concrete))+`<rect x="${P(b.x+.5,b.y+.5,9)[0]-1.6}" y="${P(b.x+.5,b.y+.5,9)[1]-16}" width="3.2" height="16" fill="#8a98a2"/><g class="dish"><ellipse cx="${P(b.x+.5,b.y+.5,26)[0]}" cy="${P(b.x+.5,b.y+.5,26)[1]}" rx="15" ry="9" fill="#e7ece9" stroke="#8a98a2" stroke-width="1.4"/></g><circle cx="${P(b.x+.5,b.y+.5,26)[0]}" cy="${P(b.x+.5,b.y+.5,26)[1]}" r="2" fill="#f2b83b"/>`},
+  {k:'lab',n:'Research lab',lv:9,x:2.2,y:.45,w:1.7,d:1.3,act:'Research',aico:'i-flask',info:'Tier 3 Armour project in progress, 5h 12m left.',draw:b=>box(b.x,b.y,b.w,b.d,18,pal(COL.white))+band(b.x,b.y,b.w,b.d,5,13,3)+`<ellipse cx="${P(b.x+.6,b.y+.6,18)[0]}" cy="${P(b.x+.6,b.y+.6,18)[1]}" rx="11" ry="6" fill="#bfe3f5" opacity=".85" stroke="#6d8fa3"/>`},
+  {k:'fin',n:'Finance centre',lv:11,x:4.4,y:.45,w:1.7,d:1.4,act:'Trade',aico:'i-cash',info:'Collects taxes and trade income. Next level: +8% Output.',bub:['i-cash','12.4k','Collect cash here'],draw:b=>box(b.x,b.y,b.w,b.d,34,pal(COL.glass))+band(b.x,b.y,b.w,b.d,4,30,4)+box(b.x+.3,b.y+.3,b.w-.6,b.d-.6,5,pal('#d9ad3d'),34)},
+  {k:'silo',n:'Missile silo',lv:2,x:6.55,y:.6,w:1.15,d:1.15,act:'Arm',aico:'i-warn',info:'Capital only. Strategic weapons carry diplomatic and fallout costs.',draw:b=>flat(b.x,b.y,b.w,b.d,'#3b4540',.6)+`<ellipse cx="${P(b.x+.57,b.y+.57,.8)[0]}" cy="${P(b.x+.57,b.y+.57,.8)[1]}" rx="15" ry="8.5" fill="#222b27" stroke="#d6a52f" stroke-width="1.6" stroke-dasharray="4 3"/><path d="M${P(b.x+.57,b.y+.57,.8)[0]-13} ${P(b.x+.57,b.y+.57,.8)[1]}h26" stroke="#0a0f0c" stroke-width="2.4"/><circle class="blink" cx="${P(b.x+.57,b.y+.57,.8)[0]+14}" cy="${P(b.x+.57,b.y+.57,.8)[1]+5}" r="1.8" fill="#ff5d4f"/>`},
+  {k:'barr',n:'Barracks',lv:9,x:.5,y:2.3,w:1.35,d:2.1,act:'Train',aico:'i-train',info:'Garrison 480. Trains infantry in 2h. Next to the parade ground: +10% speed.',draw:b=>box(b.x,b.y,b.w,b.d,15,pal(COL.olive))+band(b.x,b.y,b.w,b.d,4,11,4,'#cfe7a8')+flag(b.x+1.2,b.y+.1,15,14)},
+  {k:'cp',n:'Command post',lv:14,x:3,y:2.7,w:2.2,d:2.2,act:'Command',aico:'i-forces',info:'Gates every other structure and the wall size. Next level needs 18k materiel.',draw:b=>box(b.x,b.y,b.w,b.d,24,pal(COL.concrete))+band(b.x,b.y,b.w,b.d,5,20,5)+box(b.x+.4,b.y+.4,b.w-.8,b.d-.8,15,pal('#98a29a'),24)+band(b.x+.4,b.y+.4,b.w-.8,b.d-.8,27,36,3)+`<line x1="${P(b.x+1.1,b.y+1.1,39)[0]}" y1="${P(b.x+1.1,b.y+1.1,39)[1]}" x2="${P(b.x+1.1,b.y+1.1,58)[0]}" y2="${P(b.x+1.1,b.y+1.1,58)[1]}" stroke="#ccd" stroke-width="1.6"/>`+flag(b.x+1.1,b.y+1.1,57,0)},
+  {k:'fac',n:'Factory',lv:8,x:6.25,y:1.8,w:1.55,d:1.7,act:'Produce',aico:'i-build',info:'Industry 24 per hour. Produces materiel for vehicles and ammunition.',bub:['i-mat','860','Collect materiel here'],draw:b=>box(b.x,b.y,b.w,b.d,12,pal(COL.sand))+band(b.x,b.y,b.w,b.d,3,8,3,'#8bb7d4')+[0,1,2].map(i=>poly([P(b.x+.1,b.y+.2+i*.5,12),P(b.x+b.w-.1,b.y+.2+i*.5,12),P(b.x+b.w-.1,b.y+.2+i*.5,19),P(b.x+.1,b.y+.2+i*.5,14)],'#8b8f82')).join('')+cyl(b.x+1.2,b.y+.35,.28,24,'#8a6a58',12)+smoke(b.x+1.2,b.y+.35,38,3)},
+  {k:'par',n:'Parade ground',lv:4,x:.5,y:4.75,w:2.3,d:1.75,act:'Parade',aico:'i-eye',info:'Hold a parade to show strength. Neighbours see it: Intent −6 on average for 12h.',draw:b=>flat(b.x,b.y,b.w,b.d,'#5c6a58',.5)+flat(b.x+.12,b.y+.12,b.w-.24,b.d-.24,'none',.7,'stroke="#d8e0d4" stroke-opacity=".5" stroke-dasharray="3 3"')+Array.from({length:18},(_,i)=>man(b.x+.4+(i%6)*.32,b.y+.45+Math.floor(i/6)*.36,i%7===0?'#d63a30':'#b4c28c')).join('')+flag(b.x+2.2,b.y+.15,0,22)},
+  {k:'mp',n:'Motor pool',lv:7,x:3.2,y:5.45,w:1.8,d:1.2,act:'Train',aico:'i-train',info:'Armour and APCs. 14 tanks and 22 APCs parked. Trains a tank in 6h.',draw:b=>box(b.x,b.y,b.w,b.d,11,pal(COL.dark))+poly([P(b.x+b.w,b.y+.15,7),P(b.x+b.w,b.y+b.d-.15,7),P(b.x+b.w,b.y+b.d-.15,1),P(b.x+b.w,b.y+.15,1)],'#1b221e')+[0,1,2,3].map(i=>veh(b.x+.1+i*.42,b.y+b.d+.15,i%2?'#6c7a52':'#7a8a60',.36,.5,4)).join('')},
+  {k:'ref',n:'Refinery',lv:10,x:5.55,y:4.95,w:2.2,d:1.7,act:'Produce',aico:'i-build',info:'Refines fuel for armour and aircraft. Hit by bombs it can chain-explode: space it out.',bub:['i-fuel','2.1k','Collect fuel here'],draw:b=>flat(b.x,b.y,b.w,b.d,'#4c534d',.5)+cyl(b.x+.5,b.y+.5,.8,16,'#c9ccc4')+cyl(b.x+1.5,b.y+.55,.7,12,'#d0a56a')+cyl(b.x+1.0,b.y+1.25,.6,20,'#b6bdb7')+box(b.x+1.45,b.y+1.1,.6,.4,5,pal(COL.steel))+smoke(b.x+1.0,b.y+1.25,22,3)},
+  {k:'hang',n:'Hangar',lv:5,x:.45,y:6.7,w:2.6,d:1.1,act:'Train',aico:'i-train',info:'Fighters and helicopters. Level 6 unlocks bombers.',draw:b=>box(b.x,b.y,b.w,b.d,14,pal(COL.steel))+poly([P(b.x+b.w,b.y+.12,10),P(b.x+b.w,b.y+b.d-.12,10),P(b.x+b.w,b.y+b.d-.12,1),P(b.x+b.w,b.y+.12,1)],'#26313a')+flat(b.x+b.w+.05,b.y-.1,1.2,b.d+.2,'#46504a',.4)+`<g transform="translate(${P(b.x+b.w+.7,b.y+.55,2)[0]},${P(b.x+b.w+.7,b.y+.55,2)[1]-4}) rotate(-28) scale(.7)" style="color:#c3ccd2"><use href="#u-jet" x="-20" y="-20" width="40" height="40"/></g>`},
+  {k:'aa',n:'Anti-air site',lv:6,x:5.4,y:7.0,w:.9,d:.7,act:'Info',aico:'i-info',info:'Shoots aircraft and missiles in a 12 km circle. Cover overlaps the refinery.',draw:b=>flat(b.x,b.y,b.w,b.d,'#4b544d',.5)+`<g transform="translate(${P(b.x+.45,b.y+.35,3)[0]},${P(b.x+.45,b.y+.35,3)[1]})"><rect x="-8" y="-4" width="16" height="6" rx="2" fill="#6c7a52"/><path d="M-6-4l-4-11M-2-4l-1-12M2-4l1-12M6-4l4-11" stroke="#9aa78a" stroke-width="2.4" stroke-linecap="round"/></g>`},
+ ];
+}
+function compound(mode='base',o={}){
+  const bl=mkBuildings(mode);
+  const dmg=mode==='siege';
+  let s='';
+  const wh=11,wc=pal('#b7bcb0');
+  // outer ground
+  s+=`<defs><linearGradient id="gOut${mode}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d7d63"/><stop offset=".5" stop-color="#7f8a66"/><stop offset="1" stop-color="#8a8a68"/></linearGradient></defs>`;
+  s+=`<rect width="360" height="740" fill="url(#gOut${mode})"/>`;
+  // distant mountains
+  s+=`<path d="M0 118L38 84l24 22 34-42 38 46 26-20 40 38 30-30 38 36 42-44 50 44V128H0z" fill="#56664f" opacity=".85"/><path d="M0 138L50 100l30 26 40-34 36 38 38-24 44 30 32-24 50 34V150H0z" fill="#667558"/><rect y="150" width="360" height="6" fill="#00000010"/>`;
+  s+=`<rect width="360" height="740" filter="url(#nz)" opacity=".18" style="mix-blend-mode:overlay"/>`;
+  // trees
+  const trees=[[22,208],[48,236],[24,262],[326,214],[300,236],[338,248],[16,520],[44,560],[330,560],[306,590],[20,640],[60,610],[290,640],[336,620]];
+  s+=trees.map(([x,y])=>`<ellipse cx="${x}" cy="${y+8}" rx="9" ry="3.5" fill="#0004"/><circle cx="${x}" cy="${y}" r="9" fill="#35502f"/><circle cx="${x-3}" cy="${y-3}" r="6" fill="#42613a"/>`).join('');
+  // outer road from gate
+  const g0=P(N,3.8),g1=P(N,4.9);
+  s+=`<path d="M${P(N,4.35)[0]} ${P(N,4.35)[1]} L${P(N+2,4.35)[0]} ${P(N+2,4.35)[1]} L${P(N+4,6.3)[0]} ${P(N+4,6.3)[1]} L420 640" fill="none" stroke="#3a403b" stroke-width="22" stroke-linejoin="round"/><path d="M${P(N,4.35)[0]} ${P(N,4.35)[1]} L${P(N+2,4.35)[0]} ${P(N+2,4.35)[1]} L${P(N+4,6.3)[0]} ${P(N+4,6.3)[1]} L420 640" fill="none" stroke="#d8d8c0" stroke-width="1.5" stroke-dasharray="8 7" opacity=".7"/>`;
+  // locked expansion plots
+  const plot=(x,y,w,d,t)=>poly([P(x,y),P(x+w,y),P(x+w,y+d),P(x,y+d)],'#ffffff0d','stroke="#e7efe4" stroke-opacity=".5" stroke-dasharray="5 4"')+`<g transform="translate(${P(x+w/2,y+d/2)[0]},${P(x+w/2,y+d/2)[1]})" style="color:#e7efe4" opacity=".75"><use href="#i-lock" x="-8" y="-12" width="16" height="16"/><text y="12" text-anchor="middle" font-size="8.5" font-family="IBM Plex Mono" fill="currentColor">${t}</text></g>`;
+  if(mode==='base'){s+=plot(-3.6,1.5,3,5,'CP 16');s+=plot(N+.7,-3.4,3.4,3,'CP 18')}
+  // base pad
+  s+=poly([P(-.4,-.4),P(N+.4,-.4),P(N+.4,N+.4),P(-.4,N+.4)],'#5d655c');
+  s+=poly([P(0,0),P(N,0),P(N,N),P(0,N)],'#8e9488');
+  for(let i=1;i<N;i++){s+=`<line x1="${P(i,0)[0]}" y1="${P(i,0)[1]}" x2="${P(i,N)[0]}" y2="${P(i,N)[1]}" stroke="#0000001c"/><line x1="${P(0,i)[0]}" y1="${P(0,i)[1]}" x2="${P(N,i)[0]}" y2="${P(N,i)[1]}" stroke="#0000001c"/>`}
+  // internal roads
+  s+=flat(2.9,4.05,5.1,.65,'#555c56',.3);
+  s+=flat(2.9,.35+1.9,.0,0,'none');
+  s+=flat(2.55,.2,.5,7.6,'#555c56',.3);
+  s+=flat(2.9,4.37,5.1,.0,'none',.3,'');
+  s+=`<line x1="${P(3.1,4.38,.3)[0]}" y1="${P(3.1,4.38,.3)[1]}" x2="${P(8,4.38,.3)[0]}" y2="${P(8,4.38,.3)[1]}" stroke="#e8e2b8" stroke-width="1.4" stroke-dasharray="6 5" opacity=".8"/>`;
+  // rear walls
+  const wall=(x,y,w,d)=>box(x,y,w,d,wh,wc);
+  s+=wall(-.3,-.3,.3,N+.3)+wall(0,-.3,N,.3);
+  // objects sorted
+  const items=[...bl].sort((a,b)=>(a.x+a.w+a.y+a.d)-(b.x+b.w+b.y+b.d));
+  const peekOk=o.known||[];
+  items.forEach(b=>{
+    const top=P(b.x+b.w/2,b.y+b.d/2,b.k==='cp'?60:b.k==='fin'?44:b.k==='ref'?30:b.k==='radar'?34:b.k==='fac'?40:22);
+    b._top=top;
+    let g=b.draw(b);
+    if(mode==='peek'&&!peekOk.includes(b.k)){
+      g=box(b.x,b.y,b.w,b.d,12,pal('#6d7a82'))+`<text x="${P(b.x+b.w/2,b.y+b.d/2,12)[0]}" y="${P(b.x+b.w/2,b.y+b.d/2,12)[1]+5}" text-anchor="middle" font-size="16" font-weight="700" fill="#c9d4db" font-family="Barlow Semi Condensed">?</text>`;
+    }
+    const hit=poly([P(b.x,b.y,0),P(b.x+b.w,b.y,0),P(b.x+b.w,b.y+b.d,0),P(b.x,b.y+b.d,0),P(b.x,b.y+b.d,30),P(b.x,b.y,30),P(b.x+b.w,b.y,30)].slice(0,4).concat([P(b.x+b.w,b.y,34),P(b.x,b.y,34),P(b.x,b.y+b.d,34)]),'transparent');
+    const lamp=['cp','barr','lab','fin','hang'].includes(b.k)?`<circle class="lamp" cx="${P(b.x+b.w,b.y+b.d/2,10)[0]}" cy="${P(b.x+b.w,b.y+b.d/2,10)[1]}" r="9" fill="#ffd36a" opacity=".5" filter="url(#blur3)"/>`:'';
+    s+=`<g class="bld" data-k="${b.k}" tabindex="0" role="button" aria-label="${b.n}, level ${b.lv}"><ellipse class="glow" cx="${P(b.x+b.w/2,b.y+b.d/2)[0]}" cy="${P(b.x+b.w/2,b.y+b.d/2)[1]+3}" rx="${(b.w+b.d)*TW*.28}" ry="${(b.w+b.d)*TH*.28}" fill="#55e08c" opacity=".35"/>${g}${lamp}${hit}</g>`;
+  });
+  // workers & guards
+  if(mode!=='peek'){
+    s+=`<g class="anim">${man(3.2,4.4,'#f2b83b')}</g>`;
+    const path=(pts,dur,col)=>`<g><circle r="2" fill="${col}"><animateMotion dur="${dur}s" repeatCount="indefinite" path="M${pts.map(p=>p.join(',')).join(' L')}"/></circle></g>`;
+    if(!dmg){s+=path([P(3,4.38,6),P(7.8,4.38,6)],9,'#f2b83b')+path([P(2.8,.6,6),P(2.8,7.5,6)],14,'#ffd88a')}
+  }
+  // front walls with gate gap
+  s+=wall(N,0,.3,3.8);
+  if(!(dmg&&o.breach)) s+=wall(N,4.9,.3,N-4.9);
+  else {s+=wall(N,4.9,.3,1.2);}
+  s+=wall(0,N,N,.3);
+  // gate pillars
+  s+=box(N-.05,3.65,.4,.35,17,pal('#8d948a'))+box(N-.05,4.8,.4,.35,17,pal('#8d948a'));
+  if(!dmg) s+=poly([P(N+.15,4.0,13),P(N+.15,4.8,13),P(N+.15,4.8,16),P(N+.15,4.0,16)],'#d63a30');
+  // towers at the four corners
+  const tower=(x,y)=>box(x,y,.9,.9,24,pal('#9aa196'))+box(x-.15,y-.15,1.2,1.2,7,pal('#6e776c'),24)+`<rect x="${P(x+.45,y+.45,34)[0]-1}" y="${P(x+.45,y+.45,34)[1]-9}" width="2" height="9" fill="#bbb"/><circle class="lamp" cx="${P(x+.45,y+.45,28)[0]}" cy="${P(x+.45,y+.45,28)[1]}" r="12" fill="#fff3b0" opacity=".6" filter="url(#blur3)"/>`;
+  s+=tower(-.45,-.45)+tower(N-.45,-.45)+tower(-.45,N-.45)+tower(N-.45,N-.45);
+  return {svg:s,items};
+}
+const nightOv=`<rect class="night-ov" width="360" height="740" fill="#26356b"/>`;
+
+/* ============ MAP ============ */
+const REG={
+  ut:'M0,70L60,70L60,165L0,165Z',az:'M0,165L60,165L60,308L0,308Z',wy:'M60,0L210,0L210,70L60,70Z',ne:'M210,0L360,0L360,70L210,70Z',
+  co:'M60,70L210,70L210,165L60,165Z',ks:'M210,70L360,70L360,150L210,150Z',nm:'M60,165L190,165L190,300L150,308L60,308Z',
+  ok:'M190,150L360,150L360,240L296,240L295,215L190,215Z',
+  tx:'M190,215L295,215L296,240L360,240L360,385L335,430L322,478L305,525L292,548L262,505L240,472L212,456L190,432L172,398L150,335L150,308L190,300Z',
+  mx:'M0,308L150,308L150,335L172,398L190,432L212,456L240,472L262,505L292,548L305,560L0,560Z'
+};
+const SEA='M360,385L335,430L322,478L305,525L292,548L305,560L360,560Z';
+const NATC={tx:'#4aa8ff',nm:'#ffb347',co:'#b184ff',ok:'#ff6a5c',ks:'#ff6a5c'};
+const CITIES=[
+ {n:'Dallas',x:305,y:278,own:1,cap:1,lv:14},{n:'Austin',x:272,y:382,own:1,lv:9},{n:'San Antonio',x:252,y:422,own:1,lv:8},
+ {n:'Houston',x:325,y:395,own:1,lv:10},{n:'Amarillo',x:228,y:248,own:1,lv:5},{n:'El Paso',x:158,y:322,own:1,lv:5},
+ {n:'Oklahoma City',x:300,y:186,foe:1,lv:11,up:1},{n:'Albuquerque',x:106,y:228,nat:'nm',lv:7},{n:'Denver',x:142,y:112,nat:'co',lv:12}
+];
+const ROADS=[
+ [[305,278],[290,330],[272,382],[252,422]],[[305,278],[318,335],[325,395]],[[325,395],[290,410],[252,422],[215,405],[180,380],[160,345],[158,322]],
+ [[106,228],[170,238],[228,248],[262,226],[292,196],[300,186]],[[142,112],[148,165],[128,205],[106,228],[125,280],[158,322]],
+ [[228,248],[262,262],[305,278]],[[305,278],[303,240],[300,186]],[[142,112],[100,105],[70,118]]
+];
+const CHOKE=[{n:'Red River Bridge',x:303,y:240},{n:'Raton Pass',x:148,y:166},{n:'Glorieta Pass',x:128,y:206},{n:'Eisenhower Tunnel',x:100,y:105}];
+const RADARS=[{x:305,y:278,r:92,id:'dal'},{x:228,y:248,r:70,id:'ama',sweep:1},{x:252,y:422,r:58},{x:325,y:395,r:50},{x:158,y:322,r:46}];
+const SELS={
+ a1:{t:'1st Armoured Brigade',tag:'own',sub:'Dallas to Red River Bridge · Alert',kv:[['Units','24'],['Ready','92%'],['Fuel','6h'],['ETA','00:38']],chips:['Defend sector','Screen','Attack-move','Retreat'],on:0},
+ a2:{t:'Mobile Reserve',tag:'own',sub:'Houston to Dallas along I-45 · Ready',kv:[['Units','18'],['Ready','88%'],['Fuel','9h'],['ETA','03:20']],chips:['Reserve','Defend sector','Hold at Dallas','Retreat'],on:0},
+ a3:{t:'Recon Squadron',tag:'own',sub:'Amarillo · radar post · Screen',kv:[['Units','8'],['Ready','100%'],['Range','70 km'],['Seen','OKC axis']],chips:['Screen','Patrol','Observe','Raid'],on:0},
+ f1:{t:'Heartland 4th Armoured',tag:'foe',sub:'Seen by Dallas radar 4 min ago · heading south',kv:[['Est. size','20-30'],['Intent','62'],['ID level','Type'],['ETA','00:52']],chips:['Scout it','Raise readiness','Open talks','Ignore'],on:-1},
+ g1:{t:'Unknown contact',tag:'gh',sub:'Last seen 14 min ago near Denver. No current coverage.',kv:[['Age','14m'],['Size','?'],['Heading','SE?'],['Source','Spy']],chips:['Send scout','Task drone','Dismiss'],on:-1},
+ dal:{t:'Dallas · Capital',tag:'own',sub:'Base level 14 · 2.1M people · Integrity 97',kv:[['Power','48,210'],['Garrison','480'],['Output','+18%'],['Queue','2 / 3']],chips:['Enter base','Posture','Build','Market'],on:-1}
+};
+function mapSvg(view,o={}){
+  const id=view+(o.sfx||'');
+  const vb=o.vb||'0 0 360 740',tr=o.tr??'translate(18,78) scale(.9)';
+  const land=Object.keys(REG).filter(k=>k!=='mx');
+  const nz=view==='sat'?`<rect x="-10" y="-10" width="380" height="580" filter="url(#nz)" opacity=".45" style="mix-blend-mode:overlay"/><rect x="-10" y="-10" width="380" height="580" filter="url(#nz2)" opacity=".22" style="mix-blend-mode:overlay"/>`:'';
+  let s=`<svg class="scene" viewBox="${vb}" preserveAspectRatio="${o.par||'xMidYMid slice'}" role="img" aria-label="Map of Texas and the Rockies"><defs><clipPath id="land${id}">${land.map(k=>`<path d="${REG[k]}"/>`).join('')}<path d="${REG.mx}"/></clipPath><clipPath id="mxc${id}"><path d="${REG.mx}"/></clipPath><clipPath id="rock${id}"><path d="${REG.co}"/><path d="${REG.nm}"/><path d="${REG.wy}"/><path d="${REG.ut}"/></clipPath>
+   <mask id="mtn${id}"><ellipse cx="125" cy="150" rx="110" ry="140" fill="url(#gMtn)" transform="rotate(8 125 150)"/></mask>
+   <mask id="fog${id}"><rect x="-20" y="-20" width="400" height="600" fill="#fff"/>${RADARS.map(r=>`<circle cx="${r.x}" cy="${r.y}" r="${r.r}" fill="#000" filter="url(#blur6)"/>`).join('')}</mask></defs>
+  <rect x="-20" y="-200" width="400" height="1000" fill="${view==='ter'?'#a9cde0':view==='dash'?'#0f1a15':'url(#gSea)'}"/><g transform="${tr}">`;
+  s+=`<path d="${SEA}" fill="${view==='ter'?'#a9cde0':view==='dash'?'#0f1a15':'url(#gSea)'}"/>`;
+  if(view==='sat'){
+    s+=`<g clip-path="url(#land${id})"><rect x="-10" y="-10" width="380" height="580" fill="url(#gSat)"/>
+      <ellipse cx="300" cy="460" rx="90" ry="70" fill="#264a28" opacity=".6" filter="url(#blur6)"/><ellipse cx="320" cy="320" rx="50" ry="60" fill="#2f5a2c" opacity=".5" filter="url(#blur6)"/>
+      <ellipse cx="190" cy="360" rx="60" ry="50" fill="#9a8454" opacity=".5" filter="url(#blur6)"/>
+      <g mask="url(#mtn${id})"><rect x="0" y="0" width="260" height="320" fill="#4d5543"/><rect x="0" y="0" width="260" height="320" filter="url(#snowf)" opacity=".85"/></g>
+      ${nz}</g><path d="${REG.mx}" fill="#8a7d5c" opacity=".7"/><g clip-path="url(#mxc${id})">${nz}</g>`;
+    s+=`<path d="M0,0" />`;
+    // irrigation circles for farmland
+    [[255,225],[270,240],[245,290],[205,285],[195,268]].forEach(([x,y],i)=>s+=`<circle cx="${x}" cy="${y}" r="${i%2?5:6.5}" fill="${i%2?'#7e9a47':'#a9b05c'}" opacity=".65" clip-path="url(#land${id})"/>`);
+  }else if(view==='ter'){
+    s+=`<g clip-path="url(#land${id})"><rect x="-10" y="-10" width="380" height="580" fill="url(#gTer)"/>
+      <g mask="url(#mtn${id})"><rect x="0" y="0" width="260" height="320" fill="#a98a66"/></g>
+      <rect x="-10" y="-10" width="380" height="580" filter="url(#shade)" opacity=".62" style="mix-blend-mode:multiply"/></g>
+      <g clip-path="url(#mxc${id})"><rect x="0" y="300" width="360" height="270" fill="#d8cda6"/><rect x="0" y="300" width="360" height="270" filter="url(#shade)" opacity=".5" style="mix-blend-mode:multiply"/></g>`;
+    // ridges
+    const ridge=(pts,c1,c2)=>`<path d="M${pts.map(p=>p.join(',')).join(' L')}" fill="none" stroke="${c1}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><path d="M${pts.map(p=>(p[0]-1)+','+(p[1]-1.5)).join(' L')}" fill="none" stroke="${c2}" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>`;
+    s+=ridge([[100,80],[108,110],[116,135],[130,160],[133,190],[125,215],[135,245]],'#7d6247','#f1e7cf')+ridge([[150,78],[158,105],[168,128]],'#7d6247','#f1e7cf')+ridge([[80,100],[84,130],[90,150]],'#7d6247','#f1e7cf')+ridge([[160,330],[166,350],[176,372]],'#8d7656','#f1e7cf');
+    // rivers
+    const riv=(d)=>`<path d="${d}" fill="none" stroke="#5aa2d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+    s+=riv('M118,128C122,160 112,190 118,225 126,265 130,290 152,318 170,340 178,385 205,430 240,470 262,505 292,548')+riv('M190,237C230,236 262,240 296,241 330,243 360,246 360,246')+riv('M250,300C268,330 300,350 322,395 330,420 338,440 335,430')+riv('M232,380C250,395 262,410 300,470')+riv('M140,120C170,100 195,95 215,105');
+    s+=`<g fill="#6aa8d8" opacity=".9"><ellipse cx="270" cy="255" rx="4" ry="2.2"/><ellipse cx="140" cy="300" rx="3" ry="1.8"/></g>`;
+  }else{
+    s+=`<g clip-path="url(#land${id})"><rect x="-10" y="-10" width="380" height="580" fill="#1b2924"/></g>`;
+  }
+  // nation tints
+  const tint=view==='dash'?.75:view==='ter'?.2:.17;
+  Object.entries({tx:NATC.tx,nm:NATC.nm,co:NATC.co,ok:NATC.ok,ks:NATC.ok}).forEach(([k,c])=>s+=`<path d="${REG[k]}" fill="${c}" opacity="${tint}"/>`);
+  if(view==='dash')['ut','az','wy','ne'].forEach(k=>s+=`<path d="${REG[k]}" fill="#2a3a33"/>`),s+=`<path d="${REG.mx}" fill="#222d28"/>`;
+  // borders
+  s+=Object.values(REG).map(d=>`<path d="${d}" fill="none" stroke="${view==='ter'?'#6b5e44':'#fff'}" stroke-opacity="${view==='ter'?.55:.28}" stroke-width=".9" stroke-dasharray="${view==='dash'?'0':'3 2.2'}"/>`).join('');
+  s+=`<path d="${REG.tx}" fill="none" stroke="#4aa8ff" stroke-width="2.4" stroke-linejoin="round"/>`;
+  s+=`<path d="M190,215L295,215L296,240L360,240" fill="none" stroke="#ff5d4f" stroke-width="2.6" stroke-dasharray="6 3" opacity=".9"/>`;
+  // roads
+  if(view!=='dash'){
+    ROADS.forEach(r=>{const d='M'+r.map(p=>p.join(',')).join(' L');s+=`<path d="${d}" fill="none" stroke="${view==='ter'?'#7a4b2a':'#000'}" stroke-opacity=".55" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${view==='ter'?'#f6c78a':'#e8dca6'}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`});
+    // state labels
+    const lab=(t,x,y)=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="11" letter-spacing="3" font-weight="600" fill="#fff" fill-opacity="${view==='ter'?.0:.5}" font-family="Barlow Semi Condensed">${t}</text>`+(view==='ter'?`<text x="${x}" y="${y}" text-anchor="middle" font-size="11" letter-spacing="3" font-weight="600" fill="#5b4c33" fill-opacity=".6" font-family="Barlow Semi Condensed">${t}</text>`:'');
+    s+=lab('COLORADO',134,92)+lab('NEW MEXICO',122,268)+lab('OKLAHOMA',276,170)+lab('TEXAS',254,330)+lab('KANSAS',290,100);
+  }
+  // fog + radar rings
+  if(view!=='dash'){
+    s+=`<rect x="-10" y="-10" width="380" height="580" fill="#030705" opacity="${view==='ter'?.38:.52}" mask="url(#fog${id})" clip-path="url(#land${id})"/>`;
+    RADARS.forEach(r=>{
+      s+=`<circle cx="${r.x}" cy="${r.y}" r="${r.r}" fill="#4aa8ff" fill-opacity=".05" stroke="#4aa8ff" stroke-opacity=".75" stroke-width="1.2"/>`;
+      if(r.r>60)s+=`<circle cx="${r.x}" cy="${r.y}" r="${r.r*.62}" fill="none" stroke="#4aa8ff" stroke-opacity=".5" stroke-width="1" stroke-dasharray="2 4"/>`;
+      if(r.sweep)s+=`<g class="sweep" style="transform-origin:${r.x}px ${r.y+110}px"><path d="M${r.x},${r.y} L${r.x+r.r},${r.y} A${r.r},${r.r} 0 0 0 ${r.x+r.r*Math.cos(-0.7)},${r.y+r.r*Math.sin(-0.7)}Z" fill="#7cc4ff" opacity=".28"/></g>`;
+    });
+    s+=`<circle cx="300" cy="186" r="78" fill="#ff5d4f" fill-opacity=".04" stroke="#ff5d4f" stroke-opacity=".6" stroke-width="1" stroke-dasharray="5 4"/><text x="300" y="104" text-anchor="middle" font-size="8.5" fill="#ff9a8f" font-family="IBM Plex Mono" letter-spacing=".08em">HOSTILE RADAR</text>`;
+    // threat chevrons along frontier
+    const chev=(x,y,rot,c)=>`<g transform="translate(${x},${y}) rotate(${rot})"><path d="M-6-4l6 4-6 4M0-4l6 4-6 4" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    s+=chev(236,230,90,'#ff5d4f')+chev(270,230,90,'#ff5d4f')+chev(330,254,90,'#ffa43a')+chev(172,196,0,'#55e08c')+chev(172,260,0,'#55e08c');
+  }
+  // chokepoints
+  if(view!=='dash')CHOKE.forEach(c=>{s+=`<g transform="translate(${c.x},${c.y})"><path d="M0-8L8 0 0 8-8 0z" fill="#10150f" stroke="#ffd24a" stroke-width="1.6"/><path d="M-3.4-1.4h6.8M-3.4 1.6h6.8" stroke="#ffd24a" stroke-width="1.2"/></g><text x="${c.x}" y="${c.y+18}" text-anchor="middle" font-size="8.5" font-weight="600" fill="#ffe27f" stroke="#000" stroke-width="2.2" paint-order="stroke" font-family="Barlow Semi Condensed" letter-spacing=".04em">${c.n.toUpperCase()}</text>`});
+  // marching paths
+  if(view!=='dash'){
+    const mp=(d,c,eta,lx,ly,gh)=>`<path d="${d}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="4.4" stroke-linecap="round"/><path class="${gh?'':'march'}" d="${d}" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="1 6.5"/><g transform="translate(${lx},${ly})"><rect x="-17" y="-8" width="34" height="15" rx="4" fill="#0a100dec" stroke="${c}" stroke-width="1"/><text y="3.2" text-anchor="middle" font-size="9.5" font-family="IBM Plex Mono" fill="#fff">${eta}</text></g>`;
+    s+=mp('M305,278 L304,262 L303,246','#4aa8ff','0:38',334,258)+mp('M325,395 L318,335 L310,300 L305,282','#4aa8ff','3:20',344,338)+mp('M300,206 L301,224 L303,238 L304,262','#ff5d4f','0:52',271,213)+mp('M150,98 L146,106 L143,112','#8d9a94','?',172,96,1);
+    // cities
+    CITIES.forEach(c=>{
+      const col=c.own?'#4aa8ff':c.foe?'#ff5d4f':NATC[c.nat];
+      const w=Math.max(28,c.n.length*5.1+26);
+      s+=`<g class="cty" data-sel="${c.cap?'dal':''}" style="cursor:pointer" ${c.cap?'tabindex="0" role="button" aria-label="Dallas, capital"':''}><circle cx="${c.x}" cy="${c.y}" r="${c.cap?7.5:5.6}" fill="#0a100d" stroke="${col}" stroke-width="2.2"/>${c.cap?`<path d="M${c.x} ${c.y-4.4}l1.3 2.7 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#f2b83b"/>`:`<circle cx="${c.x}" cy="${c.y}" r="2" fill="${col}"/>`}
+      <g transform="translate(${c.x},${c.up?c.y-24:c.y+(c.cap?11:9)})"><rect x="${-w/2}" y="0" width="${w}" height="14" rx="4" fill="#0a100dd8" stroke="${col}" stroke-opacity=".8" stroke-width=".9"/><text x="${-w/2+5}" y="10.2" font-size="9.2" font-weight="600" fill="#fff" font-family="Barlow Semi Condensed">${c.n}</text><text x="${w/2-5}" y="10.2" text-anchor="end" font-size="8.2" fill="${col}" font-family="IBM Plex Mono" font-weight="500">${c.lv}</text></g></g>`;
+    });
+    // banners
+    s+=banner(338,298,{id:'a1',side:'own',icon:'u-tank',hp:.92,fuel:.8,ammo:.9,n:24,label:'1st ARMD',s:.82});
+    s+=banner(331,364,{id:'a2',side:'own',icon:'u-apc',hp:.88,fuel:.9,ammo:.7,n:18,label:'RESERVE',s:.82});
+    s+=banner(228,224,{id:'a3',side:'own',icon:'u-uav',hp:1,fuel:.6,ammo:1,n:8,label:'RECON',s:.82});
+    s+=banner(300,216,{id:'f1',side:'foe',icon:'u-tank',hp:.8,fuel:.7,ammo:.8,n:'~25',label:'HEARTLAND',s:.82});
+    s+=banner(152,86,{id:'g1',side:'gh',age:'14m',label:'UNKNOWN',s:.82});
+  }
+  s+=`</g></svg>`;
+  return s;
+}
+function mapPhone(){
+  const sheet=k=>{const d=SELS[k];return `<div class="grab"></div><h3>${d.t} <span class="tag ${d.tag}">${{own:'Yours',foe:'Hostile',gh:'Last known'}[d.tag]}</span></h3><div class="sub">${d.sub}</div><div class="kv">${d.kv.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')}</div><div class="chips">${d.chips.map((c,i)=>`<button class="chipb ${i===d.on?'on':''}">${c}</button>`).join('')}</div>`};
+  const views={sat:mapSvg('sat'),ter:mapSvg('ter'),dash:''};
+  return `<div id="mapph">${ph(`
+    <div id="mapview" class="layer">${views.sat}</div>
+    ${hudMap(2)}
+    <div class="alert" id="malert">${ico('i-warn')}<div><b>Contact</b> Heartland armour near Red River Bridge. Slowed to 1:1.</div></div>
+    <div class="vsw" role="group" aria-label="Map view"><button data-v="sat" aria-pressed="true">Satellite</button><button data-v="ter" aria-pressed="false">Terrain</button><button data-v="dash" aria-pressed="false">Dashboard</button></div>
+    <div class="sheet" id="msheet">${sheet('f1')}</div>
+    ${tabbar('Map')}`)}</div>`;
+}
+function dashHtml(){
+  const card=(c,n,p,rel,relc,intent,txt)=>`<div class="card" style="margin-bottom:8px"><div class="nrow"><div class="sw" style="background:${c}"></div><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font:800 18px var(--f-disp);letter-spacing:.03em;text-transform:uppercase">${n}</b><span class="mini">POWER ${p}</span></div><div style="display:flex;align-items:center;gap:8px;margin:5px 0 4px"><span class="mini" style="width:44px">INTENT</span><div class="bar" style="flex:1"><i style="width:${intent}%;background:${intent>55?'#ff5d4f':intent>30?'#ffa43a':'#55e08c'}"></i></div><b style="font:500 12px var(--f-mono);width:24px;text-align:right">${intent==null?'--':intent}</b></div><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--gd)"><span class="${relc}">${rel}</span><span>${txt}</span></div></div></div></div>`;
+  return `<div style="position:absolute;inset:0;background:#0b120f"></div><div class="pg" style="inset:134px 0 58px;padding:0 12px;overflow:hidden">
+    <div class="card" style="display:flex;gap:12px;margin-bottom:10px;padding:10px 12px;align-items:center"><svg viewBox="0 0 360 560" width="62" height="96" style="flex:none;border-radius:6px;background:#0f1a15">${Object.entries(REG).map(([k,d])=>`<path d="${d}" fill="${NATC[k]||'#26352e'}" opacity="${NATC[k]?.85:1}" stroke="#0b120f" stroke-width="3"/>`).join('')}</svg><div style="flex:1"><div class="mini">YOUR NATION</div><b style="font:800 22px var(--f-disp);letter-spacing:.03em;text-transform:uppercase">Lone Star Command</b><div style="display:flex;gap:12px;margin-top:3px;font-size:12px;color:var(--gd)"><span><b class="ok" style="font-family:var(--f-mono)">48.2k</b> power</span><span><b style="font-family:var(--f-mono);color:#fff">7</b> cities</span><span><b style="font-family:var(--f-mono);color:#fff">9</b> armies</span></div></div></div>
+    <div class="sec">Neighbours</div>
+    ${card('#ff6a5c','Heartland Union','52.7k','Cold · opinion -14','bad',62,'Mobilising, Red River')}
+    ${card('#ffb347','Southwest Compact','31.0k','Friendly · +22','ok',18,'Trade pact, 3 days')}
+    ${card('#b184ff','Mountain Pact','40.4k','Wary · -3','warn',34,'Builds near Raton Pass')}
+    ${card('#6f7f78','Delta Pact','--','No intelligence','warn',null,'Send a scout team')}
+  </div>`;
+}
+
+/* ============ SCREEN BUILDERS ============ */
+function baseScreen(){
+  const c=compound('base');
+  const cities=[['Dallas',14,'Capital',1],['Houston',10,'Port'],['Austin',9,''],['San Antonio',8,''],['El Paso',5,'']];
+  const html=ph(`
+   <div class="layer" id="basescene"><svg class="scene" viewBox="0 0 360 740" preserveAspectRatio="xMidYMid slice" id="bsvg">${c.svg}${nightOv}</svg>
+     ${c.items.filter(b=>b.bub).map(b=>`<div class="bub" data-b="${b.k}" style="left:${b._top[0]}px;top:${b._top[1]-4}px"><button class="c" aria-label="${b.bub[2]}">${ico(b.bub[0])}${b.bub[1]}</button><span class="t">${b.bub[2]}</span></div>`).join('')}
+     <div id="radial"></div></div>
+   <div class="hud" style="padding-bottom:4px"><div class="row1" style="gap:8px"><div class="emblem"><svg viewBox="0 0 34 38"><path d="M17 1l15 5.5v13c0 9-6.4 14.6-15 17.5C8.400 34 2 28.500 2 19.500v-13z" fill="#12395e" stroke="#4aa8ff" stroke-width="2"/><path d="M17 8l2.600 5.300 5.800.8-4.200 4.100 1 5.800L17 21.200l-5.200 2.800 1-5.800-4.200-4.100 5.800-.8z" fill="#f2b83b"/></svg><div class="pw"><small>POWER</small><b>48,210</b></div></div><div style="display:flex;gap:4px;margin-left:auto">${mkchip('i-cash','340k','cash')}${mkchip('i-fuel','80k','fuel')}</div></div><div style="display:flex;gap:4px;margin-top:5px;justify-content:flex-end">${mkchip('i-mat','120k','mat')}${mkchip('i-man','12k','man')}</div></div>
+   <div class="cities">${cities.map(([n,l,t,s],i)=>`<div class="cb ${i===0?'sel':''}"><div class="lv">${l}</div><div><strong>${n}</strong><small>${t||'Major city'}</small></div></div>`).join('')}</div>
+   <div class="qline">Queue ${[1,1,0].map(x=>`<i class="${x?'on':''}"></i>`).join('')}</div>
+   <div class="dock"><button class="db pri">${ico('i-build')}Build</button><button class="db">${ico('i-grab')}Collect all</button><button class="db">${ico('i-edit')}Edit</button><button class="db" id="dn">${ico('i-sun')}Day</button><button class="db">${ico('i-map')}Map</button></div>`,'');
+  return html;
+}
+function threatPhone(){
+  const gauge=(v,col)=>{const a=Math.PI*(1-v/100),cx=42,cy=44,r=34,x=cx+r*Math.cos(a),y=cy-r*Math.sin(a);return `<div class="gauge"><svg viewBox="0 0 84 54"><path d="M8 44A34 34 0 0 1 76 44" fill="none" stroke="#22322a" stroke-width="8" stroke-linecap="round"/><path d="M8 44A34 34 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round"/></svg><b style="color:${col}">${v}</b><small>INTENT</small></div>`};
+  const ladder=(n,c)=>{const L=['Watch','Demand','Mobilise','Ultimatum','Strike'];return `<div class="lad">${L.map((l,i)=>`<span class="${i<n?(i>=2?'c':'d'):''}"></span>`).join('')}</div><div class="ladl">${L.map(l=>`<span>${l}</span>`).join('')}</div>`};
+  const meter=(c,n,g,cap,capw,why,vis,lad)=>`<div class="card" style="margin-bottom:9px"><div class="nrow" style="align-items:flex-start"><div class="sw" style="background:${c};min-height:92px"></div><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font:800 19px var(--f-disp);letter-spacing:.03em;text-transform:uppercase">${n}</b>${lad?`<span class="tag foe">Step 3 · Mobilising</span>`:''}</div>
+   <div style="display:flex;gap:10px;align-items:center;margin-top:4px">${g}<div style="flex:1;min-width:0"><div class="mini">CAPABILITY, NEXT 24 H</div><div style="display:flex;gap:3px;margin:3px 0 5px">${[1,2,3,4,5].map(i=>`<i style="flex:1;height:7px;border-radius:2px;background:${i<=capw?(capw>3?'#ff5d4f':'#ffa43a'):'#22322a'}"></i>`).join('')}</div><div style="font:600 12px var(--f-body)">${cap}</div><div class="mini" style="margin-top:3px">THEY SEE YOU: <b style="color:var(--gt)">${vis}</b></div></div></div>
+   ${lad?ladder():''}<ul class="why">${why.map(w=>`<li>${w}</li>`).join('')}</ul></div></div></div>`;
+  return ph(`<div class="layer" style="background:#0b120f"></div>${hudMap(3)}
+   <div class="pg full" style="inset:100px 0 58px;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center"><h2 class="ttl">Neighbours</h2><div class="seg" style="width:150px"><button aria-pressed="true">Intent</button><button aria-pressed="false">Sensors</button></div></div><div class="sec">Threat meters</div>
+   ${meter('#ff6a5c','Heartland Union',gauge(62,'#ff5d4f'),'High · 20-30 armoured vehicles',4,['Sees weak flank near Wheeling','Angry about your tariff','Ally Georgia asked for help'],'About 70%',1)}
+   ${meter('#b184ff','Mountain Pact',gauge(34,'#ffa43a'),'Medium · mostly infantry',2,['Wants Raton Pass','Respects your armour near Amarillo'],'About 40%')}
+   <div class="card" style="display:flex;gap:10px;align-items:center"><div class="sw" style="background:#6f7f78;height:34px"></div><div style="flex:1"><b style="font:800 17px var(--f-disp);letter-spacing:.03em;text-transform:uppercase">Delta Pact</b><div class="mini" style="margin-top:2px">NO INTELLIGENCE</div></div><button class="btn pri">Scout</button></div>
+   <div class="card" style="margin-top:9px;background:#0e1d16"><div class="mini" style="color:var(--grn)">DETERRENCE LEDGER · LAST 7 DAYS</div><div style="margin-top:4px;font-size:12.5px"><b class="ok">2 backed down</b> after your parade and Amarillo radar. <b>1 test</b> pending at Red River.</div></div></div>${tabbar('Intel')}`);
+}
+function diploPhone(){
+  const row=(l,v,c)=>`<div class="opn"><span>${l}</span><b class="${c}">${v}</b></div>`;
+  return ph(`<div class="layer" style="background:#0b120f"></div>${hudMap(3)}
+   <div class="pg full" style="inset:100px 0 58px;overflow:hidden">
+   <div class="card" style="margin-bottom:8px;padding:10px 12px"><div class="nrow"><div style="width:42px;height:46px;flex:none"><svg viewBox="0 0 40 46" width="42" height="46"><polygon points="20,1 38,11.500 38,34.500 20,45 2,34.500 2,11.500" fill="#4a1d18" stroke="#ff6a5c" stroke-width="2.4"/><path d="M12 30V16l8 6 8-6v14z" fill="#ff6a5c" opacity=".9"/></svg></div><div style="flex:1;min-width:0"><b style="font:800 22px var(--f-disp);letter-spacing:.03em;text-transform:uppercase;line-height:1">Heartland Union</b><div class="mini" style="margin-top:3px">WARMONGER · BORDER: 140 KM · PEACE 6 D</div></div><div style="text-align:center"><b style="font:800 28px var(--f-disp);color:var(--red);line-height:1">-14</b><div class="mini">OPINION</div></div></div></div>
+   <div class="sec">Why they feel this way</div>
+   <div class="card" style="padding:6px 11px">${row('Warmonger temperament','-8','neg')}${row('Border tension, Red River','-12','neg')}${row('Your tariff on grain','-6','neg')}${row('Common enemy: Delta Pact','+7','pos')}${row('Peace for 6 days','+5','pos')}</div>
+   <div class="sec">Treaties</div>
+   <div class="chips" style="margin-bottom:2px"><span class="chipb" style="opacity:.55">Truce, 2d left</span><span class="chipb" style="opacity:.55">Non-aggression: none</span><span class="chipb" style="opacity:.55">Trade: none</span></div>
+   <div class="sec">Actions</div>
+   <div class="grid4"><button class="sbtn">${ico('i-dip')}Treaty</button><button class="sbtn">${ico('i-cash')}Gift</button><button class="sbtn">${ico('i-eye')}Influence</button><button class="sbtn dng">${ico('i-warn')}Declare war</button></div>
+   <div class="sec">Inbox</div>
+   <div class="card" style="border-color:#3d6a52"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font:600 14px var(--f-body)">Southwest Compact offers a trade pact</b><span class="tag own">New</span></div><div style="font-size:12px;color:var(--gd);margin:3px 0 8px">+9% cash on shared roads. They like you at +22. Expires in 18 h.</div><div style="display:flex;gap:8px"><button class="btn pri" style="flex:1">Accept</button><button class="btn" style="flex:1">Counter</button><button class="btn" style="flex:1">Refuse</button></div></div>
+   </div>${tabbar('Diplo')}`);
+}
+function forcesPhone(){
+  const u=[['u-inf','Rifle infantry','Battalion · Ready',24,.96],['u-apc','Mechanised (APC)','Wheeled · 6h fuel',22,.9],['u-tank','Main battle tank','Armour · Ready',14,.84],['u-art','Self-propelled gun','Artillery · Ready',6,1],['u-aa','Mobile air defence','Screens armour',8,.92],['u-heli','Attack helicopter','Hangar 5 · Ready',6,.7],['u-jet','Interceptor','Hangar 5 · Alert',8,.88],['u-uav','Recon drone','Scouts 70 km',4,1]];
+  return ph(`<div class="layer" style="background:#0b120f"></div>${hudMap(2)}
+   <div class="pg full" style="inset:100px 0 58px;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center"><h2 class="ttl">Forces</h2><div class="seg" style="width:190px"><button aria-pressed="false">Armies</button><button aria-pressed="true">Roster</button><button aria-pressed="false">Queue</button></div></div>
+   <div class="card" style="margin:8px 0;padding:8px 11px"><div style="display:flex;align-items:center;gap:10px"><div style="position:relative;width:42px;height:46px;flex:none"><svg viewBox="0 0 40 46" width="42" height="46"><polygon points="20,1 38,11.500 38,34.500 20,45 2,34.500 2,11.500" fill="#0f2a45" stroke="#4aa8ff" stroke-width="2.2"/><use href="#u-tank" x="8" y="9" width="24" height="24" style="color:#cfe6ff"/></svg></div><div style="flex:1"><b style="font:800 18px var(--f-disp);letter-spacing:.03em;text-transform:uppercase">1st Armoured Brigade</b><div class="mini">24 UNITS · ALERT · MARCHING</div></div></div>
+   <div class="sec" style="margin:8px 0 5px">Standing posture</div><div class="chips"><button class="chipb">Garrison</button><button class="chipb on">Defend sector</button><button class="chipb">Patrol</button><button class="chipb">Screen</button><button class="chipb">Reserve</button></div>
+   <div class="sec" style="margin:8px 0 5px">Hands-on</div><div class="grid4"><button class="sbtn">${ico('i-map')}Move</button><button class="sbtn">${ico('i-forces')}Attack</button><button class="sbtn">${ico('i-grab')}Split</button><button class="sbtn dng">${ico('i-warn')}Retreat</button></div></div>
+   <div class="card" style="padding:2px 11px">${u.map(([i,n,s,c,r])=>`<div class="row"><div class="ic">${ico(i)}</div><div class="mid"><b>${n}</b><small>${s}</small><div class="bar" style="margin-top:3px;height:4px"><i style="width:${r*100}%;background:${r>.85?'#55e08c':'#ffa43a'}"></i></div></div><div class="num">${c}</div></div>`).join('')}</div>
+   </div>${tabbar('Forces')}`);
+}
+function spyPhone(){
+  const pc=compound('peek',{known:['cp','hang','silo']});
+  return ph(`<div class="layer" style="background:#0b120f"></div>${hudMap(3)}
+   <div class="pg full" style="inset:100px 0 58px;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center"><h2 class="ttl">Intel</h2><div class="seg" style="width:210px"><button aria-pressed="false">Threats</button><button aria-pressed="true">Spies</button><button aria-pressed="false">Sensors</button></div></div>
+   <div class="sec">Agents</div>
+   <div class="card" style="padding:2px 11px"><div class="row"><div class="ic">${ico('i-eye')}</div><div class="mid"><b>Agent Vale · Observe</b><small>Heartland Union, Oklahoma City</small><div style="display:flex;align-items:center;gap:6px;margin-top:3px"><span class="mini" style="width:46px">COVER</span><div class="bar" style="flex:1;height:4px"><i style="width:74%;background:#55e08c"></i></div><span class="mini">74%</span></div></div><span class="tag own">Active</span></div>
+   <div class="row"><div class="ic">${ico('i-eye')}</div><div class="mid"><b>Agent Reed · Embedded</b><small>Mountain Pact, Denver</small><div style="display:flex;align-items:center;gap:6px;margin-top:3px"><span class="mini" style="width:46px">COVER</span><div class="bar" style="flex:1;height:4px"><i style="width:31%;background:#ff5d4f"></i></div><span class="mini bad">31%</span></div></div><span class="tag foe">At risk</span></div></div>
+   <div class="card" style="margin-top:8px;padding:8px 11px;display:flex;justify-content:space-between;align-items:center"><div><b style="font:600 13px var(--f-body)">Counter-intelligence office</b><div class="mini">LEVEL 4 · 2 FOREIGN AGENTS CAUGHT THIS WEEK</div></div><button class="btn">Sweep</button></div>
+   <div class="sec">Intel peek · Oklahoma City compound</div>
+   <div class="card" style="padding:0;overflow:hidden;position:relative;height:196px;background:#16222a"><svg viewBox="0 268 360 300" width="100%" height="196" preserveAspectRatio="xMidYMid meet" style="filter:saturate(.35) hue-rotate(160deg) brightness(.9)">${pc.svg}</svg><div style="position:absolute;left:8px;top:8px" class="tag gh">Read only · ID level: type</div><div style="position:absolute;right:8px;bottom:8px;text-align:right;font-size:11px;color:#d4e2da;text-shadow:0 1px 3px #000">A silo and a big hangar.<br><b style="color:#ff9a8f">Intent +9 in your threat model</b></div></div>
+   </div>${tabbar('Intel')}`);
+}
+function siegeScreen(){
+  const c=compound('siege',{breach:1});
+  // enemies and defenders
+  let f='';
+  const enemy=[[8.6,4.1],[9.1,4.5],[8.9,3.9],[9.6,4.35],[10.1,4.2],[8.5,4.7]];
+  f+=enemy.map(([x,y],i)=>i%3===0?veh(x,y,'#8a3a32',.7,.45,5):man(x,y,'#e5655a')).join('');
+  f+=[[7.2,4.0],[7.0,4.7],[6.6,4.3]].map(([x,y])=>man(x,y,'#ff7a6e')).join('');
+  f+=veh(7.4,4.05,'#8a3a32',.7,.45,5);
+  const defend=[[5.6,3.9],[5.5,4.6],[5.9,5.1],[5.2,3.5],[6.0,3.3],[4.9,5.6]];
+  f+=defend.map(([x,y])=>man(x,y,'#6fb6ff')).join('');
+  f+=veh(5.1,4.9,'#3f6f9f',.7,.45,5);
+  // tracers
+  const tr=(a,b,col)=>`<line class="march" x1="${P(...a,6)[0]}" y1="${P(...a,6)[1]}" x2="${P(...b,6)[0]}" y2="${P(...b,6)[1]}" stroke="${col}" stroke-width="1.6" stroke-dasharray="3 9"/>`;
+  f+=tr([7.0,4.3],[5.7,4.3],'#ff9a8f')+tr([8.6,4.2],[6.2,3.4],'#ff9a8f')+tr([5.5,4.5],[7.8,4.2],'#9bd0ff')+tr([5.9,5.1],[8.4,4.6],'#9bd0ff')+tr([4.0,2.6],[7.5,3.6],'#9bd0ff');
+  // flashes and damage
+  f+=[[7.3,4.3],[6.0,4.1],[7.9,3.8]].map(([x,y],i)=>`<circle class="flash" style="animation-delay:${i*.3}s" cx="${P(x,y,8)[0]}" cy="${P(x,y,8)[1]}" r="9" fill="#ffd34a" opacity=".9"/>`).join('');
+  f+=fire(1.2,3.4,15,1.2)+fire(6.9,2.8,12,1)+fire(7.0,5.4,6,1)+fire(8.05,5.5,0,.8);
+  // rubble at breach
+  f+=poly([P(8,3.8,.6),P(8.35,3.8,.6),P(8.35,4.9,.6),P(8,4.9,.6)],'#5b5a52')+[[8.1,4.0],[8.2,4.5],[8.1,4.8]].map(([x,y])=>box(x,y,.3,.25,3,pal('#8a897f'))).join('');
+  // jets overhead
+  f+=`<g style="color:#d9a49d"><g transform="translate(64,262) rotate(115) scale(1.1)"><use href="#u-jet" x="-20" y="-20" width="40" height="40"/></g><g transform="translate(298,238) rotate(200) scale(.9)"><use href="#u-jet" x="-20" y="-20" width="40" height="40"/></g></g>`;
+  const sel=`<ellipse cx="${P(5.55,4.5)[0]}" cy="${P(5.55,4.5)[1]+3}" rx="34" ry="19" fill="none" stroke="#55e08c" stroke-width="2" stroke-dasharray="4 3" class="selr" opacity="0"/>`;
+  const dbl=`<g class="selr" opacity="0"><circle cx="${P(7.6,3.6)[0]}" cy="${P(7.6,3.6)[1]}" r="7" fill="none" stroke="#ff5d4f" stroke-width="2"/><path d="M${P(7.6,3.6)[0]-10} ${P(7.6,3.6)[1]}h20M${P(7.6,3.6)[0]} ${P(7.6,3.6)[1]-10}v20" stroke="#ff5d4f" stroke-width="1.5"/></g>`;
+  return ph(`<div class="layer" id="siegescene"><svg class="scene" viewBox="0 0 360 740" preserveAspectRatio="xMidYMid slice"><g transform="translate(0,-82)">${c.svg}${f}${sel}${dbl}</g><rect width="360" height="740" fill="#5a0a06" opacity=".12"/></svg></div>
+   <div class="siegehud"><div class="ban"><i></i>Base under assault</div><div class="mini" style="color:#f1c7c1;margin-top:2px">DALLAS · CAPITAL · BREACH AT EAST GATE · 00:14:32</div>
+    <div class="phases"><div class="done">Perimeter<small>HELD 41%</small></div><div class="now">Outer ring<small>FIGHTING</small></div><div>Inner ring<small>--</small></div><div>Command<small>--</small></div></div>
+    <div class="hpb">CMD POST<div class="bar"><i style="width:82%;background:#55e08c"></i></div>82%</div><div class="hpb" style="margin-top:3px">GARRISON<div class="bar"><i style="width:57%;background:#ffa43a"></i></div>274 / 480</div></div>
+   <div class="cmd" id="cmdp"></div>`,'');
+}
+const cmdEmergency=()=>`<div class="seg" role="group"><button data-cm="e" aria-pressed="true">Emergency orders</button><button data-cm="t" aria-pressed="false">Take command</button></div>
+ <div class="grid3" style="grid-template-columns:repeat(3,1fr)"><button class="sbtn">${ico('i-forces')}Commit reserve<span class="mini">12 units</span></button><button class="sbtn">${ico('i-train')}Emergency train<span class="mini">Barracks</span></button><button class="sbtn">${ico('i-man')}Evacuate staff<span class="mini">Saves research</span></button></div>
+ <div class="grid3" style="margin-top:6px"><button class="sbtn">${ico('i-map')}Call relief<span class="mini">Reserve · 3h 20m</span></button><button class="sbtn dng">${ico('i-warn')}Demolition<span class="mini">Denies refinery</span></button><button class="sbtn">${ico('i-eye')}Sue for ceasefire<span class="mini">Talks</span></button></div>
+ <div class="mini" style="margin-top:7px;text-align:center">Automatic defence is running. Switching modes never slows the fight.</div>`;
+const cmdTake=()=>`<div class="seg" role="group"><button data-cm="e" aria-pressed="false">Emergency orders</button><button data-cm="t" aria-pressed="true">Take command</button></div>
+ <div class="ord"><div style="display:flex;align-items:center;gap:9px"><svg viewBox="0 0 40 46" width="36" height="42"><polygon points="20,1 38,11.500 38,34.500 20,45 2,34.500 2,11.500" fill="#0f2a45" stroke="#55e08c" stroke-width="2.4"/><use href="#u-inf" x="9" y="10" width="22" height="22" style="color:#cfe6ff"/></svg><div><b style="font:800 17px var(--f-disp);letter-spacing:.03em;text-transform:uppercase">Garrison squad B</b><small>6 infantry · 84% · covering the gate</small></div></div><span class="tag own">Selected</span></div>
+ <div class="grid4" style="margin-top:8px"><button class="sbtn">${ico('i-map')}Move</button><button class="sbtn">${ico('i-eye')}Target<span class="mini">Tank, E gate</span></button><button class="sbtn">${ico('i-lock')}Hold</button><button class="sbtn dng">${ico('i-warn')}Fall back</button></div>
+ <div class="mini" style="margin-top:7px;text-align:center">Tap a figure or structure, then tap the ground or an enemy. Same rules as the map fight.</div>`;
+
+function timePhone(){
+  return ph(`<div class="layer" style="height:250px;overflow:hidden">${mapSvg('sat',{sfx:'t',vb:'120 205 240 130',par:'xMidYMid slice',tr:'translate(0,0)'}).replace('class="scene"','style="position:absolute;inset:0;width:100%;height:100%"')}<div style="position:absolute;inset:0;background:linear-gradient(#0a100d00 50%,#0a100d)"></div></div>
+   ${hudMap(3)}
+   <div class="alert" style="top:94px">${ico('i-warn')}<div><b>Auto-slowed</b> Contact near Red River. Dropped from 60:1 to 1:1.</div></div>
+   <div class="pg full" style="inset:236px 0 0;padding:0 14px;overflow:hidden">
+    <div style="text-align:center"><div class="mini">DAY <b data-day style="color:var(--gt)">14</b></div><div class="big" data-clock data-sec>10:42:00</div><div style="color:var(--gd);font-size:12px;margin-top:4px;min-height:32px" data-eqv>Real time.</div></div>
+    <div class="seg" style="margin-top:8px">${SPEEDS.map((s,i)=>`<button data-spd="${s}" aria-pressed="false" aria-label="${SLAB[i]}">${s===0?ico('i-pause'):SLAB[i]}</button>`).join('')}</div>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" data-spd="0">${ico('i-pause')} Pause</button><button class="btn pri" style="flex:2">${ico('i-skip')} Skip to next event</button></div>
+    <div class="mini" style="margin-top:5px;text-align:center">NEXT: ULTIMATUM DEADLINE IN 06:20 · SKIPS AT UP TO 1200:1</div>
+    <div class="card" style="margin-top:8px;padding:2px 11px">
+     <div class="toggle"><div>Auto-slow on contact<small>Drops to 1:1 at any contact, ultimatum or incident.</small></div><button class="sw2" role="switch" aria-checked="true" data-sw aria-label="Auto-slow"></button></div>
+     <div class="toggle"><div>Calm mode<small>Pause at every critical alert.</small></div><button class="sw2" role="switch" aria-checked="false" data-sw aria-label="Calm mode"></button></div>
+     <div class="toggle"><div>Away mode<small>World keeps running while the app is closed, up to 24 h. Standing orders defend.</small></div><button class="sw2" role="switch" aria-checked="true" data-sw aria-label="Away mode"></button></div></div>
+    <div class="sec">Alerts</div>
+    <div class="card" style="padding:2px 11px"><div class="ev"><i style="background:var(--red)"></i><div>Contact: Heartland armour<small>Critical · Red River Bridge</small></div><time>10:38</time></div><div class="ev"><i style="background:var(--amber)"></i><div>Radar post upgraded<small>Important · Amarillo level 6</small></div><time>10:12</time></div></div>
+   </div>`);
+}
+</script>
+
+<script>
+/* ============ tabs ============ */
+const TABS=[
+ ['base','Capital base'],['world','World map'],['threat','Threat & diplomacy'],['forces','Forces & spies'],['stand','Last stand'],['time','Time control']
+];
+const NOTES={
+ base:{h:'Capital base interior',s:'Section 16.7',p:'Tap a structure for its name banner and three hex buttons. Tap a floating bubble to collect. The sun button swaps day and night lighting.',l:[
+  ['Walled compound','Fence, four towers and a gate. Command post level sets the wall size; locked plots show what the next level opens.'],
+  ['Radial menu','Info, Upgrade and one context action (Train, Research, Produce, Trade, Parade).'],
+  ['Collect bubbles','Refinery, factory and finance centre fill a local store. Collect all handles many cities.'],
+  ['City strip and Power','Hop between compounds without leaving the base view. Power is also what neighbours guess you are.'],
+  ['Placement','Refinery sits away from the barracks because fuel tanks explode and chain.']]},
+ world:{h:'World map, three views',s:'Sections 5.4, 6.2, 16.2',p:'Same data, three ways to read it. Tap a banner, the hostile contact or Dallas to change the bottom sheet.',l:[
+  ['Satellite','The look for exploring. Fog darkens everything your sensors do not cover.'],
+  ['Terrain','Hillshade and rivers, for planning a march through the Rockies.'],
+  ['Dashboard','Nation cards with intent meters for a 30-second check-in.'],
+  ['Banners','Hex portraits: blue yours, red hostile, grey dashed last-known with age. Health bar, then fuel and ammo pips.'],
+  ['Chokepoints','Raton Pass, Glorieta Pass, Red River Bridge. Holding one is worth more than a city.'],
+  ['Radar rings','Solid ring detects, dotted ring identifies. The red ring is what the enemy sees of you.']]},
+ threat:{h:'Threat meter and diplomacy',s:'Sections 12.6, 13',p:'Left: how close each neighbour is to attacking, and why. Right: one nation page with opinion reasons, treaties and a proposal to answer.',l:[
+  ['Intent gauge','0 to 100, with the ladder step it is on. They can back down, and you see that.'],
+  ['Capability and visibility','What they could bring in 24 hours, and how much of you they probably see.'],
+  ['Top three reasons','Plain words, never just a number.'],
+  ['War is optional','Declare war is one action among many. Influence, gifts and treaties are first-class.']]},
+ forces:{h:'Unit roster, army controls and spies',s:'Sections 6.3, 8, 16.4',p:'Standing posture for the long haul, hands-on orders for the moment. Spies carry a cover meter and can be caught.',l:[
+  ['Roster','Real equipment with readiness bars. Modern types only.'],
+  ['Posture and orders','Both control styles Justin asked for, on one card.'],
+  ['Agents','Cover drops as they dig. Counter-intelligence catches foreign agents.'],
+  ['Intel peek','A read-only look into an enemy compound. You only see what your identification level allows, so a silo and a big hangar show and the rest is a question mark.']]},
+ stand:{h:'Last stand: base defence',s:'Section 16.7',p:'The map defence has failed and the fight moves inside the walls. Switch between Emergency orders and Take command at any time.',l:[
+  ['Assault phases','Perimeter, outer ring, inner ring, command post.'],
+  ['Visible damage','Breached gate, rubble, burning structures, tracers and enemy air.'],
+  ['Emergency orders','Default automatic defence plus commit reserve, train, evacuate, relief, demolition.'],
+  ['Take command','Select defenders and structures, move, set targets. Same grid, same rules.'],
+  ['A capital falling','A shock, not a game over: income, research and morale take a hit and you can relocate.']]},
+ time:{h:'Time control',s:'Sections 4, 16.3',p:'Press the speeds: the clock really runs at that rate. The top-right chip on every screen cycles through them.',l:[
+  ['Default 1:1','True real time, the slow strategic pace. Speeds go up to 240:1.'],
+  ['Skip to next event','Fast-forwards until something needs you, then drops to 1:1.'],
+  ['Auto-slow and calm mode','Contact, ultimatum or incident drops the speed. Calm mode pauses.'],
+  ['Away mode','World keeps running with your standing orders while the app is closed.']]}
+};
+const notesHtml=k=>{const n=NOTES[k];return `<aside class="notes"><h2>${n.h}</h2><p><span class="ref">${n.s}</span> ${n.p}</p><ul>${n.l.map(([a,b])=>`<li><b>${a}.</b> ${b}</li>`).join('')}</ul></aside>`};
+const SCREENS={
+  base:()=>dev('Capital · Dallas',baseScreen())+notesHtml('base'),
+  world:()=>dev('World map',mapPhone())+notesHtml('world'),
+  threat:()=>dev('Intel · neighbours',threatPhone())+dev('Diplomacy · Heartland Union',diploPhone())+notesHtml('threat'),
+  forces:()=>dev('Forces · roster',forcesPhone())+dev('Intel · spies',spyPhone())+notesHtml('forces'),
+  stand:()=>dev('Base under assault',siegeScreen())+notesHtml('stand'),
+  time:()=>dev('Time control',timePhone())+notesHtml('time')
+};
+const BLD_CACHE={};
+function wire(k){
+  const root=$('#main');
+  if(k==='base'){
+    const items=mkBuildings('base'),by=Object.fromEntries(items.map(b=>[b.k,b]));
+    const c=compound('base');c.items.forEach(b=>by[b.k]._top=b._top);
+    const rad=$('#radial'),scene=$('#basescene');
+    const close=()=>{rad.innerHTML='';$$('.bld.sel').forEach(e=>e.classList.remove('sel'))};
+    const toast=(t,m)=>{const ph=$('.phone',root);$$('.toast',ph).forEach(e=>e.remove());const d=document.createElement('div');d.className='toast';d.innerHTML=`<b>${t}</b>${m}`;ph.appendChild(d);setTimeout(()=>d.remove(),3800)};
+    $$('.bld',root).forEach(g=>{const open=e=>{e.stopPropagation();close();g.classList.add('sel');const b=by[g.dataset.k];const cx=Math.max(48,Math.min(312,b._top[0])),cy=b._top[1]+(['cp','fin','fac'].includes(b.k)?20:6);
+      rad.innerHTML=`<div class="nameb" style="left:${cx}px;top:${cy-16}px">${b.n}<em>LV ${b.lv}</em></div>
+       <button class="hexb" style="left:${cx-72}px;top:${cy+2}px" data-a="info">${ico('i-info')}<span>Info</span></button>
+       <button class="hexb pri" style="left:${cx-23}px;top:${cy+14}px" data-a="up">${ico('i-up')}<span>Upgrade</span></button>
+       <button class="hexb" style="left:${cx+26}px;top:${cy+2}px" data-a="act">${ico(b.aico)}<span>${b.act}</span></button>`;
+      $$('.hexb',rad).forEach(h=>h.onclick=ev=>{ev.stopPropagation();const a=h.dataset.a;
+        if(a==='info')toast(b.n+' · level '+b.lv,b.info);
+        else if(a==='up')toast('Upgrade to level '+(b.lv+1),`Cost 4,200 cash and 1,800 materiel · 02:10:00 · needs Command post ${Math.min(14,b.lv+2)}. Spend cash to speed up, never real money.`);
+        else toast(b.act+' at '+b.n,'Opens the '+b.act.toLowerCase()+' sheet: queue, costs and time at 1:1.');});
+    };g.addEventListener('click',open);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(e)}})});
+    scene.addEventListener('click',close);
+    $$('.bub',root).forEach(b=>b.querySelector('button').onclick=e=>{e.stopPropagation();b.classList.add('gone');toast('Collected','+'+by[b.dataset.b].bub[1]+' sent to the nation. Refills in about 40 minutes at 1:1.');setTimeout(()=>b.classList.remove('gone'),5000)});
+    const dn=$('#dn');dn.onclick=()=>{const n=$('#bsvg').classList.toggle('night');dn.innerHTML=ico(n?'i-sun':'i-sun')+(n?'Night':'Day');dn.setAttribute('aria-pressed',n)};
+  }
+  if(k==='world'){
+    const ph=$('#mapph'),view=$('#mapview'),sheet=$('#msheet');
+    const kv=SELS;
+    const setSheet=id=>{const d=kv[id];if(!d)return;sheet.innerHTML=`<div class="grab"></div><h3>${d.t} <span class="tag ${d.tag}">${{own:'Yours',foe:'Hostile',gh:'Last known'}[d.tag]}</span></h3><div class="sub">${d.sub}</div><div class="kv">${d.kv.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')}</div><div class="chips">${d.chips.map((c,i)=>`<button class="chipb ${i===d.on?'on':''}">${c}</button>`).join('')}</div>`};
+    const cache={sat:view.innerHTML};
+    const paint=v=>{
+      const a=$('#malert');a.style.display=v==='dash'?'none':'flex';
+      if(!cache[v])cache[v]=v==='dash'?dashHtml():mapSvg(v);
+      view.innerHTML=cache[v];bindMap();
+      $$('.vsw button',ph).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)));
+      sheet.style.display=v==='dash'?'none':'';
+    };
+    const bindMap=()=>$$('[data-sel]',view).forEach(e=>{if(!e.dataset.sel)return;const f=ev=>{ev.stopPropagation();setSheet(e.dataset.sel)};e.addEventListener('click',f);e.addEventListener('keydown',ev=>{if(ev.key==='Enter')f(ev)})});
+    $$('.vsw button',ph).forEach(b=>b.onclick=()=>paint(b.dataset.v));
+    bindMap();
+  }
+  if(k==='stand'){
+    const cm=$('#cmdp'),sc=$('#siegescene');
+    const set=m=>{cm.innerHTML=m==='t'?cmdTake():cmdEmergency();$$('.selr',sc).forEach(e=>e.setAttribute('opacity',m==='t'?'1':'0'));$$('[data-cm]',cm).forEach(b=>b.onclick=()=>set(b.dataset.cm))};
+    set('e');
+  }
+  if(k==='time'){
+    $$('[data-spd]',root).forEach(b=>b.onclick=()=>setSpeed(+b.dataset.spd));
+    $$('[data-sw]',root).forEach(b=>b.onclick=()=>b.setAttribute('aria-checked',String(b.getAttribute('aria-checked')!=='true')));
+  }
+  $$('[data-cycle]',root).forEach(b=>b.onclick=()=>{const i=SPEEDS.indexOf(clockState.speed);setSpeed(SPEEDS[(i+1)%SPEEDS.length])});
+  $$('.tabbar button,.chipb,.sbtn,.btn,.seg button:not([data-spd]):not([data-cm]),.cb',root).forEach(b=>{if(b.closest('.vsw'))return;b.addEventListener('click',e=>{const p=b.parentElement;if(p.classList.contains('seg')){$$('button',p).forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true')}else if(p.classList.contains('chips')&&b.classList.contains('chipb')){$$('.chipb',p).forEach(x=>x.classList.remove('on'));b.classList.add('on')}})});
+  paintClock();fit();
+}
+function fit(){
+  const avail=Math.min(document.documentElement.clientWidth-32,9999);
+  const z=Math.min(1,avail/380);
+  document.documentElement.style.setProperty('--z',z.toFixed(3));
+}
+function show(k){
+  if(!SCREENS[k])k='base';
+  $$('#tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.k===k)));
+  $('#main').innerHTML=`<section class="stage" id="p-${k}">${SCREENS[k]()}</section>`;
+  wire(k);
+  try{history.replaceState(null,'','#'+k)}catch(e){}
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)$$('svg.scene').forEach(s=>{try{s.pauseAnimations()}catch(e){}});
+}
+$('#tabs').innerHTML=TABS.map(([k,n])=>`<button role="tab" data-k="${k}" aria-selected="false">${n}</button>`).join('');
+$$('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.k));
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+addEventListener('resize',fit);
+show(location.hash.slice(1)||'base');
+</script>
