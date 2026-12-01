@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frontline V2 Diplomacy Mockups</title>
+<style>
+:root{--bg:#eef1ee;--fg:#15201a;--muted:#566960;--card:#fff;--line:#d2dbd5;--accent:#1d6b47;--accent-fg:#fff;
+--g0:#0a100d;--g1:#111a16;--g2:#192520;--gl:#2a3b32;--gt:#e8f1ec;--gd:#8ea599;--gold:#f2b83b;--blue:#4aa8ff;--red:#ff5d4f;--grn:#55e08c;--steel:#9db3c4;--amber:#ffa43a;
+--f:'Barlow Semi Condensed','Segoe UI',system-ui,sans-serif;--m:ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0a100d;--fg:#e4ede7;--muted:#8da297;--card:#121b16;--line:#24332b;--accent:#5fcf8f;--accent-fg:#06130c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 var(--f);padding:20px 16px 48px}
+.wrap{max-width:1100px;margin:auto}
+h1{font-size:30px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.02em}
+.lede{color:var(--muted);margin:0 0 14px;max-width:60ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;font:600 15px var(--f);text-transform:uppercase;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;border-radius:6px;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stage{display:flex;flex-wrap:wrap;gap:24px 32px;justify-content:center;align-items:flex-start}
+.notes{flex:1 1 280px;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.notes h2{margin:0 0 6px;font-size:22px;text-transform:uppercase}
+.notes p{color:var(--muted);margin:0 0 8px}.notes ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.q{margin-top:28px}.q h2{text-transform:uppercase}
+.fig figcaption{font:12px var(--m);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 8px 4px}
+.fig{margin:0}
+.phone{position:relative;width:360px;height:740px;border-radius:34px;overflow:hidden;background:var(--g0);color:var(--gt);font-size:13px;box-shadow:0 0 0 9px #161e1a,0 0 0 10px #34453c,0 16px 36px rgba(0,0,0,.35);user-select:none}
+.phone *{box-sizing:border-box}
+.sys{position:absolute;top:0;left:0;right:0;height:26px;display:flex;justify-content:space-between;padding:6px 20px;font:11px var(--m);color:var(--gd);z-index:30}
+.bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;z-index:20}
+.top{top:30px}.bot{bottom:10px}
+.chip{background:rgba(10,16,13,.82);border:1px solid var(--gl);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.2}
+.chip b{display:block;font-size:13px}
+.btn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;border:1px solid var(--gl);background:rgba(25,37,32,.92);border-radius:8px;font:600 14px var(--f);text-transform:uppercase;color:var(--gt)}
+.btn.go{background:var(--grn);color:#06130c;border-color:var(--grn)}.btn.red{background:var(--red);color:#1a0604;border-color:var(--red)}.btn.gold{background:var(--gold);color:#1a1200;border-color:var(--gold)}
+.sv{position:absolute;inset:0;width:100%;height:100%}
+.mini{position:absolute;left:8px;top:72px;width:84px;height:84px;border:1px solid var(--gl);border-radius:6px;background:#0d1511;z-index:20;overflow:hidden}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:rgba(14,22,18,.96);border-top:1px solid var(--gl);border-radius:16px 16px 0 0;padding:12px;z-index:20}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bar2{height:6px;border-radius:3px;background:#22302a;overflow:hidden}.bar2 i{display:block;height:100%}
+.mut{color:var(--gd)}.mono{font-family:var(--m)}
+table.t{width:100%;border-collapse:collapse;font-size:12px}table.t td,table.t th{padding:5px 4px;border-bottom:1px solid var(--gl);text-align:left}table.t th{color:var(--gd);font-weight:500}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;font:11px var(--m);border:1px solid var(--gl)}
+.sc{overflow-y:auto;position:absolute;inset:26px 0 0 0;padding:10px 12px 24px;scrollbar-width:none}
+@keyframes pulse{50%{opacity:.35}}.pl{animation:pulse 1.2s infinite}
+@keyframes fire{0%{stroke-dashoffset:40}100%{stroke-dashoffset:0}}.tr{stroke-dasharray:6 34;animation:fire 1s linear infinite}
+@media (prefers-reduced-motion:reduce){.pl,.tr{animation:none}}
+</style></head><body><div class="wrap">
+<h1>Frontline V2 · Diplomacy, army, spies</h1>
+<p class="lede">Design exploration only, no game code. Phone-sized (360×740). Tap a tab. Start with <b>Diplomacy</b>: two hub styles to pick from.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<main id="main"></main>
+</div>
+<style>.pill{display:inline-block;padding:2px 8px;border-radius:10px;font:11px var(--m);background:#22302a}.card{background:#15201b;border:1px solid var(--gl);border-radius:10px;padding:9px;margin-bottom:8px}
+.meter{height:8px;border-radius:4px;background:linear-gradient(90deg,#55e08c,#f2b83b,#ff5d4f);position:relative;margin:6px 0 2px}.meter i{position:absolute;top:-4px;width:4px;height:16px;background:#fff;border-radius:2px}
+.h{font-size:16px;font-weight:700}.btn.s{min-height:38px;font-size:12px}</style>
+<script>
+const $=s=>document.querySelector(s);
+const ph=i=>`<div class="phone"><div class="sys"><span>9:41</span><span>5G 84%</span></div>${i}</div>`;
+const fig=(c,i)=>`<figure class="fig"><figcaption>${c}</figcaption>${i}</figure>`;
+const notes=(h,p,li)=>`<div class="notes"><h2>${h}</h2><p>${p}</p><ul>${li.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+const col=v=>v>=.66?'#ff5d4f':v>=.33?'#f2b83b':'#55e08c';
+const meter=(v)=>`<div class="meter"><i style="left:calc(${v*100}% - 2px)"></i></div>`;
+const bar=(v,c)=>`<div class="bar2"><i style="width:${v*100}%;background:${c||'var(--grn)'}"></i></div>`;
+const NAT=[['Oklahoma','Hawk',.62,'Neutral','Border tension rising'],['New Mexico','Fortress',.12,'Friendly','Peaceful'],['Kansas','Opportunist',.34,'Wary','Watching your border'],['Louisiana','Merchant',.05,'Warm','Trade pact'],['Colorado','Diplomat',.2,'Friendly','Common enemy'],['Arkansas','Wildcard',.41,'Cool','Unpredictable']];
+const flag=(c,s=34)=>`<svg width="${s}" height="${s}" viewBox="-17 -17 34 34"><path d="M0 -16L14 -8V8L0 16L-14 8V-8z" fill="#0d1511" stroke="${c}" stroke-width="2"/><text y="4" text-anchor="middle" fill="${c}" font-size="11" font-family="monospace">★</text></svg>`;
+const cs=['#ff5d4f','#4aa8ff','#f2b83b','#55e08c','#c58bff','#ffa43a'];
+
+function hubA(){return fig('Diplomacy hub A · list of nations',ph(`<div class="sc"><div class="row"><span class="h">Diplomacy</span><span class="pill">Texas · you</span></div>
+<div class="mut" style="margin:2px 0 8px">Intent = how likely they are to attack you. Tap a nation for the reasons.</div>
+${NAT.map((n,i)=>`<div class="card"><div class="row"><div style="display:flex;gap:8px;align-items:center">${flag(cs[i])}<div><b>${n[0]}</b><div class="mut">${n[1]} · ${n[3]}</div></div></div><div style="text-align:right"><span class="mono" style="color:${col(n[2])}">${n[2]<.33?'Low':n[2]<.66?'Medium':'High'}</span><div class="mut" style="font-size:11px">Intent</div></div></div>${meter(n[2])}<div class="mut" style="font-size:12px">${n[4]}</div></div>`).join('')}
+<div class="card"><div class="row"><b>Deterrence ledger</b><span class="pill" style="color:var(--grn)">streak 12 d</span></div><div class="mut">Deterred Oklahoma (day 12): your 6 visible battalions near Gainesville.</div></div></div>`))}
+
+function hubB(){return fig('Diplomacy hub B · relations web',ph(`<svg class="sv" viewBox="0 0 360 740"><rect width="360" height="740" fill="#111a16"/>
+<g stroke="#2a3b32" stroke-width="1" fill="none"><circle cx="180" cy="330" r="130"/><circle cx="180" cy="330" r="70"/></g>
+${NAT.map((n,i)=>{const a=i/6*6.283-1.57,x=180+Math.cos(a)*130,y=330+Math.sin(a)*130,c=n[3]==='Friendly'||n[3]==='Warm'?'#55e08c':n[3]==='Neutral'||n[3]==='Wary'||n[3]==='Cool'?'#f2b83b':'#ff5d4f';
+return `<path d="M180 330L${x} ${y}" stroke="${c}" stroke-width="${2+ (1-n[2])*3}" ${n[2]>.5?'stroke-dasharray="4 4"':''}/><g transform="translate(${x} ${y})"><circle r="26" fill="#192520" stroke="${cs[i]}" stroke-width="2.5"/><text y="-2" text-anchor="middle" fill="#e8f1ec" font-size="10">${n[0].slice(0,8)}</text><text y="11" text-anchor="middle" fill="${col(n[2])}" font-size="9" font-family="monospace">${n[2]<.33?'LOW':n[2]<.66?'MED':'HIGH'}</text></g>`}).join('')}
+<g transform="translate(180 330)"><circle r="30" fill="#1d6b47" stroke="#55e08c" stroke-width="3"/><text y="4" text-anchor="middle" fill="#fff" font-weight="700">YOU</text></g>
+<text x="180" y="508" text-anchor="middle" fill="#8ea599" font-size="11" font-family="monospace">line = relation · dashed = tense · thick = strong</text></svg>
+<div class="bar top"><div class="chip" style="flex:1"><span class="mut">Diplomacy</span><b>2 offers waiting · 1 ally request</b></div></div>
+<div class="sheet"><div class="row"><b>Oklahoma</b><span class="pill" style="color:var(--amber)">Intent Medium</span></div><div class="mut" style="margin:4px 0 8px">Hawk · Border tension, your strength near Gainesville is deterring them.</div><div class="row"><div class="btn s">Open</div><div class="btn s go">Offer treaty</div><div class="btn s">Message</div></div></div>`))}
+
+function detail(){const r=[['Perceived strength (fear)',+22],['Border tension',-18],['Common enemy: Kansas',+12],['Treaty: non-aggression',+10],['Grudge: border incident',-6],['Trade dependence',+8]];
+return fig('Nation detail · Oklahoma',ph(`<div class="sc"><div class="row"><div style="display:flex;gap:10px;align-items:center">${flag(cs[0],46)}<div><div class="h">Oklahoma</div><div class="mut">Hawk · Gov. leader</div></div></div><span class="pill">Neutral +28</span></div>
+<div class="card" style="margin-top:10px"><div class="row"><b>Intent toward you</b><span class="mono" style="color:var(--amber)">Medium</span></div>${meter(.5)}<div class="mut" style="font-size:12px">Hawks attack when they think they can win. They see 6 battalions near Gainesville and wait.</div></div>
+<div class="card"><b>Why they feel this way</b><table class="t" style="margin-top:4px">${r.map(x=>`<tr><td>${x[0]}</td><td class="mono" style="text-align:right;color:${x[1]>0?'var(--grn)':'var(--red)'}">${x[1]>0?'+':''}${x[1]}</td></tr>`).join('')}</table></div>
+<div class="card"><b>Personality (what they are like)</b>${[['Aggression',.85],['Caution',.2],['Greed',.55],['Honor',.4],['Paranoia',.5],['Pride',.8]].map(([a,v])=>`<div class="row" style="margin-top:5px"><span style="width:84px">${a}</span><div style="flex:1">${bar(v,'var(--blue)')}</div><span class="mono mut" style="width:30px;text-align:right">${Math.round(v*100)}</span></div>`).join('')}<div class="mut" style="font-size:12px;margin-top:6px">Learned from observation and spies. Estimates, not exact.</div></div>
+<div class="row"><div class="btn s go">Offer treaty</div><div class="btn s">Demand</div><div class="btn s red">Declare war</div></div></div>`))}
+
+function treaty(){return fig('Treaty offer composer',ph(`<div class="sc"><div class="row"><span class="h">Offer to Kansas</span><span class="mut">✕</span></div>
+<div class="mut" style="margin:2px 0 8px">Pick a treaty. The AI explains its answer before you send.</div>
+${[['Truce / ceasefire','Ends current fighting'],['Non-aggression','5 days, either side can end'],['Access (transit)','Your armies may cross'],['Trade pact','Both gain income; fee drops'],['Defence pact','Help if attacked'],['Alliance','Needs a pact at least 90 s old']].map((t,i)=>`<div class="card" style="display:flex;justify-content:space-between;align-items:center;${i==1?'border-color:var(--gold)':''}"><div><b>${t[0]}</b><div class="mut" style="font-size:12px">${t[1]}</div></div><span class="mut">${i==1?'●':'○'}</span></div>`).join('')}
+<div class="card" style="border-color:var(--grn)"><div class="row"><b style="color:var(--grn)">Likely: Accepts</b><span class="mono">78%</span></div><div class="mut" style="font-size:12px">"Common enemy: Ohio. We would rather not fight you."</div></div>
+<div class="row"><div class="btn s">Add sweetener (gift)</div><div class="btn s go">Send offer</div></div></div>`))}
+
+function incoming(){return fig('Incoming: ally request & offers',ph(`<div class="sc"><span class="h">Inbox</span>
+<div class="card" style="margin-top:8px;border-color:var(--gold)"><div class="row"><b>Colorado asks for aid</b><span class="pill" style="color:var(--amber)">Ally request</span></div><div class="mut" style="margin:4px 0">Under attack at the Raton pass by Utah. They ask you to send armies or join the war.</div>
+<table class="t"><tr><td>If you help</td><td style="color:var(--grn)">+15 opinion, Fought at our side</td></tr><tr><td>If you refuse</td><td style="color:var(--red)">−20 opinion, alliance may break</td></tr><tr><td>Risk</td><td style="color:var(--amber)">Utah (Hawk) may retaliate</td></tr><tr><td>Your border strength after</td><td>−30%, Intent from Kansas up</td></tr></table>
+<div class="row" style="margin-top:8px"><div class="btn s go">Send help</div><div class="btn s">Join war</div><div class="btn s red">Refuse</div></div></div>
+<div class="card"><div class="row"><b>Louisiana offers trade pact</b><span class="pill">Treaty</span></div><div class="mut">+12% trade income. Accepting makes you dependent on Gulf ports.</div><div class="row" style="margin-top:6px"><div class="btn s go">Accept</div><div class="btn s">Counter</div><div class="btn s">Decline</div></div></div>
+<div class="card"><div class="row"><b>Oklahoma demands tribute</b><span class="pill" style="color:var(--red)">Ultimatum</span></div><div class="mut">Pay $4,000 or face war. Expires in 6h. Their strength looks high; your bluff could be exposed.</div><div class="row" style="margin-top:6px"><div class="btn s">Pay</div><div class="btn s red">Reject</div><div class="btn s">Stall</div></div></div></div>`))}
+
+function viewDip(){return `<section class="stage">${hubA()}${hubB()}${detail()}${treaty()}${incoming()}${notes('Diplomacy','Hub style options, then the shared screens.',['<b>Hub A list:</b> fastest to read, easy to build, shows Intent meter per neighbour and the ledger. Recommended.','<b>Hub B web:</b> good picture of blocs and tension, harder with 11+ nations; could be a toggle view.','Intent meter always shows its reasons (opinion list).','Personality is shown as estimates from observation and spies, never exact.','AI answers always come with a reason, before and after sending.'])}</section>`}
+
+/* ---- ARMY ---- */
+function armyList(){const A=[['2nd Armour','tank','III','412',.82,'Holding · Amarillo'],['1st Rifle','inf','II','640',.95,'Marching · ETA 3h 10m'],['Fire support','art','I','90',1,'Dug in · Gainesville'],['Air troop','heli','I','40',.6,'Refuelling'],['Recon troop','apc','I','35',.9,'Patrol · Raton']];
+const gI={tank:`<rect x="-9" y="0" width="18" height="6" rx="3"/><rect x="-5" y="-5" width="10" height="6" rx="2"/><rect x="4" y="-4" width="9" height="2"/>`,inf:`<circle cy="-6" r="3"/><path d="M-4 -2h8l2 8h-3v5h-2v-5h-2v5h-2v-5h-3z"/>`,art:`<rect x="-7" y="2" width="12" height="5" rx="2"/><path d="M-2 2L11 -7l2 3L1 4z"/>`,heli:`<ellipse rx="7" ry="4"/><rect x="6" y="-1" width="8" height="2"/><rect x="-11" y="-7" width="22" height="1.6"/>`,apc:`<path d="M-9 6V-2l4-4h10l4 4v8z"/>`};
+return fig('Army list',ph(`<div class="sc"><div class="row"><span class="h">Armies</span><span class="pill">5 · strength 1,217</span></div><div class="row" style="margin:8px 0"><div class="btn s">All</div><div class="btn s">Land</div><div class="btn s">Air</div><div class="btn s">Sea</div></div>
+${A.map(a=>`<div class="card" style="display:flex;gap:10px;align-items:center"><svg width="48" height="54" viewBox="-24 -27 48 54"><path d="M0 -26L22 -13V13L0 26L-22 13V-13z" fill="#0d1511" stroke="#4aa8ff" stroke-width="2.5"/><g fill="#4aa8ff">${gI[a[1]]}</g><text y="-14" text-anchor="middle" fill="#4aa8ff" font-size="9" font-family="monospace">${a[2]}</text></svg><div style="flex:1"><div class="row"><b>${a[0]}</b><span class="mono">${a[3]}</span></div>${bar(a[4],a[4]>.5?'var(--grn)':'var(--amber)')}<div class="mut" style="font-size:12px;margin-top:3px">${a[5]}</div></div></div>`).join('')}
+<div class="row"><div class="btn s">Merge</div><div class="btn s go">New army</div></div></div>`))}
+
+function armyDetail(){return fig('Army detail · transfers & orders',ph(`<div class="sc"><div class="row"><div><div class="h">2nd Armour · battalion</div><div class="mut">Cmdr: Lt Col. Reyes · quality +4%</div></div><span class="pill">412</span></div>
+<div class="card" style="margin-top:8px"><b>Posture (standing orders)</b><div class="row" style="margin-top:6px"><div class="btn s" style="background:var(--grn);color:#06130c">Hold</div><div class="btn s">Defend</div><div class="btn s">Patrol</div></div><div class="row" style="margin-top:6px"><span class="mut">Rules of engagement</span><span class="pill">Return fire</span></div><div class="row" style="margin-top:4px"><span class="mut">Alert</span><span class="pill" style="color:var(--amber)">Elevated</span></div></div>
+<div class="card"><b>Elements</b><table class="t"><tr><th>Company</th><th>Str</th><th>Fuel</th><th>Ammo</th></tr><tr><td>A armour</td><td>96</td><td>70%</td><td>82%</td></tr><tr><td>B armour</td><td>88</td><td>64%</td><td>79%</td></tr><tr><td>C mech inf</td><td>74</td><td>61%</td><td>70%</td></tr><tr><td>Fire bty</td><td>60</td><td>55%</td><td>40%</td></tr></table><div class="row" style="margin-top:8px"><div class="btn s">Transfer…</div><div class="btn s">Split</div><div class="btn s">Add unit</div></div></div>
+<div class="card"><b>Formation</b><div class="mut" style="font-size:12px;margin:3px 0">Stack with 1st Rifle to form 1st Brigade. Regroup delay 40 min.</div><div class="btn s gold">Form brigade</div></div>
+<div class="card"><b>Supply</b><div class="row"><span class="mut">Depot Amarillo, road 2h 10m</span><span class="mono" style="color:var(--amber)">Fuel 61%</span></div>${bar(.61,'var(--amber)')}<div class="mut" style="font-size:12px;margin-top:4px">Every number has a why: tap it.</div></div></div>`))}
+
+function marchPlan(){return fig('Planner-style march order',ph(`<svg class="sv" viewBox="0 0 360 740"><rect width="360" height="740" fill="#1c2a1f"/><path d="M60 620C100 520 90 460 160 400S260 300 290 150" stroke="#8a7a55" stroke-width="5" fill="none"/><path d="M60 620C100 520 90 460 160 400S260 300 290 150" stroke="#4aa8ff" stroke-width="3" stroke-dasharray="6 6" fill="none"/><circle cx="60" cy="620" r="9" fill="#4aa8ff"/><circle cx="290" cy="150" r="10" fill="none" stroke="#f2b83b" stroke-width="3"/><circle cx="160" cy="400" r="6" fill="#ffa43a"/><text x="168" y="396" fill="#ffa43a" font-size="11">Refuel stop</text><path d="M200 330L260 370" stroke="#ff5d4f" stroke-dasharray="3 5"/><text x="266" y="376" fill="#ff5d4f" font-size="11">Enemy radar</text></svg>
+<div class="bar top"><div class="chip" style="flex:1"><span class="mut">March order</span><b>2nd Armour → Raton pass</b></div></div>
+<div class="sheet"><div class="row"><div><b>ETA 5h 40m</b><div class="mut">at 1:1 · arrive 21:20</div></div><div style="text-align:right"><b>Fuel 61% → 22%</b><div class="mut">one refuel needed</div></div></div><table class="t" style="margin:6px 0"><tr><td>Road speed</td><td>52 km/h, slows on grade</td></tr><tr><td>Pass status</td><td style="color:var(--amber)">Snow risk after 18:00</td></tr><tr><td>Seen by</td><td style="color:var(--red)">Enemy radar 40 min</td></tr></table><div class="row"><div class="btn s">Cancel</div><div class="btn s">Add stop</div><div class="btn s go">Confirm</div></div></div>`))}
+
+function viewArmy(){return `<section class="stage">${armyList()}${armyDetail()}${marchPlan()}${notes('Army management','Follows the echelon chart: company is the smallest element, battalion the usual army, brigade and up are named groupings.',['Banner shape matches the map and battle view.','March is planner style: ETA, fuel, pass and radar exposure, then confirm (hybrid controls decision).','Posture and ROE are standing orders, used by Away mode.','Commander rank and quality shown, a label with a small effect, never pay-to-win.'])}</section>`}
+
+/* ---- SPIES ---- */
+function spyList(){const S=[['Agent Hale','Kansas · Wichita','Observe',82,'Low'],['Agent Moss','Oklahoma · Capital','Penetrate',54,'Medium'],['Agent Voss','Arkansas · Little Rock','Subvert',37,'High']];
+return fig('Spy network',ph(`<div class="sc"><div class="row"><span class="h">Intelligence</span><span class="pill">3 agents · 1 counter-spy office</span></div>
+${S.map(s=>`<div class="card"><div class="row"><b>${s[0]}</b><span class="pill">${s[2]}</span></div><div class="mut" style="font-size:12px">${s[1]}</div><div class="row" style="margin-top:6px"><span class="mut">Cover</span><span class="mono" style="color:${s[3]>60?'var(--grn)':s[3]>45?'var(--amber)':'var(--red)'}">${s[3]}</span></div>${bar(s[3]/100,s[3]>60?'var(--grn)':s[3]>45?'var(--amber)':'var(--red)')}<div class="row" style="margin-top:6px"><span class="mut">Caught this hour</span><span class="mono">${s[4]==='Low'?'4%':s[4]==='Medium'?'14%':'31%'}</span></div><div class="row" style="margin-top:6px"><div class="btn s">Change mode</div><div class="btn s ${s[3]<45?'red':''}">Pull out</div></div></div>`).join('')}
+<div class="btn s go" style="flex:none;width:100%">Recruit agent · 1,200</div><div class="card" style="margin-top:8px"><b>Counter-intelligence</b><div class="row"><span class="mut">Your counterintel at home</span><span class="mono">48</span></div>${bar(.48,'var(--blue)')}<div class="mut" style="font-size:12px;margin-top:4px">You caught 2 foreign agents this week.</div></div></div>`))}
+
+function spyMode(){const M=[['Observe','Reveals order of battle in a city region','Low'],['Penetrate','Treaties, budget, readiness, AI intent hints','Medium'],['Sabotage','Damages supply or production','High'],['Subvert','Builds influence, raises unrest','High'],['Steal tech','Research progress','High']];
+return fig('Assign agent · mode',ph(`<div class="sc"><div class="row"><span class="h">Agent Moss → Oklahoma</span></div><div class="mut" style="margin:2px 0 8px">Pick what the agent does. Higher risk means a higher chance to be caught each hour.</div>
+${M.map((m,i)=>`<div class="card" style="${i==1?'border-color:var(--gold)':''}"><div class="row"><b>${m[0]}</b><span class="pill" style="color:${m[2]==='Low'?'var(--grn)':m[2]==='Medium'?'var(--amber)':'var(--red)'}">${m[2]} risk</span></div><div class="mut" style="font-size:12px">${m[1]}</div></div>`).join('')}
+<div class="card"><div class="row"><span>Catch chance per hour</span><b class="mono">14%</b></div><div class="mut" style="font-size:12px">0.5 + (Counterintel 62 − Cover 54)/100, scaled by risk. If caught and traced to you: diplomatic incident.</div></div><div class="row"><div class="btn s">Cancel</div><div class="btn s go">Assign</div></div></div>`))}
+
+function spyIncident(){return fig('Agent caught: incident',ph(`<div class="sc" style="display:flex;flex-direction:column;justify-content:center;gap:12px;text-align:center"><div class="mono" style="color:var(--red);letter-spacing:.2em;font-size:12px">AGENT CAUGHT</div><div style="font-size:26px;font-weight:700">Agent Voss arrested in Little Rock</div><div class="mut">Arkansas counter-intelligence traced the mission to you.</div>
+<table class="t" style="text-align:left"><tr><td>Agent</td><td style="color:var(--red)">lost</td></tr><tr><td>Arkansas opinion</td><td style="color:var(--red)">−15 Spy incident</td></tr><tr><td>Casus belli</td><td style="color:var(--amber)">Arkansas may declare war</td></tr><tr><td>Intel gained so far</td><td style="color:var(--grn)">kept</td></tr></table>
+<div class="btn s" style="flex:none">Deny it (bluff, risky)</div><div class="btn s gold" style="flex:none">Apologise and pay 500</div><div class="btn s" style="flex:none">Say nothing</div></div>`))}
+
+function viewSpy(){return `<section class="stage">${spyList()}${spyMode()}${spyIncident()}${notes('Spies','Agents are assets, not map units. You do get caught by counter-spies.',['Cover bar, catch chance and the formula are visible (every number has a why).','Pull out before Cover collapses.','A traced capture is a diplomatic incident with real costs.','Counter-intelligence at home shown on the same screen.'])}</section>`}
+
+const VIEWS={'Diplomacy':viewDip,'Army management':viewArmy,'Spies':viewSpy};
+const names=Object.keys(VIEWS);
+function show(n){$('#main').innerHTML=VIEWS[n]();document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.textContent===n));try{location.hash=encodeURIComponent(n)}catch(e){}}
+$('#tabs').innerHTML=names.map(n=>`<button role="tab">${n}</button>`).join('');
+$('#tabs').onclick=e=>{if(e.target.tagName==='BUTTON')show(e.target.textContent)};
+show(names.find(n=>n===decodeURIComponent(location.hash.slice(1)))||names[0]);
+</script></body></html>
