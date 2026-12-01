@@ -49,6 +49,10 @@ export type Command =
   | { type: 'loadout'; unit: number; preset: number }
   /** Hand a place you hold to another nation for nothing. */
   | { type: 'cede'; owner: number; node: number; to: number }
+  /** Set a unit's readiness: 0 Reserve, 1 Ready, 2 Alert, 3 Combat (design 11.2). Alert and Combat are refused while the treasury is empty. */
+  | { type: 'readiness'; unit: number; level: number }
+  /** Set a nation's tax rate: 0.5, 0.75, 1, 1.25 or 1.5 (design 11.3). */
+  | { type: 'taxRate'; owner: number; rate: number }
   /** Set a nation's treasury in millions (starting money and sandbox tuning until the economy arrives). */
   | { type: 'funds'; owner: number; value: number }
   /** Set the locals' own view (0 to 100) of a nation at one place; it overrides their state's and sets what they tell within 15 km. */
@@ -57,6 +61,7 @@ export type Command =
 
 import type { Contact } from './sense.js';
 import type { BattleEvent } from './combat.js';
+import type { Ledger } from './economy.js';
 
 export interface Snapshot {
   /** Sim ticks elapsed since game start. */
@@ -92,6 +97,8 @@ export interface Snapshot {
   places: Int32Array;
   /** The viewer's treasury in millions. */
   funds: number;
+  /** Economy (design 11): per unit readiness and game hours of wake-up left; the viewer's daily ledger, tax-rate setting and hours of unpaid bills. */
+  ready: Uint8Array; wake: Float32Array; ledger: Ledger; taxRate: number; broke: number;
   /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
   reports: BattleEvent[];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */

@@ -4,6 +4,7 @@
 import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER } from './nav.js';
 import type { World } from './world.js';
 import type { Contact } from './sense.js';
+import { READY_SIGNATURE } from './economy.js';
 import { isOut, SENSORS, COMMS, BLIND_M } from './systems.js';
 import { has, sightMul, sigMul, JAMMER, RELAY_KIT, DECOY_EMITTER, MODULE_JAM_M, MODULE_RELAY_M, DECOY_EMIT_M } from './modules.js';
 
@@ -44,7 +45,7 @@ export function sightOf(w: World, i: number): number {
   const e = w.emit[i] as number;
   return e === SILENT ? Math.min(s, EYE_M) : e === ACTIVE ? s * ACTIVE_RANGE : s;
 }
-export const signatureOf = (w: World, i: number): number => (w.emit[i] === SILENT ? SILENT_SIGNATURE : w.emit[i] === ACTIVE ? ACTIVE_SIGNATURE : 1) * sigMul(w, i);
+export const signatureOf = (w: World, i: number): number => (w.emit[i] === SILENT ? SILENT_SIGNATURE : w.emit[i] === ACTIVE ? ACTIVE_SIGNATURE : 1) * sigMul(w, i) * (READY_SIGNATURE[w.ready[i] as number] ?? 1);
 export const jamming = (w: World, i: number): boolean => (w.kind[i] === EW || has(w, i, JAMMER)) && w.emit[i] === ACTIVE && live(w, i);
 /** Jamming radius: an EW team reaches farther than a jammer module. */
 export const jamRadius = (w: World, i: number): number => (w.kind[i] === EW ? JAM_M : MODULE_JAM_M);

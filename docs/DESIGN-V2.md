@@ -521,6 +521,8 @@ Units cost upkeep, scaled by readiness:
 | Alert | 1.6 | full speed, visible activity, civilian morale cost |
 | Combat | 2.2 | fuel and materiel consumed at full rate |
 
+**Built in 4.1 (defaults, open to Justin's changes).** `packages/sim/src/economy.ts`. Readiness is per unit (the army setting comes with armies). Reserve units will not move and need 4 game hours to wake; visibility factors are Reserve 0.5, Ready 1, Alert 1.25, Combat 1.4; Combat burns 25 % more fuel. Base upkeep per unit kind is in `UNIT_UPKEEP` (millions per game day, 0.2 for a decoy to 8 for AWACS), module upkeep is added. Taxes: $0.02M a day per thousand people in a city or town, flat $1.5M per port and $0.5M per airfield, scaled by Integrity and (0.6 + 0.4 x local reputation); occupied places pay nothing. Tax rate steps 50, 75, 100, 125, 150 %: income scales with it, and at each place held the locals' view falls 0.1 an hour per 1.0 above 100 % (rises at 60 % of that below). Settlement is hourly. Bankruptcy: when the treasury cannot cover a bill it stays at zero and the nation is "broke"; while broke Alert and Combat are cancelled and refused, and morale falls 1 an hour toward 30 until the books balance again. Only nations with a treasury are on the books. The daily ledger (`ledgerOf`) is derived, so it always matches what the hour settles. Not yet: manpower and mobilization (arrive with production in 4.2), civilian morale cost of Alert, readiness feeding the AI's threat reading (Phase 5).
+
 Readiness is a per-army setting, not a global one, so a border army can be on Alert while the interior sleeps. It also feeds deterrence: higher readiness is more visible (section 12).
 
 ### 11.3 Raising money

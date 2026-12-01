@@ -118,7 +118,7 @@ export function startLoadout(w: World, u: number, preset: number): void {
   w.fitLeft[u] = Math.round((REARM_HOURS[w.kind[u] as number] ?? 1) * HOUR);
 }
 
-/** Every tick: refits count down and finish; every hour, upkeep is paid and medic teams return wounded. */
+/** Every tick: refits count down and finish; every hour medic teams return wounded. */
 export function modulesTick(w: World): void {
   for (let u = 0; u < w.count; u++) {
     if (!(w.fitLeft[u] as number)) continue;
@@ -132,13 +132,10 @@ export function modulesTick(w: World): void {
     w.mods[at] = m; w.supplyDirty = true;
   }
   if (w.tick % HOUR !== 0 || w.tick === 0) return;
-  const bill = new Map<number, number>();
   for (let u = 0; u < w.count; u++) {
     if ((w.str[u] as number) <= 0) continue;
-    for (let s = 0; s < 2; s++) { const m = w.mods[u * 2 + s] as number; if (m) bill.set(w.owner[u] as number, (bill.get(w.owner[u] as number) ?? 0) + (MODULES[m] as Module).upkeep / 24); }
     if (has(w, u, MEDIC) && (w.sup[u] as number) > 0) w.str[u] = Math.min(100, (w.str[u] as number) + 0.5);
   }
-  for (const [o, b] of [...bill].sort((a, c) => a[0] - c[0])) w.funds.set(o, Math.max(0, (w.funds.get(o) ?? 0) - b));
 }
 /** Upkeep of a unit's modules in millions per game day. */
 export const upkeepOf = (w: World, u: number): number => (MODULES[w.mods[u * 2] as number]?.upkeep ?? 0) + (MODULES[w.mods[u * 2 + 1] as number]?.upkeep ?? 0);

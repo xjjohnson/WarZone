@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import { createWorld, enqueue, step, attachNav, hashWorld, toSave, fromSave, encodeSave, decodeSave, MIGRATE, type World, type SaveData } from './index.js';
 import { ARMOUR_KIT, BRIDGING, JAMMER, NONE, MODULES, fitWhy, has, upkeepOf, LOADOUTS } from './modules.js';
+import { ledgerOf } from './economy.js';
 import { sightOf, linkStates, LINK_JAMMED, ACTIVE } from './comms.js';
 
 const KM = 1000, ARMOUR = 1, FOOT = 2, RECON = 3, FIGHTER = 7, HQ = 19, HOUR = 600;
@@ -27,8 +28,10 @@ describe('equipment modules and loadouts', () => {
     run(w, 2);
     expect(has(w, 0, ARMOUR_KIT)).toBe(true);
     expect(upkeepOf(w, 0)).toBeCloseTo(0.3, 5);
+    const net = ledgerOf(w, 0).net, before = w.funds.get(0) as number;
     run(w, 24 * HOUR);
-    expect(w.funds.get(0)).toBeCloseTo(75 - 0.3, 1); // about a day of upkeep
+    expect(ledgerOf(w, 0).modules).toBeCloseTo(0.3, 5); // the module's upkeep is a line of the daily ledger
+    expect(w.funds.get(0)).toBeCloseTo(before + net, 1);
   });
   it('extra armour slows the column and makes it harder to hurt', () => {
     const w = road();
@@ -50,7 +53,7 @@ describe('equipment modules and loadouts', () => {
     enqueue(w, { type: 'spawnAt', owner: 0, node: 0, kind: ARMOUR }); step(w);
     w.mods[0] = ARMOUR_KIT;
     enqueue(w, { type: 'fit', unit: 0, slot: 0, module: NONE }); run(w, HOUR + 1);
-    expect(w.mods[0]).toBe(NONE); expect(w.funds.get(0)).toBeCloseTo(100 + 12.5, 3);
+    expect(w.mods[0]).toBe(NONE); expect(w.funds.get(0)).toBeCloseTo(100 + 12.5, 0); // plus the hour's net income
   });
   it('a bridging kit crosses a blown bridge', () => {
     const w = road();
