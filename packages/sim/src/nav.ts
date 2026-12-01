@@ -7,6 +7,9 @@ export interface Nav {
   edgeFlags?: Uint8Array; nodeElev?: Int16Array;
   /** Optional node kinds (city, town, port, airfield...) from the pack; transport aircraft load only at airfields. */
   nodeKind?: Uint8Array;
+  /** Optional state index of each node (255 none), and the state under any point; home awareness covers held states. */
+  nodeState?: Uint8Array;
+  stateAt?(x: number, y: number): number;
   /** Neighbour lists (CSR), built by the host. */
   adj: { start: Uint32Array; edge: Uint32Array };
   /** Optional terrain mask (design 6.3): can a sensor on site `node` see a point (dx, dy) metres away that stands `heightAbove` metres above the site? */
@@ -42,6 +45,8 @@ export const KINDS = [
   { name: 'Ground radar', kmh: 0, sight: 80000, cat: 'defence', decoy: false, rangeKm: 0 },
   { name: 'AWACS', kmh: 750, sight: 300000, cat: 'air', decoy: false, rangeKm: 6000 },
   { name: 'Transport aircraft', kmh: 800, sight: 8000, cat: 'air', decoy: false, rangeKm: 8000 },
+  { name: 'Special forces team', kmh: 6, sight: 3000, cat: 'infantry', decoy: false, rangeKm: Infinity },
+  { name: 'Sensor team', kmh: 50, sight: 8000, cat: 'recon', decoy: false, rangeKm: 500 },
 ] as const;
 export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence', 'naval', 'missile'] as const;
 
@@ -53,7 +58,7 @@ export interface SeaNav {
   /** Waypoints from start to end through water only, or null. */
   route(x0: number, y0: number, x1: number, y1: number): [number, number][] | null;
 }
-export const PATROL_BOAT = 10, DESTROYER = 11, SUBMARINE = 12;
+export const PATROL_BOAT = 10, DESTROYER = 11, SUBMARINE = 12, SPECIAL_FORCES = 17, SENSOR_TEAM = 18;
 export const isShip = (kind: number): boolean => kind >= PATROL_BOAT && kind <= SUBMARINE;
 /** Ports reach water from up to this far inland. */
 export const PORT_REACH_M = 20000;

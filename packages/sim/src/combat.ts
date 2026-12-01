@@ -1,7 +1,7 @@
 // Engagement and morale (design 3.1). Units within ENGAGE_M of an enemy exchange fire every tick. Damage falls on
 // strength; losses, being outnumbered and being flanked wear down morale; a unit whose morale is gone is broken
 // and no longer fights. Entrenching (standing still) multiplies defence up to ENTRENCH_MAX.
-import { isAir, isShip, SAM, MISSILE } from './nav.js';
+import { isAir, isShip, SAM, MISSILE, SPECIAL_FORCES, SENSOR_TEAM } from './nav.js';
 import { contactsOf } from './sense.js';
 import { placesTick } from './places.js';
 import type { World } from './world.js';
@@ -17,8 +17,8 @@ export const BROKEN = 15;
 /** Ticks standing still to be fully dug in (2 hours) and the defence multiplier then. */
 export const ENTRENCH_TICKS = 1200, ENTRENCH_MAX = 1.8;
 /** Attack and defence by kind index (design 3.1; air and ships join in 3.3). */
-export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 0.8, 1.8, 2.2];
-export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8];
+export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 0.8, 1.8, 2.2, 0, 0, 0, 0, 1.1, 0.1];
+export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8, 1, 1, 1, 1, 0.9, 0.5];
 /** Ships fight ships within this range (design 3.3); ground units fight ground units within ENGAGE_M. */
 export const NAVAL_ENGAGE_M = 12000;
 const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAGE_M);
@@ -34,7 +34,7 @@ export interface BattleEvent {
 }
 export const MAX_REPORTS = 200;
 
-export const fights = (kind: number): boolean => kind < ATK.length && !isAir(kind) && kind !== SAM && (kind <= 5 || isShip(kind));
+export const fights = (kind: number): boolean => kind < ATK.length && !isAir(kind) && kind !== SAM && (kind <= 5 || isShip(kind) || kind === SPECIAL_FORCES || kind === SENSOR_TEAM);
 export const alive = (w: World, i: number): boolean => (w.str[i] as number) > 0;
 export const broken = (w: World, i: number): boolean => (w.mor[i] as number) <= BROKEN;
 export const dugIn = (w: World, i: number): number => 1 + (ENTRENCH_MAX - 1) * Math.min(1, (w.still[i] as number) / ENTRENCH_TICKS);
