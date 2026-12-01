@@ -1,0 +1,88 @@
+// Economy, part 3 (design 8.7): research. Five branches, one project at a time. Research points come from core cities and
+// research labs. A finished tech unlocks units or gives a percentage bonus. Tier 1 is the starting kit and needs no research.
+import { placeTier, CORE } from './places.js';
+import type { World } from './world.js';
+
+const HOUR = 600;
+export const BRANCHES = ['Ground', 'Air', 'Sea', 'Missiles and air defence', 'Intelligence and economy'] as const;
+export interface Tech {
+  name: string; branch: number; tier: number; cost: number; req?: number;
+  /** Unit kinds it unlocks. */
+  unlocks?: number[];
+  /** Bonus keys: fuel, speed, sight, build and upkeep are multipliers, tax is a multiplier on income. */
+  fx?: Partial<Record<'fuel' | 'speed' | 'sight' | 'build' | 'upkeep' | 'tax', number>>;
+  why: string;
+}
+// unit kinds (nav.ts KINDS): 8 bomber, 9 SAM, 11 destroyer, 12 submarine, 13 cruise missile, 14 ground radar, 15 AWACS, 16 transport aircraft, 17 special forces, 21 EW team
+export const TECHS: Tech[] = [
+  { name: 'Logistics doctrine', branch: 0, tier: 2, cost: 60, fx: { fuel: 0.85 }, why: 'Fuel use 15 % lower for every unit.' },
+  { name: 'Mechanised drive', branch: 0, tier: 3, cost: 150, req: 0, fx: { speed: 1.1 }, why: 'Ground units move 10 % faster.' },
+  { name: 'Special operations', branch: 0, tier: 3, cost: 150, unlocks: [17], why: 'Unlocks special forces teams.' },
+  { name: 'Heavy lift', branch: 1, tier: 2, cost: 60, unlocks: [16], why: 'Unlocks transport aircraft.' },
+  { name: 'Strategic aviation', branch: 1, tier: 3, cost: 150, req: 3, unlocks: [8], why: 'Unlocks bombers.' },
+  { name: 'Airborne early warning', branch: 1, tier: 4, cost: 300, req: 4, unlocks: [15], why: 'Unlocks AWACS.' },
+  { name: 'Blue-water navy', branch: 2, tier: 2, cost: 60, unlocks: [11], why: 'Unlocks destroyers.' },
+  { name: 'Silent service', branch: 2, tier: 3, cost: 150, req: 6, unlocks: [12], why: 'Unlocks submarines.' },
+  { name: 'Air defence', branch: 3, tier: 2, cost: 60, unlocks: [9, 14], why: 'Unlocks SAM batteries and ground radar.' },
+  { name: 'Guided missiles', branch: 3, tier: 3, cost: 150, req: 8, unlocks: [13], why: 'Unlocks cruise missiles.' },
+  { name: 'Industrial efficiency', branch: 4, tier: 2, cost: 60, fx: { build: 0.85 }, why: 'Units build 15 % faster.' },
+  { name: 'Leaner forces', branch: 4, tier: 3, cost: 150, req: 10, fx: { upkeep: 0.9 }, why: 'Unit upkeep 10 % lower.' },
+  { name: 'Tax administration', branch: 4, tier: 3, cost: 150, fx: { tax: 1.1 }, why: 'Taxes 10 % higher.' },
+  { name: 'Electronic warfare', branch: 4, tier: 2, cost: 60, unlocks: [21], why: 'Unlocks electronic warfare teams.' },
+  { name: 'Signals intelligence', branch: 4, tier: 3, cost: 150, req: 13, fx: { sight: 1.1 }, why: 'Every unit sees 10 % farther.' },
+];
+const LOCKED = new Map<number, number>();
+TECHS.forEach((t, i) => { for (const k of t.unlocks ?? []) LOCKED.set(k, i); });
+
+export interface Research { done: number[]; cur: number; got: number }
+/** Research points per game hour: each core city, plus each research lab level (structure index 7). */
+export const CORE_RP = 1.5, LAB_RP = 2, LAB = 7;
+
+const fxCache = new WeakMap<Research, Record<string, number>>();
+export function fxOf(w: World, owner: number, key: 'fuel' | 'speed' | 'sight' | 'build' | 'upkeep' | 'tax'): number {
+  const r = w.research.get(owner); if (!r || !r.done.length) return 1;
+  let m = fxCache.get(r);
+  if (!m || (m as { n?: number }).n !== r.done.length) {
+    m = { n: r.done.length } as Record<string, number>;
+    for (const i of r.done) for (const [k, v] of Object.entries((TECHS[i] as Tech).fx ?? {})) m[k] = (m[k] ?? 1) * (v as number);
+    fxCache.set(r, m);
+  }
+  return m[key] ?? 1;
+}
+/** A unit kind a nation may build: tier 1 kit, or unlocked by a finished tech. */
+export const kindUnlocked = (done: readonly number[], kind: number): boolean => !LOCKED.has(kind) || done.includes(LOCKED.get(kind) as number);
+export const unlockedFor = (w: World, owner: number, kind: number): boolean => kindUnlocked(w.research.get(owner)?.done ?? [], kind);
+
+export function researchWhy(w: World, owner: number, tech: number): string | null {
+  const t = TECHS[tech]; if (!t) return 'No such technology.';
+  const r = w.research.get(owner);
+  if (r?.done.includes(tech)) return 'Already researched.';
+  if (r && r.cur >= 0) return 'Another project is under way: one at a time.';
+  if (t.req !== undefined && !r?.done.includes(t.req)) return `Needs ${(TECHS[t.req] as Tech).name} first.`;
+  return null;
+}
+export function startResearch(w: World, owner: number, tech: number): void {
+  const r = w.research.get(owner) ?? { done: [], cur: -1, got: 0 };
+  r.cur = tech; r.got = 0; w.research.set(owner, r);
+}
+/** Points per game hour a nation earns now: working core cities and labs, nothing at places under occupation. */
+export function researchRate(w: World, owner: number): number {
+  const nav = w.nav; if (!nav) return 0;
+  let rp = 0;
+  for (const [node, p] of w.places) {
+    if (p.owner !== owner || p.occ > 0) continue;
+    if (placeTier(nav, node) === CORE) rp += CORE_RP;
+    rp += LAB_RP * (p.b?.[LAB] ?? 0);
+  }
+  return rp;
+}
+/** Every game hour: the current project gains the nation's points; a finished one is added to `done`. Nations that are broke earn nothing. */
+export function researchTick(w: World): void {
+  if (w.tick % HOUR !== 0 || w.tick === 0) return;
+  for (const [owner, r] of [...w.research].sort((a, b) => a[0] - b[0])) {
+    if (r.cur < 0 || (w.broke.get(owner) ?? 0) > 0) continue;
+    r.got += researchRate(w, owner);
+    const t = TECHS[r.cur] as Tech;
+    if (r.got >= t.cost) { r.done.push(r.cur); r.cur = -1; r.got = 0; }
+  }
+}

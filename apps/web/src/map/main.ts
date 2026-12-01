@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, STRUCTURES, NEEDS, MAX_LEVEL, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -284,6 +284,13 @@ $('card').addEventListener('click', (e) => {
   if (ld && snap) { const p = Number(ld.dataset['load']), i = snap.id.indexOf(selUnit), k = i >= 0 ? (snap.kind[i] as number) : 0; post({ kind: 'command', command: { type: 'loadout', unit: selUnit, preset: p } }); toast(`Rearming with ${LOADOUTS[k]?.[p]?.name ?? 'the new loadout'}: ${REARM_HOURS[k] ?? 1} h on the ground.`); equipFor = -1; return; }
   const em = (e.target as HTMLElement).closest<HTMLElement>('[data-emit]');
   if (em && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.emit[i] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; post({ kind: 'command', command: { type: 'emit', unit: selUnit, posture: next } }); toast(POSTURE_TIP[next] as string); } return; }
+  const rsOpen = (e.target as HTMLElement).closest<HTMLElement>('[data-research]');
+  if (rsOpen && snap) {
+    const t = rsOpen.dataset['research'] as string;
+    if (t !== 'open') { post({ kind: 'command', command: { type: 'research', owner: 0, tech: Number(t) } }); setTimeout(() => showCard(researchHtml(), -1, researchActs()), 400); }
+    else showCard(researchHtml(), -1, researchActs());
+    return;
+  }
   const sb = (e.target as HTMLElement).closest<HTMLElement>('[data-struct]');
   if (sb) { const [n, k] = (sb.dataset['struct'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'build', owner: 0, node: n as number, structure: k as number } }); setTimeout(() => placeCard(n as number), 400); return; }
   const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-train]');
@@ -554,7 +561,7 @@ function industryHtml(n: number, tier: number): { rows: string; acts: string; no
   }
   for (let kind = 0; kind < NEEDS.length; kind++) {
     const [st, need] = NEEDS[kind] as [number, number];
-    if ((levels[st] ?? 0) < need) continue;
+    if ((levels[st] ?? 0) < need || !kindUnlocked(s.research.done, kind)) continue;
     const full = (ind?.queues.find((q) => q[0] === st)?.[1].length ?? 0) >= QUEUE_MAX;
     acts += `<button class="blow" data-train="${n}:${kind}"${full || s.funds < unitCost(kind) ? ' disabled' : ''}>Train ${KINDS[kind]?.name}: $${unitCost(kind)}M</button> `;
   }
@@ -622,7 +629,17 @@ function budgetHtml(): string {
   const broke = s.broke > 0 ? `Bills are unpaid (${s.broke} h): Alert and Combat are cancelled and morale falls toward ${BROKE_MORALE_FLOOR} % until the treasury can pay. ` : '';
   return `<h3>Budget, per game day</h3><table>${row('Treasury', money(s.funds))}${row('Taxes', money(l.tax))}${lines}${l.modules ? row('Equipment upkeep', money(-l.modules)) : ''}${row('Net', money(l.net))}${row('Tax rate', `${Math.round(s.taxRate * 100)} %`)}${l.net < 0 ? row('Lasts', Number.isFinite(l.days) ? `${l.days.toFixed(1)} days` : '-') : ''}</table><span class="k">${broke}Taxes come from the places you hold: about $0.02M a day per thousand people, less where they are damaged or dislike you. Raising the rate brings more money and wears down the locals' view of you; lowering it does the opposite. Units pay upkeep by readiness: Reserve ${READY_UPKEEP[0]}, Ready ${READY_UPKEEP[1]}, Alert ${READY_UPKEEP[2]}, Combat ${READY_UPKEEP[3]} times their base cost (a unit leaving Reserve needs ${WAKE_HOURS} h).</span>`;
 }
-const taxBtn = (): string => ' <button class="blow" data-tax="1" title="Cycles 50, 75, 100, 125 and 150 %">Tax rate</button>';
+/** Research card (design 8.7): the branches, what each tech does and the current project. */
+function researchHtml(): string {
+  const r = (snap as Snapshot).research, cur = r.cur >= 0 ? TECHS[r.cur] : undefined;
+  const rows = TECHS.map((t, i) => (r.done.includes(i) ? row(t.name, 'done') : r.cur === i ? row(t.name, `${Math.round(r.got)} / ${t.cost}`) : '')).join('');
+  return `<h3>Research</h3><table>${row('Points an hour', r.rate.toFixed(1))}${row('Project', cur ? `${cur.name}: ${Math.round(r.got)} / ${cur.cost}, about ${r.rate > 0 ? Math.ceil((cur.cost - r.got) / r.rate) : '?'} h` : 'none')}${rows}</table><span class="k">Core cities earn points, and research labs (built in cities) earn more. One project at a time. ${cur ? cur.why : 'Pick a technology below; each says what it does.'}</span>`;
+}
+function researchActs(): string {
+  const r = (snap as Snapshot).research;
+  return TECHS.map((t, i) => (r.done.includes(i) || r.cur === i ? '' : `<button class="blow" data-research="${i}"${r.cur >= 0 || (t.req !== undefined && !r.done.includes(t.req)) ? ' disabled' : ''} title="${t.why}${t.req !== undefined ? ' Needs ' + (TECHS[t.req] as { name: string }).name + '.' : ''}">${BRANCHES[t.branch]?.split(' ')[0]}: ${t.name} (${t.cost})</button>`)).join(' ');
+}
+const taxBtn = (): string => ' <button class="blow" data-tax="1" title="Cycles 50, 75, 100, 125 and 150 %">Tax rate</button> <button class="blow" data-research="open">Research</button>';
 function emitBtn(s: Snapshot, i: number): string {
   const e = s.emit[i] as number;
   return ` <button class="blow" data-emit="1" title="Emission posture: Silent hides, Active shows its strength">${POSTURES[e] ?? 'Normal'}</button>`;

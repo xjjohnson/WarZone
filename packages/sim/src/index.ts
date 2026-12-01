@@ -27,6 +27,8 @@ export { RESERVE, READY, ALERT, COMBAT, READINESS, READY_UPKEEP, READY_SIGNATURE
 export type { Ledger } from './economy.js';
 export { STRUCTURES, NEEDS, BUILD_HOURS, MAX_LEVEL, QUEUE_MAX, PROD_EVERY, hosts, levelOf, buildCost, buildHours, unitCost, unitTicks, financeMul, buildWhy, trainWhy } from './production.js';
 export type { Structure } from './production.js';
+export { BRANCHES, TECHS, CORE_RP, LAB_RP, fxOf, kindUnlocked, unlockedFor, researchWhy, researchRate } from './research.js';
+export type { Tech, Research } from './research.js';
 export type { Industry } from './protocol.js';
 export { NONE, RECON_MAST, JAMMER, ANTI_DRONE, ARMOUR_KIT, PLOUGH, BRIDGING, MEDIC, RELAY_KIT, DECOY_EMITTER, SONAR, POINT_DEFENCE, FUEL_TANKS, MODULES, SLOTS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, MODULE_JAM_M, MODULE_RELAY_M, DECOY_EMIT_M, LOADOUTS, REARM_HOURS, slotsOf, fits, has, loadoutOf, fitPlace, fitWhy, loadoutWhy, upkeepOf } from './modules.js';
 export type { Module, Loadout } from './modules.js';

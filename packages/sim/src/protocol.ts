@@ -57,6 +57,8 @@ export type Command =
   | { type: 'train'; owner: number; node: number; kind: number }
   /** Drop a queued unit and get half its price back. */
   | { type: 'cancelTrain'; owner: number; node: number; structure: number; index: number }
+  /** Start researching a technology (one at a time; its prerequisite must be done). */
+  | { type: 'research'; owner: number; tech: number }
   /** Set a nation's tax rate: 0.5, 0.75, 1, 1.25 or 1.5 (design 11.3). */
   | { type: 'taxRate'; owner: number; rate: number }
   /** Set a nation's treasury in millions (starting money and sandbox tuning until the economy arrives). */
@@ -108,6 +110,8 @@ export interface Snapshot {
   funds: number;
   /** Economy (design 11): per unit readiness and game hours of wake-up left; the viewer's daily ledger, tax-rate setting and hours of unpaid bills. */
   industry: Industry[];
+  /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */
+  research: { done: number[]; cur: number; got: number; rate: number };
   ready: Uint8Array; wake: Float32Array; ledger: Ledger; taxRate: number; broke: number;
   /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
   reports: BattleEvent[];
