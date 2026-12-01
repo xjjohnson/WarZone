@@ -109,7 +109,8 @@ export const BLAST_M = 1500, BLAST_DAMAGE = 45, MISSILE_STRENGTH = 10;
 export const PLACE_BLAST_M = 2500, PLACE_BLAST_INTEGRITY = 12;
 export function detonate(w: World): void {
   for (let m = 0; m < w.count; m++) {
-    if (w.kind[m] !== MISSILE || !alive(w, m) || w.x[m] !== w.tx[m] || w.y[m] !== w.ty[m]) continue;
+    // a missile waiting on its launcher has no altitude yet: only a launched one (given a fly order) explodes on arrival
+    if (w.kind[m] !== MISSILE || !alive(w, m) || (w.alt[m] as number) <= 0 || w.x[m] !== w.tx[m] || w.y[m] !== w.ty[m]) continue;
     const mx = w.x[m] as number, my = w.y[m] as number;
     for (let i = 0; i < w.count; i++) {
       if (i === m || !alive(w, i) || w.owner[i] === w.owner[m] || isAir(w.kind[i] as number)) continue;
