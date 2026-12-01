@@ -1111,6 +1111,7 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 19. *Decided (2026-12-01):* the battle view is **style A, the top-down tactical map with NATO-style counters** (mockup `docs/mockups/frontline-v2-combat-mockups.html`). Diorama and drone-feed styles are dropped. The battle report shows the per-battle modifier breakdown, killed, wounded and prisoners, and a retreat reason; the simulation already records these (`BattleEvent` in `packages/sim/src/combat.ts`).
 20. *Decided (2026-12-01):* the diplomacy hub is **hub A, a list of nations with an Intent meter and reasons per neighbour** (mockup `docs/mockups/frontline-v2-diplomacy-mockups.html`). The web-style hub is dropped. Army management, the treaty composer with an AI answer preview and the spy screens follow the same mockups.
 21. *Decided (2026-12-01):* aircraft may fly over any terrain at their ordered altitude; ships may move only on water (water mask in the map pack, `sea.bin.gz`); the starting speed is 1:1 with the speed buttons; the satellite view stays stylised.
+22. *Decided (2026-12-01):* in the battle view (style A) NATO-style counters are the default zoom level; zoomed in far enough (including in the last-stand view) the counters give way to the individual units drawn as figures. The build has three zoom bands: map symbols, counters with echelon marks, individual unit figures.
 
 ## 24. Changes to CLAUDE.md
 
