@@ -41,6 +41,8 @@ export type Command =
   | { type: 'restock'; owner: number; node: number; millions: number }
   /** Standing fall-back threshold for a unit in percent (0 off): when idle with Fuel, Ammo or strength below it, it heads for the nearest depot. */
   | { type: 'fallback'; unit: number; percent: number }
+  /** Emission posture of a unit: 0 Silent (radar off, radio silent, harder to see), 1 Normal, 2 Active (full radar power, easier to find). */
+  | { type: 'emit'; unit: number; posture: number }
   /** Hand a place you hold to another nation for nothing. */
   | { type: 'cede'; owner: number; node: number; to: number }
   /** Set a nation's treasury in millions (starting money and sandbox tuning until the economy arrives). */
@@ -98,6 +100,8 @@ export interface Snapshot {
   depotStock: number[];
   /** Per unit: Ammo and Parts in percent (`sup` is Rations), truck load in points, fall-back threshold (0 off), 1 when it fell back. */
   ammo: Float32Array; parts: Float32Array; cargo: Float32Array; fallback: Uint8Array; fellBack: Uint8Array;
+  /** Per unit: emission posture, link state at the last sweep (LINK_NAMES) and how many contacts it holds that have not reached the nation yet. */
+  emit: Uint8Array; link: Uint8Array; waiting: Uint16Array;
   /** Edges blown so far. */
   blown: number[];
   hash: string;

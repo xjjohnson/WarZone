@@ -17,7 +17,7 @@ export const REP_HOME = 70, REP_ABROAD = 40;
 export const REP_ALL_SEEN = 80, HIDE_MAX = 12, FORMATION_M = 3000;
 export const hideThreshold = (rep: number): number => Math.max(0, ((REP_ALL_SEEN - rep) / REP_ALL_SEEN) * HIDE_MAX);
 /** How hard a unit is to keep quiet: a foot patrol 1, a truck column 3, an armoured column 5, aircraft and ships loud. */
-export const SIZE: Record<number, number> = { 0: 3, 1: 5, 2: 1, 3: 2, 4: 5, 5: 2, 6: 3, 7: 6, 8: 6, 9: 4, 10: 6, 11: 6, 12: 6, 13: 8, 14: 4, 15: 6, 16: 6, 17: 1, 18: 2 };
+export const SIZE: Record<number, number> = { 0: 3, 1: 5, 2: 1, 3: 2, 4: 5, 5: 2, 6: 3, 7: 6, 8: 6, 9: 4, 10: 6, 11: 6, 12: 6, 13: 8, 14: 4, 15: 6, 16: 6, 17: 1, 18: 2, 19: 3, 20: 2, 21: 2 };
 /** Detail of what is reported, by reputation: exact types at REP_IDENTIFY or more, categories at REP_CLASSIFY or more, else blips. Abroad, REP_LOCAL_INTEL or more gives blips. The map shades held states clear at REP_CLEAR or more, hazy at REP_HAZY or more, else grey. */
 export const REP_IDENTIFY = 50, REP_CLASSIFY = 25, REP_LOCAL_INTEL = 60, REP_CLEAR = 75, REP_HAZY = 40;
 /** Stealth units (special forces, submarines) are hidden from ordinary sight, radar and awareness. */

@@ -49,6 +49,9 @@ export const KINDS = [
   { name: 'Transport aircraft', kmh: 800, sight: 8000, cat: 'air', decoy: false, rangeKm: 8000 },
   { name: 'Special forces team', kmh: 6, sight: 3000, cat: 'infantry', decoy: false, rangeKm: Infinity },
   { name: 'Sensor team', kmh: 50, sight: 8000, cat: 'recon', decoy: false, rangeKm: 500 },
+  { name: 'HQ unit', kmh: 60, sight: 3000, cat: 'logistics', decoy: false, rangeKm: 500 },
+  { name: 'Radio relay', kmh: 60, sight: 2000, cat: 'logistics', decoy: false, rangeKm: 500 },
+  { name: 'EW team', kmh: 60, sight: 4000, cat: 'recon', decoy: false, rangeKm: 500 },
 ] as const;
 export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence', 'naval', 'missile'] as const;
 

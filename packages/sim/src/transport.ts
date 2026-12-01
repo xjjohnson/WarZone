@@ -11,8 +11,8 @@ const min = (m: number): number => Math.round((m * 60) / TICK);
 /** Carriers by kind: slots, load and unload time in ticks, and the slots each passenger kind takes (absent = cannot ride). */
 export const CARRIERS: Record<number, { slots: number; load: number; unload: number; takes: Record<number, number> }> = {
   0: { slots: 2, load: min(10), unload: min(5), takes: { 2: 1, 17: 1 } }, // truck column: foot troops and special forces
-  [TRANSPORT_HELI]: { slots: 2, load: min(5), unload: min(5), takes: { 2: 1, 17: 1, 5: 2, 18: 2 } }, // foot troops, special forces, engineers, sensor teams
-  [TRANSPORT_AIR]: { slots: 8, load: min(30), unload: min(30), takes: { 2: 1, 17: 1, 5: 2, 18: 2, 3: 2, 0: 3, 1: 4 } }, // foot, special forces, engineers, sensor teams, recon, trucks, armour
+  [TRANSPORT_HELI]: { slots: 2, load: min(5), unload: min(5), takes: { 2: 1, 17: 1, 5: 2, 18: 2, 20: 2, 21: 2 } }, // foot troops, special forces, engineers, sensor teams, relays, EW teams
+  [TRANSPORT_AIR]: { slots: 8, load: min(30), unload: min(30), takes: { 2: 1, 17: 1, 5: 2, 18: 2, 3: 2, 0: 3, 1: 4, 19: 3, 20: 2, 21: 2 } }, // foot, special forces, engineers, sensor teams, recon, trucks, armour, HQs, relays, EW teams
 };
 /** A unit boards from within this distance of a stopped carrier; unloaded units take the nearest junction within UNLOAD_SNAP_M. */
 export const BOARD_M = 1000, UNLOAD_SNAP_M = 1500;
