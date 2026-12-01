@@ -5,8 +5,8 @@ import type { World } from './index.js';
 const DAY_TICKS = (24 * 3600) / TICK_SECONDS;
 
 function scenario(w: World, tick: number): void {
-  if (tick === 0) for (let i = 0; i < 50; i++) enqueue(w, { type: 'spawn', owner: i % 3, x: w.rng.next() * 100, y: w.rng.next() * 100 });
-  if (tick % 997 === 0 && w.count) enqueue(w, { type: 'move', unit: w.rng.int(w.count), x: w.rng.next() * 100, y: w.rng.next() * 100 });
+  if (tick === 0) for (let i = 0; i < 50; i++) enqueue(w, { type: 'spawn', owner: i % 3, x: w.rng.next() * 2e6, y: w.rng.next() * 2e6 });
+  if (tick % 997 === 0 && w.count) enqueue(w, { type: 'move', unit: w.rng.int(w.count), x: w.rng.next() * 2e6, y: w.rng.next() * 2e6 });
 }
 function run(w: World, ticks: number): void { for (let t = 0; t < ticks; t++) { scenario(w, w.tick); step(w); } }
 

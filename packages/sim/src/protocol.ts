@@ -1,6 +1,6 @@
 /** Messages between the UI and the worker-hosted simulation. The UI never mutates sim state. */
 export type Command =
-  | { type: 'spawn'; owner: number; x: number; y: number }
+  | { type: 'spawn'; owner: number; x: number; y: number; kind?: number }
   | { type: 'move'; unit: number; x: number; y: number }
   /** A unit on the road graph: appears at a node. kind indexes KINDS. */
   | { type: 'spawnAt'; owner: number; node: number; kind: number }
@@ -9,12 +9,21 @@ export type Command =
   /** Demolish a bridge, tunnel or road segment: no unit can use the edge. */
   | { type: 'blow'; edge: number };
 
+import type { Contact } from './sense.js';
+
 export interface Snapshot {
   /** Sim ticks elapsed since game start. */
   tick: number;
   /** Game seconds elapsed (tick * TICK_SECONDS). */
   seconds: number;
+  /** Number of units in this view; the arrays below have one entry per unit (own units, or every unit in the debug view). */
   count: number;
+  /** Unit ids, the values commands use. */
+  id: Int32Array;
+  /** Sight radius in metres per unit (already reduced when standing still); the fog is drawn from these. */
+  sight: Float32Array;
+  /** Enemy units the viewer's sensors know about. */
+  contacts: Contact[];
   /** Positions x0,y0,x1,y1,... (copied, transferable). */
   pos: Float32Array;
   owner: Int32Array;
@@ -31,6 +40,7 @@ export type ToWorker =
   | { kind: 'init'; seed: number; saved?: Uint8Array }
   | { kind: 'command'; command: Command }
   | { kind: 'graph'; bytes: Uint8Array } // the map pack's graph; the worker decodes it and attaches the road network
+  | { kind: 'viewer'; nation: number } // whose view of the world to publish; -1 shows every unit (debug)
   | { kind: 'speed'; ratio: number } // 0 = paused; 1 = true real time
   | { kind: 'save' };
 

@@ -2,7 +2,9 @@
 export { createRng } from './rng.js';
 export type { Rng } from './rng.js';
 export { TICK_SECONDS, createWorld, enqueue, step, hashWorld, snapshot, attachNav, unitPos } from './world.js';
-export { KINDS, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
+export { sense, contactsOf, DETECTED, CLASSIFIED, IDENTIFIED, SENSE_EVERY, FORGET_TICKS, STILL_SIGNATURE } from './sense.js';
+export type { Contact } from './sense.js';
+export { KINDS, CATS, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
 export type { Nav } from './nav.js';
 export type { World } from './world.js';
 export { newClock, ticksDue } from './clock.js';

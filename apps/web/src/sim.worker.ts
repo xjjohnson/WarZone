@@ -7,6 +7,7 @@ import type { FromWorker, ToWorker, World } from '@frontline/sim';
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 let world: World = createWorld(1);
 let ratio = 1;
+let viewer = 0;
 let last = performance.now();
 const clock = newClock();
 const BUDGET_TICKS = 4000;
@@ -20,6 +21,7 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
     attachNav(world, Object.assign(g, { route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
   }
   else if (m.kind === 'command') enqueue(world, m.command);
+  else if (m.kind === 'viewer') viewer = m.nation;
   else if (m.kind === 'speed') ratio = m.ratio;
   else if (m.kind === 'save') { const data = encodeSave(toSave(world)); post({ kind: 'saved', data }, [data.buffer]); }
 };
@@ -29,6 +31,6 @@ setInterval(() => {
   const { ticks, behind } = ticksDue(clock, now - last, ratio, BUDGET_TICKS);
   last = now;
   for (let i = 0; i < ticks; i++) step(world);
-  const s = snapshot(world);
-  post({ kind: 'snapshot', snapshot: s, ratio, behind }, [s.pos.buffer, s.owner.buffer, s.kind.buffer, s.dest.buffer, s.state.buffer, s.node.buffer]);
+  const s = snapshot(world, viewer);
+  post({ kind: 'snapshot', snapshot: s, ratio, behind }, [s.pos.buffer, s.owner.buffer, s.kind.buffer, s.dest.buffer, s.state.buffer, s.node.buffer, s.id.buffer, s.sight.buffer]);
 }, 100);

@@ -1,7 +1,8 @@
 import { createRng, type Rng } from './rng.js';
 import type { Command, Snapshot } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
-import { edgeSpeedMs, pointOnEdge, type Nav } from './nav.js';
+import { edgeSpeedMs, pointOnEdge, KINDS, type Nav } from './nav.js';
+import { sense, SENSE_EVERY, type Contact } from './sense.js';
 
 /** Game seconds per sim tick (design section 4). */
 export const TICK_SECONDS = 6;
@@ -35,6 +36,8 @@ export interface World {
   blown: Set<number>;
   /** The road graph, attached by the host (not saved; the pack checksum is). */
   nav: Nav | null;
+  /** Per nation: what it knows of other nations' units (design 6.1). */
+  contacts: Map<number, Map<number, Contact>>;
   queue: Command[];
 }
 
@@ -44,7 +47,7 @@ export function createWorld(seed: number): World {
     x: new Float32Array(CAP), y: new Float32Array(CAP), tx: new Float32Array(CAP), ty: new Float32Array(CAP),
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
-    routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null,
+    routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
   };
 }
 
@@ -82,7 +85,7 @@ export function step(w: World): void {
   for (const c of w.queue) {
     if (c.type === 'spawn' && w.count < CAP) {
       const i = w.count++;
-      w.x[i] = w.tx[i] = c.x; w.y[i] = w.ty[i] = c.y; w.owner[i] = c.owner;
+      w.x[i] = w.tx[i] = c.x; w.y[i] = w.ty[i] = c.y; w.owner[i] = c.owner; w.kind[i] = c.kind ?? 0;
     } else if (c.type === 'move' && c.unit >= 0 && c.unit < w.count) {
       w.tx[c.unit] = c.x; w.ty[c.unit] = c.y;
     } else if (c.type === 'spawnAt' && w.nav && w.count < CAP && c.node >= 0 && c.node < w.nav.nodeX.length) {
@@ -107,6 +110,7 @@ export function step(w: World): void {
     if (len <= d) { w.x[i] = w.tx[i] as number; w.y[i] = w.ty[i] as number; }
     else { w.x[i] = (w.x[i] as number) + (dx / len) * d; w.y[i] = (w.y[i] as number) + (dy / len) * d; }
   }
+  if (w.tick % SENSE_EVERY === 0) sense(w);
   w.tick++;
 }
 
@@ -124,15 +128,26 @@ export function hashWorld(w: World): string {
   for (const a of [w.x, w.y, w.tx, w.ty, w.owner, w.node, w.dest, w.leg, w.along]) h = fnv1a(new Uint8Array(a.buffer, 0, w.count * 4), h);
   h = fnv1a(Uint8Array.from(w.kind.subarray(0, w.count)), h);
   if (w.blown.size) h = fnv1a(new Uint8Array(Int32Array.from([...w.blown].sort((a, b) => a - b)).buffer), h);
+  for (const [o, book] of w.contacts) { const a: number[] = [o]; for (const c of book.values()) a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level, c.cat, c.kind, c.owner); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   return hex(h);
 }
 
-export function snapshot(w: World): Snapshot {
+/**
+ * What the UI may see. For a nation (`viewer` >= 0) that is its own units in full plus its contact list: enemy units
+ * appear only as far as its sensors have identified them. `viewer` -1 is the debug "all seen" view with every unit.
+ */
+export function snapshot(w: World, viewer = 0): Snapshot {
+  const ids: number[] = [];
+  for (let i = 0; i < w.count; i++) if (viewer < 0 || w.owner[i] === viewer) ids.push(i);
+  const n = ids.length, pick = <T extends { [i: number]: number }>(a: T): number[] => ids.map((i) => a[i] as number);
+  const contacts = viewer < 0 ? [] : [...(w.contacts.get(viewer)?.values() ?? [])].map((c) => ({ ...c }));
   return {
-    tick: w.tick, seconds: w.tick * TICK_SECONDS, count: w.count,
-    pos: Float32Array.from({ length: w.count * 2 }, (_, k) => (k % 2 ? w.y : w.x)[k >> 1] as number),
-    owner: w.owner.slice(0, w.count), kind: w.kind.slice(0, w.count), dest: w.dest.slice(0, w.count), node: w.node.slice(0, w.count),
-    state: Uint8Array.from({ length: w.count }, (_, i) => (w.blocked[i] ? 2 : w.routes[i] ? 1 : 0)),
-    blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),
+    tick: w.tick, seconds: w.tick * TICK_SECONDS, count: n,
+    id: Int32Array.from(ids),
+    pos: Float32Array.from({ length: n * 2 }, (_, k) => (k % 2 ? w.y : w.x)[ids[k >> 1] as number] as number),
+    owner: Int32Array.from(pick(w.owner)), kind: Uint8Array.from(pick(w.kind)), dest: Int32Array.from(pick(w.dest)), node: Int32Array.from(pick(w.node)),
+    state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] ? 1 : 0)),
+    sight: Float32Array.from(ids, (i) => (KINDS[w.kind[i] as number]?.sight ?? 0) * (w.routes[i] ? 1 : 0.6)),
+    contacts, blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),
   };
 }
