@@ -132,3 +132,23 @@ describe('cruise missiles', () => {
     expect(w.str[1]).toBe(100); // the target was spared
   });
 });
+
+describe('ground radar and AWACS', () => {
+  const GROUND_RADAR = 14, AWACS = 15;
+  const sees = (obs: number, dist: number, tgtKind: number): boolean => {
+    const w = createWorld(1);
+    enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: obs });
+    enqueue(w, { type: 'spawn', owner: 1, x: dist, y: 0, kind: tgtKind });
+    run(w, 6);
+    return contactsOf(w, 0).has(1);
+  };
+  it('a ground radar sees aircraft out to 80 km but no ground units', () => {
+    expect(sees(GROUND_RADAR, 70000, BOMBER)).toBe(true);
+    expect(sees(GROUND_RADAR, 90000, BOMBER)).toBe(false);
+    expect(sees(GROUND_RADAR, 10000, 2)).toBe(false);
+  });
+  it('an AWACS sees aircraft out to 300 km, far beyond any ground radar', () => {
+    expect(sees(AWACS, 250000, BOMBER)).toBe(true);
+    expect(sees(AWACS, 350000, BOMBER)).toBe(false);
+  });
+});

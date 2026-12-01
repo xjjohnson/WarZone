@@ -35,6 +35,8 @@ export const KINDS = [
   { name: 'Destroyer', kmh: 60, sight: 15000, cat: 'naval', decoy: false, rangeKm: 6000 },
   { name: 'Submarine', kmh: 35, sight: 6000, cat: 'naval', decoy: false, rangeKm: 12000 },
   { name: 'Cruise missile', kmh: 850, sight: 0, cat: 'missile', decoy: false, rangeKm: 1500 },
+  { name: 'Ground radar', kmh: 0, sight: 80000, cat: 'defence', decoy: false, rangeKm: 0 },
+  { name: 'AWACS', kmh: 750, sight: 300000, cat: 'air', decoy: false, rangeKm: 6000 },
 ] as const;
 export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence', 'naval', 'missile'] as const;
 
@@ -52,17 +54,18 @@ export const isShip = (kind: number): boolean => kind >= PATROL_BOAT && kind <= 
 export const PORT_REACH_M = 20000;
 
 /** Aircraft (design 2.4): they fly straight lines at the altitude they were ordered to (metres above sea level) and never use roads. */
-export const MISSILE = 13;
+export const MISSILE = 13, GROUND_RADAR = 14, AWACS = 15;
 export const TRANSPORT_HELI = 6, FIGHTER = 7, BOMBER = 8, SAM = 9;
 export const AIR: Record<number, { ceilingM: number; hoverM: number }> = {
   [TRANSPORT_HELI]: { ceilingM: 4500, hoverM: 2800 }, // cannot lift off or land above the hover ceiling, thin air
   [FIGHTER]: { ceilingM: 15000, hoverM: Infinity },
   [BOMBER]: { ceilingM: 12000, hoverM: Infinity },
   [MISSILE]: { ceilingM: 3000, hoverM: Infinity },
+  [AWACS]: { ceilingM: 12000, hoverM: Infinity },
 };
 export const isAir = (kind: number): boolean => kind in AIR;
 /** Radars that only look for aircraft: they see nothing on the ground. */
-export const AIR_RADAR = new Set<number>([SAM]);
+export const AIR_RADAR = new Set<number>([SAM, GROUND_RADAR, AWACS]);
 /** Elevation of the nearest graph node within `maxM` metres, 0 when there is none (open ground: used for lift-off checks). */
 export function groundNear(n: Nav, x: number, y: number, maxM = 15000): number {
   if (!n.nodeElev) return 0;

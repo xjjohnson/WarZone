@@ -4,7 +4,7 @@ export type { Rng } from './rng.js';
 export { TICK_SECONDS, createWorld, enqueue, step, hashWorld, snapshot, attachNav, unitPos } from './world.js';
 export { sense, contactsOf, DETECTED, CLASSIFIED, IDENTIFIED, SENSE_EVERY, FORGET_TICKS, STILL_SIGNATURE } from './sense.js';
 export type { Contact } from './sense.js';
-export { KINDS, CATS, AIR, isAir, groundNear, MISSILE, TRANSPORT_HELI, FIGHTER, BOMBER, SAM, PATROL_BOAT, DESTROYER, SUBMARINE, isShip, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
+export { KINDS, CATS, AIR, isAir, groundNear, MISSILE, GROUND_RADAR, AWACS, TRANSPORT_HELI, FIGHTER, BOMBER, SAM, PATROL_BOAT, DESTROYER, SUBMARINE, isShip, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
 export type { Nav, SeaNav } from './nav.js';
 export type { World } from './world.js';
 export { newClock, ticksDue } from './clock.js';
