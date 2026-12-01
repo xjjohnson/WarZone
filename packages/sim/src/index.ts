@@ -1,7 +1,10 @@
 // Frontline V2 simulation core. Pure TypeScript: no DOM, no Node-only APIs, deterministic, runs in a worker.
-// Chunk 0.3 builds the kernel here (fixed-step loop, typed-array state, commands and snapshots).
 export { createRng } from './rng.js';
 export type { Rng } from './rng.js';
-
-/** Game seconds per sim tick (design section 4). */
-export const TICK_SECONDS = 6;
+export { TICK_SECONDS, createWorld, enqueue, step, hashWorld, snapshot } from './world.js';
+export type { World } from './world.js';
+export { newClock, ticksDue } from './clock.js';
+export type { Clock } from './clock.js';
+export { SAVE_V, MIGRATE, toSave, fromSave, saveWhy, encodeSave, decodeSave } from './save.js';
+export type { SaveData } from './save.js';
+export type { Command, Snapshot, ToWorker, FromWorker } from './protocol.js';
