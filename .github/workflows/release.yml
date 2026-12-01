@@ -55,6 +55,8 @@ jobs:
             mkdir -p apps/web/public/packs
             tar -xzf "$RUNNER_TEMP/pilot-pack.tar.gz" -C apps/web/public/packs
             mv apps/web/public/packs/pilot apps/web/public/packs/pilot-osm
+            # the host does not compress .bin files; ship the graph gzipped (the viewer unpacks it)
+            gzip -9 apps/web/public/packs/pilot-osm/graph.bin
             echo "Using map pack $tag"
           else
             echo "No OSM map pack yet; the prototype pack is used."

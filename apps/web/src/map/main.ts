@@ -1,6 +1,7 @@
 import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph } from '@frontline/data';
+import { gunzipSync } from 'fflate';
 import { loadTerrain, paintRelief, type TerrainMeta } from './terrain.js';
 import { findRoute, type Route } from './route.js';
 
@@ -12,27 +13,66 @@ const canvas = $<HTMLCanvasElement>('map'), ctx = canvas.getContext('2d') as Can
 interface Manifest { bounds: [number, number, number, number]; terrain: TerrainMeta; overlay: string; attribution: string; graph: { file: string } }
 interface Overlay { borders: number[][]; states: { postal: string; name: string; x: number; y: number }[] }
 
+/** The OSM pack ships graph.bin.gz (the host does not compress .bin files); the prototype pack ships plain graph.bin. */
+async function loadGraphBytes(): Promise<Uint8Array> {
+  const z = await fetch(PACK + 'graph.bin.gz').catch(() => null);
+  if (z?.ok && !(z.headers.get('content-type') ?? '').includes('html')) return gunzipSync(new Uint8Array(await z.arrayBuffer()));
+  const r = await fetch(PACK + 'graph.bin');
+  return new Uint8Array(await r.arrayBuffer());
+}
 const [man, overlay, gbytes] = await Promise.all([
   fetch(PACK + 'pack.json').then((r) => r.json() as Promise<Manifest>),
   fetch(PACK + 'overlay.json').then((r) => r.json() as Promise<Overlay>),
-  fetch(PACK + 'graph.bin').then((r) => r.arrayBuffer()),
+  loadGraphBytes(),
 ]);
 const t0 = performance.now();
-const g: Graph = decodeGraph(new Uint8Array(gbytes));
+const g: Graph = decodeGraph(gbytes);
 const adj = buildAdjacency(g);
 const loadMs = Math.round(performance.now() - t0);
 const relief = paintRelief(man.terrain, await loadTerrain(PACK, man.terrain));
 $('attr').textContent = man.attribution;
 $('stats').textContent = `${PACK.includes('osm') ? 'OpenStreetMap data' : 'Prototype data'}: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms`;
 
-// edge bounding boxes, so drawing and tapping skip everything off screen (the OSM pack has many more roads)
+// Edge index, built once: bounding boxes, edges grouped by road class, and a coarse grid so drawing and tapping only
+// touch the roads near the screen (the OSM pack has hundreds of thousands of segments).
 const eb = new Float32Array(g.header.edges * 4);
 for (let e = 0; e < g.header.edges; e++) {
   let x0 = 1e12, y0 = 1e12, x1 = -1e12, y1 = -1e12;
   for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = g.shapeX[k] as number, y = g.shapeY[k] as number; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   eb.set([x0, y0, x1, y1], e * 4);
 }
+const GRID = 40000; // metres per cell
+const gx0 = man.bounds[0] - 1000, gy0 = man.bounds[1] - 1000;
+const gw = Math.ceil((man.bounds[2] - gx0 + 1000) / GRID), gh = Math.ceil((man.bounds[3] - gy0 + 1000) / GRID);
+/** cell -> edge ids, one index per road class. Edges that span many cells are listed in each. */
+const cells: Uint32Array[][] = [];
+{
+  const lists: number[][][] = [0, 1, 2, 3, 4].map(() => Array.from({ length: gw * gh }, () => []));
+  for (let e = 0; e < g.header.edges; e++) {
+    const cx0 = Math.max(0, Math.floor(((eb[e * 4] as number) - gx0) / GRID)), cx1 = Math.min(gw - 1, Math.floor(((eb[e * 4 + 2] as number) - gx0) / GRID));
+    const cy0 = Math.max(0, Math.floor(((eb[e * 4 + 1] as number) - gy0) / GRID)), cy1 = Math.min(gh - 1, Math.floor(((eb[e * 4 + 3] as number) - gy0) / GRID));
+    const L = lists[g.edgeClass[e] as number] as number[][];
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) (L[cy * gw + cx] as number[]).push(e);
+  }
+  for (const L of lists) cells.push(L.map((a) => Uint32Array.from(a)));
+}
+const seen = new Uint32Array(g.header.edges);
+let stamp = 0;
+/** Calls fn for each edge of the class that may be on screen (once each). */
+function eachVisible(cls: number, fn: (e: number) => void): void {
+  stamp++;
+  const wx0 = cam.cx - W / 2 / cam.scale, wx1 = cam.cx + W / 2 / cam.scale, wy0 = cam.cy - H / 2 / cam.scale, wy1 = cam.cy + H / 2 / cam.scale;
+  const cx0 = Math.max(0, Math.floor((wx0 - gx0) / GRID)), cx1 = Math.min(gw - 1, Math.floor((wx1 - gx0) / GRID));
+  const cy0 = Math.max(0, Math.floor((wy0 - gy0) / GRID)), cy1 = Math.min(gh - 1, Math.floor((wy1 - gy0) / GRID));
+  const L = cells[cls] as Uint32Array[];
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    const a = L[cy * gw + cx] as Uint32Array;
+    for (let i = 0; i < a.length; i++) { const e = a[i] as number; if (seen[e] === stamp) continue; seen[e] = stamp; if (onScreen(e)) fn(e); }
+  }
+}
 const onScreen = (e: number): boolean => X(eb[e * 4 + 2] as number) > -10 && X(eb[e * 4] as number) < W + 10 && Y(eb[e * 4 + 1] as number) > -10 && Y(eb[e * 4 + 3] as number) < H + 10;
+// places (everything that is not a plain junction), sorted once by population for label priority
+const placeOrder = [...Array(g.header.nodes).keys()].filter((i) => g.nodeKind[i] !== NODE_KIND.junction).sort((a, b) => (g.nodePop[b] as number) - (g.nodePop[a] as number));
 
 // ---------- camera ----------
 const cam = { cx: 0, cy: 0, scale: 1 };
@@ -85,15 +125,13 @@ function draw(): void {
   for (const b of overlay.borders) { ctx.beginPath(); for (let i = 0; i < b.length; i += 2) { const x = X(b[i] as number), y = Y(b[i + 1] as number); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); }
   ctx.setLineDash([]);
   // roads, minor first
-  const buckets: number[][] = [[], [], [], [], []];
-  for (let e = 0; e < g.header.edges; e++) (buckets[g.edgeClass[e] as number] as number[]).push(e);
   for (const cls of [EDGE_CLASS.access, EDGE_CLASS.state, EDGE_CLASS.ferry, EDGE_CLASS.highway, EDGE_CLASS.interstate]) {
     const st = CLASS_STYLE[cls] as { w: number; col: string; minZ: number };
     if (z < st.minZ) continue;
     ctx.strokeStyle = st.col; ctx.lineWidth = st.w * Math.min(1.8, Math.max(0.7, Math.sqrt(z) * 0.8)); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.setLineDash(cls === EDGE_CLASS.ferry ? [5, 4] : []);
     ctx.beginPath();
-    for (const e of buckets[cls] as number[]) { if (!onScreen(e)) continue; for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } }
+    eachVisible(cls, (e) => { for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } });
     ctx.stroke();
   }
   ctx.setLineDash([]);
@@ -105,8 +143,7 @@ function draw(): void {
   ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif';
   const placed: [number, number, number, number][] = [];
   const free = (x: number, y: number, w: number): boolean => !placed.some(([a, b, c, d]) => x - w / 2 < c && x + w / 2 > a && y - 8 < d && y + 8 > b);
-  const order = [...Array(g.header.nodes).keys()].filter((i) => g.nodeKind[i] !== NODE_KIND.junction).sort((a, b) => (g.nodePop[b] as number) - (g.nodePop[a] as number));
-  for (const i of order) {
+  for (const i of placeOrder) {
     const x = X(g.nodeX[i] as number), y = Y(g.nodeY[i] as number);
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     const kind = g.nodeKind[i] as number, pop = g.nodePop[i] as number;
@@ -157,9 +194,9 @@ function zoomAt(sx: number, sy: number, f: number): void {
 // ---------- selection ----------
 function tap(sx: number, sy: number): void {
   let bestN = -1, bd = 26;
-  for (let i = 0; i < g.header.nodes; i++) {
+  const cand = zoomF() < 4 ? placeOrder : [...Array(g.header.nodes).keys()];
+  for (const i of cand) {
     const k = g.nodeKind[i] as number;
-    if (k === NODE_KIND.junction && zoomF() < 4) continue;
     if (k === NODE_KIND.town && zoomF() < 1.4) continue;
     if (k === NODE_KIND.airfield && zoomF() < 2 || k === NODE_KIND.port && zoomF() < 1.5 || k === NODE_KIND.pass && zoomF() < 1.2) continue;
     const d = Math.hypot(X(g.nodeX[i] as number) - sx, Y(g.nodeY[i] as number) - sy);
@@ -173,14 +210,15 @@ function tap(sx: number, sy: number): void {
   selNode = bestN; selEdge = -1;
   if (bestN < 0) {
     let be = -1, bed = 14;
-    for (let e = 0; e < g.header.edges; e++) {
-      if ((g.edgeClass[e] as number) === EDGE_CLASS.access && zoomF() < 3.5) continue;
-      if (zoomF() < (CLASS_STYLE[g.edgeClass[e] as number] as { minZ: number }).minZ || !onScreen(e)) continue;
+    for (let cls = 0; cls < 5; cls++) {
+      if (zoomF() < (CLASS_STYLE[cls] as { minZ: number }).minZ) continue;
+      eachVisible(cls, (e) => {
       for (let k = g.edgeShapeStart[e] as number; k + 1 < (g.edgeShapeStart[e + 1] as number); k++) {
         const ax = X(g.shapeX[k] as number), ay = Y(g.shapeY[k] as number), bx = X(g.shapeX[k + 1] as number), by = Y(g.shapeY[k + 1] as number);
         const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((sx - ax) * vx + (sy - ay) * vy) / L2));
         const d = Math.hypot(sx - (ax + vx * t), sy - (ay + vy * t)); if (d < bed) { bed = d; be = e; }
       }
+      });
     }
     selEdge = be;
   }
@@ -212,4 +250,4 @@ document.querySelectorAll<HTMLButtonElement>('#views button[data-v]').forEach((b
 $('route').addEventListener('click', () => { routeMode = !routeMode; $('route').classList.toggle('on', routeMode); routeFrom = -1; route = null; if (routeMode) showCard('<h3>Route</h3><span class="k">Tap two places to see the road distance and drive time.</span>'); else $('card').hidden = true; dirty = true; });
 $('fit').addEventListener('click', () => { fit(); dirty = true; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { dirty = true; });
-(window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; } };
+(window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; }, drawNow: () => { const t = performance.now(); draw(); return performance.now() - t; }, fit, clampCam };
