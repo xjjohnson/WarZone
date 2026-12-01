@@ -19,5 +19,7 @@ jobs:
     steps:
       - name: Enable auto-merge
         env:
-          GH_TOKEN: ${{ github.token }}
+          # A personal access token (repo secret AUTOMERGE_TOKEN, Contents and Pull requests: read and write) makes the merge count as a
+          # user push, so the release and Pages workflow starts. Without it the built-in token merges, and nothing deploys by itself.
+          GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN || github.token }}
         run: gh pr merge --auto --squash "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}"

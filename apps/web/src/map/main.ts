@@ -22,23 +22,30 @@ const adj = buildAdjacency(g);
 const loadMs = Math.round(performance.now() - t0);
 const relief = paintRelief(man.terrain, await loadTerrain(PACK, man.terrain));
 $('attr').textContent = man.attribution;
-$('stats').textContent = `${g.header.nodes} nodes, ${g.header.edges} edges, decoded in ${loadMs} ms`;
+$('stats').textContent = `Prototype data: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms`;
 
 // ---------- camera ----------
 const cam = { cx: 0, cy: 0, scale: 1 };
-let W = 0, H = 0, dpr = 1, fitScale = 1;
+let W = 0, H = 0, dpr = 1, fitScale = 1, coverScale = 1;
 const [bx0, by0, bx1, by1] = man.bounds;
 function resize(): void {
   dpr = Math.min(devicePixelRatio, 3); W = innerWidth; H = innerHeight;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   fitScale = Math.min(W / (bx1 - bx0), H / (by1 - by0)) * 0.98;
+  coverScale = Math.max(W / (bx1 - bx0), H / (by1 - by0)) * 1.02;
 }
-function fit(): void { cam.cx = (bx0 + bx1) / 2; cam.cy = (by0 + by1) / 2; cam.scale = fitScale; }
-addEventListener('resize', () => { resize(); dirty = true; });
+function fit(): void { cam.cx = (bx0 + bx1) / 2; cam.cy = (by0 + by1) / 2; cam.scale = coverScale; clampCam(); }
+/** Keep the view over the data: no panning out into empty space. */
+function clampCam(): void {
+  const hw = W / 2 / cam.scale, hh = H / 2 / cam.scale;
+  cam.cx = bx1 - bx0 <= 2 * hw ? (bx0 + bx1) / 2 : Math.max(bx0 + hw, Math.min(bx1 - hw, cam.cx));
+  cam.cy = by1 - by0 <= 2 * hh ? (by0 + by1) / 2 : Math.max(by0 + hh, Math.min(by1 - hh, cam.cy));
+}
+addEventListener('resize', () => { resize(); clampCam(); dirty = true; });
 resize(); fit();
 const X = (x: number): number => (x - cam.cx) * cam.scale + W / 2;
 const Y = (y: number): number => H / 2 - (y - cam.cy) * cam.scale;
-const zoomF = (): number => cam.scale / fitScale;
+const zoomF = (): number => cam.scale / coverScale;
 
 // ---------- state ----------
 let view: 'terrain' | 'dash' = 'terrain';
@@ -86,7 +93,8 @@ function draw(): void {
   if (z < 2.2) { ctx.font = '600 15px "Barlow Semi Condensed", system-ui, sans-serif'; for (const s of overlay.states) label(s.name.toUpperCase(), X(s.x), Y(s.y), 0.65); }
   // nodes
   ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif';
-  const labelled: [number, number][] = [];
+  const placed: [number, number, number, number][] = [];
+  const free = (x: number, y: number, w: number): boolean => !placed.some(([a, b, c, d]) => x - w / 2 < c && x + w / 2 > a && y - 8 < d && y + 8 > b);
   const order = [...Array(g.header.nodes).keys()].filter((i) => g.nodeKind[i] !== NODE_KIND.junction).sort((a, b) => (g.nodePop[b] as number) - (g.nodePop[a] as number));
   for (const i of order) {
     const x = X(g.nodeX[i] as number), y = Y(g.nodeY[i] as number);
@@ -103,7 +111,7 @@ function draw(): void {
     }
     const nm = g.header.names[g.nodeName[i] as number] as string;
     const showLabel = nm && (kind === NODE_KIND.city || (kind === NODE_KIND.town && z > (pop > 50000 ? 1.8 : 3)) || (kind === NODE_KIND.pass && z > 2.2) || ((kind === NODE_KIND.port || kind === NODE_KIND.airfield) && z > 3.5));
-    if (showLabel && !labelled.some(([lx, ly]) => Math.abs(lx - x) < 70 && Math.abs(ly - y) < 14)) { label(nm, x, y - 12, 1); labelled.push([x, y]); }
+    if (showLabel) { const w = ctx.measureText(nm).width + 6; if (free(x, y - 12, w)) { label(nm, x, y - 12, 1); placed.push([x - w / 2, y - 20, x + w / 2, y - 4]); } }
     if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
   }
   if (routeFrom >= 0) { const x = X(g.nodeX[routeFrom] as number), y = Y(g.nodeY[routeFrom] as number); ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
@@ -126,14 +134,14 @@ canvas.addEventListener('pointermove', (e) => {
   if (pts.size === 2) {
     const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
     const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d;
-  } else { cam.cx -= dx / cam.scale; cam.cy += dy / cam.scale; dirty = true; }
+  } else { cam.cx -= dx / cam.scale; cam.cy += dy / cam.scale; clampCam(); dirty = true; }
 });
 const up = (e: PointerEvent): void => { const had = pts.has(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (had && pts.size === 0 && moved < 8 && performance.now() - downAt < 600) tap(e.clientX, e.clientY); };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = 0; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomAt(sx: number, sy: number, f: number): void {
-  const ns = Math.max(fitScale * 0.8, Math.min(fitScale * 40, cam.scale * f)), wx = (sx - W / 2) / cam.scale + cam.cx, wy = cam.cy - (sy - H / 2) / cam.scale;
-  cam.scale = ns; cam.cx = wx - (sx - W / 2) / ns; cam.cy = wy + (sy - H / 2) / ns; dirty = true;
+  const ns = Math.max(fitScale, Math.min(fitScale * 40, cam.scale * f)), wx = (sx - W / 2) / cam.scale + cam.cx, wy = cam.cy - (sy - H / 2) / cam.scale;
+  cam.scale = ns; cam.cx = wx - (sx - W / 2) / ns; cam.cy = wy + (sy - H / 2) / ns; clampCam(); dirty = true;
 }
 
 // ---------- selection ----------
