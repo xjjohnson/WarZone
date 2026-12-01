@@ -1035,6 +1035,8 @@ Acceptance: catch chance matches the formula over 1,000 trials; exposed decoys r
 
 ### Phase 6: Interface and onboarding (M4 to M5)
 
+**6.0 Battlefield view (done 2026-12-01).** `/battle.html` runs a skirmish on a practice range in style A with the three zoom bands (map symbols, counters with echelon marks, unit figures with health bars), tap to select, tap to move across country (`maneuver`, 40% of road speed), Select all, Stop, minimap, objective banner, fire tracers, fog from own sight and a battle report from the sim's battle events. Next: open it from a contact on the real map ("Zoom to battle"), with that place's roads and relief.
+
 **6.1 Command interface.** Selection, standing postures, hands-on orders, army splitting and merging, route and ETA, time controls and auto-slow, alerts and inbox.
 Acceptance: every order type is reachable in at most three taps from the map; playtest script runs without a dead end; works at 390 px.
 
