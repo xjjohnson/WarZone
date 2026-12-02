@@ -17,7 +17,7 @@ import { nearAirfield } from './transport.js';
 import { productionTick, STRUCTURES, buildWhy, trainWhy, startBuild, queueUnit, cancelUnit } from './production.js';
 import { missionTick, skipMission, measure, type Missions } from './missions.js';
 import { marketTick, tradeWhy, trade, newIndex } from './market.js';
-import { type FieldWork, worksTick, workWhy, startWork, cancelWork, workSenses } from './fieldworks.js';
+import { type FieldWork, worksTick, workWhy, startWork, cancelWork } from './fieldworks.js';
 import { eyesOf, heardPosts, SURFACE_SHARE } from './vision.js';
 import { researchTick, researchWhy, startResearch, researchRate, fxOf, type Research } from './research.js';
 import { economyTick, dormant, readinessWhy, setReadiness, ledgerOf, READY_BURN, TAX_RATES } from './economy.js';

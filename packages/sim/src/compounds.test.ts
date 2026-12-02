@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import { createWorld, enqueue, step, attachNav, hashWorld, toSave, fromSave, encodeSave, decodeSave, snapshot, type World } from './index.js';
 import { TOWER, BUNKER, DEPOT, UNIVERSITY, STRATCOM, STRUCTURES, buildWhy, buildCost, buildHours, unitTicks, maxLevel, hosts } from './production.js';
-import { compoundTick, compoundsOf, capitalOf, START_COMPOUNDS, START_BASES, promoteWhy, grantCompound, REBUILD_PER_TICK } from './places.js';
+import { compoundTick, compoundsOf, capitalOf, START_COMPOUNDS, START_BASES, promoteWhy, REBUILD_PER_TICK } from './places.js';
 import { sizeOf } from './layout.js';
 import { researchRate } from './research.js';
 
