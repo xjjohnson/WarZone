@@ -5,14 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07182B">
 <title>Frontline compound</title>
+<style>html, body { margin: 0; height: 100%; background: #11161c; font: 15px system-ui, sans-serif; color: #e8edf2; } #again { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; } #again button { min-height: 48px; padding: 0 18px; font: inherit; border-radius: 12px; border: 1px solid #5aa2ff; background: none; color: #5aa2ff; }</style>
 </head>
 <body class="citybody">
-<canvas id="cv"></canvas>
-<div id="top"><b id="title">Capital compound</b> <span id="funds"></span><a id="back" href="./">Back</a></div>
-<div id="hint">Pick a structure below, drag it onto the grid, then confirm.</div>
-<div id="pair" hidden><button id="ok" class="hex ok" aria-label="Confirm">&#10003;</button><button id="no" class="hex no" aria-label="Cancel">&#10005;</button></div>
-<div id="bar"></div>
-<div id="tools"><button id="edit">Edit</button><button id="hour">+1 h</button><button id="hit">Shell</button></div>
+<div id="again" hidden><span>Back on the practice page.</span><button id="reopen">Enter the compound</button><a href="./" style="color:#9aa7b4">Home</a></div>
 <script type="module" src="./src/city/main.ts"></script>
 </body>
 </html>

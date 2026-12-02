@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
-import { Art, TW, TH, footOf } from './art.js';
+import { Art, TW, TH, footOf, LOOKS } from './art.js';
 
 // The compound scene (design 16.7, 17.5a, chunk 4B.2): a tilted tile world drawn with PixiJS. It shows what the sim's
 // snapshot says (grid size, placed items, build site) and reports what the player does (place, move, tap). It never
@@ -13,6 +13,8 @@ export interface SceneHooks {
   onConfirm(s: number, index: number, x: number, y: number): void;
   /** A placed structure was tapped (no ghost active). */
   onTap(index: number, item: ViewItem): void;
+  /** The bare ground (or the wall) was tapped with no ghost active. */
+  onGround?(): void;
   /** Ghost state changed (for the host's hints). */
   onGhost?(valid: boolean, s: number, x: number, y: number): void;
 }
@@ -36,6 +38,7 @@ export class CityScene {
   private pointers = new Map<number, { x: number; y: number }>();
   private moved = 0; private pinch = 0; private dragGhost = false;
   private dark = false;
+  private selected = -1;
   /** Screen position (CSS pixels, relative to the canvas) of the ghost's top, for the host's confirm and cancel buttons; null when no ghost. */
   ghostAnchor: [number, number] | null = null;
   onFrame?: () => void;
@@ -58,10 +61,10 @@ export class CityScene {
   resize(w: number, h: number): void { this.W = w; this.H = h; this.app.renderer.resize(w, h); this.fit(); this.render(); }
   /** Camera bounds: the compound plus a margin, and zoom between 0.5x and 2.5x of the fit. */
   private bounds(): { x0: number; x1: number; y0: number; y1: number } {
-    const n = Math.max(1, this.view.size), pts = [iso(0, 0), iso(n, 0), iso(n, n), iso(0, n)], m = 80;
+    const n = Math.max(1, this.view.size), pts = [iso(0, 0), iso(n, 0), iso(n, n), iso(0, n)], m = 50;
     return { x0: Math.min(...pts.map((p) => p[0])) - m, x1: Math.max(...pts.map((p) => p[0])) + m, y0: Math.min(...pts.map((p) => p[1])) - m - 40, y1: Math.max(...pts.map((p) => p[1])) + m };
   }
-  private fitScale(): number { const b = this.bounds(); return Math.min(this.W / (b.x1 - b.x0 - 100), this.H * 0.8 / (b.y1 - b.y0)); }
+  private fitScale(): number { const b = this.bounds(); return Math.min(this.W / (b.x1 - b.x0), this.H * 0.8 / (b.y1 - b.y0)); }
   fit(): void { const b = this.bounds(); this.scale = this.fitScale(); this.cx = (b.x0 + b.x1) / 2; this.cy = (b.y0 + b.y1) / 2; }
   private clamp(): void {
     const b = this.bounds(), f = this.fitScale();
@@ -102,13 +105,17 @@ export class CityScene {
     const wasDrag = this.dragGhost; this.dragGhost = false;
     if (this.moved > 6 || wasDrag) return;
     if (this.ghost) { this.putGhost(p.x, p.y); return; } // a tap on the ground moves the ghost there
-    const i = this.hit(p.x, p.y); if (i >= 0) this.hooks.onTap(i, this.view.items[i] as ViewItem);
+    const i = this.hit(p.x, p.y); if (i >= 0) this.hooks.onTap(i, this.view.items[i] as ViewItem); else this.hooks.onGround?.();
   }
   /** The placed item whose drawn sprite is under the point (front-most first). */
   private hit(sx: number, sy: number): number {
     const [wx, wy] = this.toWorld(sx, sy);
     let best = -1, bz = -1e9;
-    this.sprites.forEach((sp, i) => { if (sp.visible && sp.zIndex > bz) { const b = sp.getLocalBounds(); const lx = (wx - sp.x) / sp.scale.x + sp.anchor.x * sp.texture.width, ly = (wy - sp.y) / sp.scale.y + sp.anchor.y * sp.texture.height; if (lx >= b.minX && lx <= b.maxX && ly >= b.minY && ly <= b.maxY && this.view.items[i]!.hp > -1) { best = i; bz = sp.zIndex; } } });
+    this.sprites.forEach((sp, i) => {
+      if (!sp.visible || sp.zIndex <= bz || this.view.items[i]!.hp <= -1) return;
+      const tw = sp.texture.width, th = sp.texture.height, lx = (wx - sp.x) / sp.scale.x, ly = (wy - sp.y) / sp.scale.y; // relative to the anchor point
+      if (lx >= -sp.anchor.x * tw && lx <= (1 - sp.anchor.x) * tw && ly >= -sp.anchor.y * th && ly <= (1 - sp.anchor.y) * th) { best = i; bz = sp.zIndex; }
+    });
     return best;
   }
 
@@ -141,9 +148,15 @@ export class CityScene {
     this.syncSprites();
   }
 
+  /** Highlight one placed item (-1 for none). */
+  setSelected(i: number): void { this.selected = i; this.render(); }
+  /** Screen point (CSS pixels, canvas-relative) just above a placed item, for radial menus and bubbles. */
+  anchorOf(s: number, x: number, y: number): [number, number] {
+    const [w, h] = footOf(s), p = this.toScreen(...iso(x + w / 2, y + h / 2)); return [p[0], p[1] - ((LOOKS[s]?.height ?? 20) + 6) * this.scale];
+  }
   // ---------- drawing ----------
   setView(v: CompoundView): void {
-    const resized = v.size !== this.view.size; this.view = v;
+    const resized = v.size !== this.view.size; this.view = v; if (this.selected >= v.items.length) this.selected = -1;
     if (resized) { this.fit(); this.drawGround(); }
     this.syncSprites(); if (this.ghost) this.refreshGhost(); this.render();
   }
@@ -182,7 +195,16 @@ export class CityScene {
   private drawOverlay(): void {
     const o = this.overlay; o.clear();
     const site = this.view.site;
-    if (site) { const [w, h] = footOf(site[0]); POLY(o, diamond(site[1], site[2], w, h)).fill({ color: 0xe0a030, alpha: 0.35 }); POLY(o, diamond(site[1], site[2], w, h)).stroke({ width: 2, color: 0xe0a030 }); }
+    if (site) { // scaffold: an amber footprint with corner posts and cross braces
+      const [w, h] = footOf(site[0]), [sx, sy] = [site[1], site[2]], H = 22, q = diamond(sx, sy, w, h);
+      POLY(o, q).fill({ color: 0xe0a030, alpha: 0.3 }); POLY(o, q).stroke({ width: 2, color: 0xe0a030 });
+      for (const [px, py] of q) { o.moveTo(px, py).lineTo(px, py - H); }
+      o.moveTo(q[0]![0], q[0]![1] - H).lineTo(q[1]![0], q[1]![1] - H).lineTo(q[2]![0], q[2]![1] - H).lineTo(q[3]![0], q[3]![1] - H).lineTo(q[0]![0], q[0]![1] - H);
+      o.moveTo(q[3]![0], q[3]![1]).lineTo(q[2]![0], q[2]![1] - H).moveTo(q[2]![0], q[2]![1]).lineTo(q[1]![0], q[1]![1] - H);
+      o.stroke({ width: 1.5, color: 0xe0a030, alpha: 0.9 });
+    }
+    const sel = this.selected >= 0 ? this.view.items[this.selected] : undefined;
+    if (sel && !this.ghost) { const [w, h] = footOf(sel.s); POLY(o, diamond(sel.x, sel.y, w, h)).fill({ color: 0xffffff, alpha: 0.18 }); POLY(o, diamond(sel.x, sel.y, w, h)).stroke({ width: 3, color: 0xffffff, alpha: 0.9 }); }
     const g = this.ghost; if (!g) { this.ghostAnchor = null; return; }
     const [w, h] = footOf(g.s), col = g.valid ? 0x35d07a : 0xe04b4b;
     POLY(o, diamond(g.x, g.y, w, h)).fill({ color: col, alpha: 0.35 }); POLY(o, diamond(g.x, g.y, w, h)).stroke({ width: 3, color: col });

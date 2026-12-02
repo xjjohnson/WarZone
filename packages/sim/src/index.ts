@@ -29,6 +29,7 @@ export { RESERVE, READY, ALERT, COMBAT, READINESS, READY_UPKEEP, READY_SIGNATURE
 export type { Ledger } from './economy.js';
 export { STRUCTURES, OILWELL, MOVE_COST, maxLevel, UNI_RP, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD, STRATCOM, UNIVERSITY, EMBASSY, INTELAGENCY, SILO, NEEDS, BUILD_HOURS, MAX_LEVEL, QUEUE_MAX, PROD_EVERY, hosts, levelOf, buildCost, buildHours, unitCost, unitTicks, financeMul, buildWhy, trainWhy } from './production.js';
 export type { Structure } from './production.js';
+export { placeOfView, buildWhyView, trainWhyView, trainHoursView, fitsView } from './viewrules.js';
 export { BRANCHES, TECHS, CORE_RP, LAB_RP, fxOf, kindUnlocked, unlockedFor, researchWhy, researchRate } from './research.js';
 export type { Tech, Research } from './research.js';
 export { MISSION_KINDS, MISSION_MAX } from './missions.js';

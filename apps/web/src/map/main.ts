@@ -358,6 +358,8 @@ $('card').addEventListener('click', (e) => {
     else showCard(researchHtml(), -1, researchActs());
     return;
   }
+  const en = (e.target as HTMLElement).closest<HTMLElement>('[data-enter]');
+  if (en) { void openCity(Number(en.dataset['enter'])); return; }
   const sb = (e.target as HTMLElement).closest<HTMLElement>('[data-struct]');
   if (sb) { const [n, k] = (sb.dataset['struct'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'build', owner: 0, node: n as number, structure: k as number } }); setTimeout(() => placeCard(n as number), 400); return; }
   const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-train]');
@@ -404,12 +406,34 @@ const post = (m: ToWorker): void => { sim?.postMessage(m); };
 const seenReports = new Set<string>();
 let toastTimer = 0;
 function toast(text: string): void { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true; }, 4000); }
+/** The compound view (4B.3) opens over the map from the worker's snapshots and sends its commands to the worker. */
+let cityView: import('../city/view.js').CityView | null = null;
+async function openCity(node: number): Promise<void> {
+  if (cityView || !snap) return;
+  $('card').hidden = true; cardFor = -1;
+  const { CityView } = await import('../city/view.js');
+  const host: import('../city/view.js').CityHost = {
+    state: () => ({ funds: (snap as Snapshot).funds, industry: (snap as Snapshot).industry, done: (snap as Snapshot).research.done, occupied: (n) => placeInfo(snap as Snapshot, n)?.occ === 1 }),
+    tier: placeTierOf, name: placeName, cmd: (command) => post({ kind: 'command', command }),
+    unitsAt: (n) => { const s = snap as Snapshot; let t = 0; for (let i = 0; i < s.count; i++) if (s.node[i] === n && s.owner[i] === 0) t++; return t; },
+    deploy: (n) => { cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 40); clampCam(); selNode = n; dirty = true; },
+    onExit: () => { cityView = null; dirty = true; },
+    dark: matchMedia('(prefers-color-scheme: dark)').matches,
+  };
+  cityView = new CityView(host);
+  await cityView.open(node);
+}
+/** Test hook: hold a named city's state, give money, run game hours and open its compound. */
+(window as unknown as { __dbg: unknown }).__dbg = {
+  snap: () => snap, openCity,
+  prepare(name: string, hours: number): number { for (let i = 0; i < g.header.nodes; i++) if (g.nodeKind[i] === NODE_KIND.city && g.header.names[g.nodeName[i] as number] === name) { startSim(); post({ kind: 'command', command: { type: 'hold', owner: 0, state: g.nodeState[i] as number, held: true } }); post({ kind: 'command', command: { type: 'funds', owner: 0, value: START_FUNDS } }); for (let k = 0; k < hours; k++) post({ kind: 'advance', ticks: 600 }); return i; } return -1; },
+};
 function startSim(): void {
   if (sim) return;
   sim = new Worker(new URL('../sim.worker.ts', import.meta.url), { type: 'module' });
   sim.onmessage = (ev: MessageEvent<FromWorker>): void => {
     if (ev.data.kind !== 'snapshot') return;
-    snap = ev.data.snapshot; dirty = true;
+    snap = ev.data.snapshot; dirty = true; cityView?.update();
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (cardFor >= PLACE_CARD && !$('card').hidden) placeCard(cardFor - PLACE_CARD);
     else if (cardFor >= 0 && !$('card').hidden) { const i = snap.id.indexOf(cardFor); if (i >= 0) unitCard(i); }
@@ -658,7 +682,8 @@ function placeCard(n: number): void {
     + (owner === 0 && t !== CORE ? `<button class="blow" data-place="cede:${n}:0">Hand to enemy</button> <button class="blow" data-place="buy:${n}:1">Enemy offers to buy</button> ` : '')
     + (p ? `<br><span class="k">Demo:</span> <button class="blow" data-place="down:${n}:0">You -10</button> <button class="blow" data-place="up:${n}:0">You +10</button>` + (owner !== 0 ? ` <button class="blow" data-place="down:${n}:${owner}">Holder -10</button> <button class="blow" data-place="up:${n}:${owner}">Holder +10</button>` : ` <button class="blow" data-place="down:${n}:1">Enemy -10</button> <button class="blow" data-place="up:${n}:1">Enemy +10</button>`) : '');
   const ind = owner === 0 && hosts(t).length ? industryHtml(n, t) : null;
-  showCard(`<h3>${name}</h3><table>${rows}${ind ? ind.rows : ''}</table><span class="k">${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}${ind ? ' ' + ind.note : ''}</span>`, PLACE_CARD + n, (ind ? ind.acts : '') + acts);
+  const enter = owner === 0 && snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-enter="${n}">Enter compound</button> ` : '';
+  showCard(`<h3>${name}</h3><table>${rows}${ind ? ind.rows : ''}</table><span class="k">${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}${ind ? ' ' + ind.note : ''}</span>`, PLACE_CARD + n, enter + (ind ? ind.acts : '') + acts);
 }
 
 // ---------- comms and emission posture (design 6.2, 6.5) ----------
