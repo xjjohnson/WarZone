@@ -1,6 +1,7 @@
 // Attack utility (design 12.4). Pure: everything comes from a Knowledge, a personality and the nation's own grudge.
 import { CAUTION, AGGRESSION, GREED, HONOR, PRIDE, neededRatio } from './personality.js';
-import { perceiveAs, ratio, type Knowledge } from './perception.js';
+import { perceiveAs, type Knowledge } from './perception.js';
+import { treatyOf } from './diplomacy.js';
 
 /** Steepness of the win-chance curve around the needed ratio, and the prize that counts as 1.0 of gain (in worth points). */
 export const K_SIGMOID = 2.5, GAIN_NORM = 40, RHO_CAP = 10;
@@ -21,13 +22,13 @@ export const thresholdOf = (t: readonly number[]): number => 0.05 + 0.25 * (t[CA
 
 /** Utility of attacking `target` for a nation with personality `t` and `grudge` against it (0 to 1 or more). */
 export function evaluate(k: Knowledge, target: number, t: readonly number[], grudge: number): Terms {
-  const p = perceiveAs(k, target, t), rho = Math.min(RHO_CAP, ratio(k, p)), need = neededRatio(t);
+  const p = perceiveAs(k, target, t), rho = Math.min(RHO_CAP, p.perceived > 0 ? k.ownPower / p.perceived : Infinity), need = neededRatio(t);
   const pwin = sigmoid(K_SIGMOID * (Math.log(Math.max(rho, 1e-3)) - Math.log(need)));
   const prize = k.places.filter((q) => q.owner === target).reduce((a, q) => a + q.worth, 0);
   const prizeNorm = prize / GAIN_NORM, gain = (0.5 + (t[GREED] as number)) * prizeNorm;
   const revenge = (t[PRIDE] as number) * grudge;
   const lossFrac = Math.min(2, p.perceived / Math.max(k.ownPower, 1));
-  const sanctions = (1 - (t[HONOR] as number)) * 0.1, occupation = 0.1 * prizeNorm;
+  const bound = treatyOf(k.diplo, k.me, target) ? 1 : 0, sanctions = (1 - (t[HONOR] as number)) * 0.1 + bound * (0.15 + 0.5 * (t[HONOR] as number)), occupation = 0.1 * prizeNorm;
   const c = 0.5 + (t[CAUTION] as number);
   const fear = k.allyPower.get(target) ?? 0;
   const cost = 0.5 * (1 - pwin) + 0.25 * lossFrac + occupation + sanctions;

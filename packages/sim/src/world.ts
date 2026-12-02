@@ -19,7 +19,7 @@ import { economyTick, dormant, readinessWhy, setReadiness, ledgerOf, READY_BURN,
 import { envAt } from './env.js';
 import { aboard, board, boardWhy, carrierWhy, startUnload, transportTick } from './transport.js';
 import { capabilityOf } from './capability.js';
-import { thinkTick, setNation, payUltimatum, refuseUltimatum, intentView, OPENING_PEACE, type AiNation, type Assessment, type NewsItem, type LedgerItem } from './nations.js';
+import { thinkTick, setNation, payUltimatum, refuseUltimatum, intentView, OPENING_PEACE, type AiNation, type Assessment, type NewsItem, type LedgerItem, type Proposal, type Answer, proposeTo, replyTo, breakTreaty, diploView } from './nations.js';
 import type { Pair } from './ai/ladder.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, partsSpeed, SUPPLY_EVERY, ENGINEER, FALLBACK_DEFAULT, CARGO_MAX, DEPOT_START, DEPOT_MAX, POINTS_PER_M } from './supply.js';
 
@@ -120,13 +120,14 @@ export interface World {
   /** Computer-run nations (design 12.2, Phase 5): archetype and personality weights. Saved. Derived: what each concluded about the others at its last think. */
   nations: Map<number, AiNation>; assessed: Map<number, Map<number, Assessment>>;
   /** Escalation ladder per (nation, target) pair, the news feed, the deterrence ledger, wars (pair key to start tick) and the tick the opening peace ends (design 12.5, 12.7). Saved. */
+  treaties: Map<number, { kind: number; since: number }>; proposals: Proposal[]; answers: Answer[]; breakers: Map<number, number>; deals: Map<number, number>;
   ladder: Map<number, Pair>; news: NewsItem[]; ledger: LedgerItem[]; wars: Map<number, number>; peaceUntil: number;
   queue: Command[];
 }
 
 export function createWorld(seed: number): World {
   return {
-    seed, tick: 0, rng: createRng(seed), count: 0, nations: new Map(), assessed: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
+    seed, tick: 0, rng: createRng(seed), count: 0, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
     x: new Float32Array(CAP), y: new Float32Array(CAP), tx: new Float32Array(CAP), ty: new Float32Array(CAP),
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
@@ -186,6 +187,9 @@ export function step(w: World): void {
     // a unit aboard a transport takes no orders of its own until it is unloaded
     if ('unit' in c && c.unit >= 0 && c.unit < w.count && aboard(w, c.unit)) continue;
     if (c.type === 'peace') { w.peaceUntil = Math.max(0, Math.round(c.hours * 600)); continue; }
+    if (c.type === 'propose') { proposeTo(w, c.owner, c.to, c.kind); continue; }
+    if (c.type === 'reply') { replyTo(w, c.owner, c.from, c.kind, c.accept); continue; }
+    if (c.type === 'breakTreaty') { breakTreaty(w, c.owner, c.with); continue; }
     if (c.type === 'answer') { if (c.pay) payUltimatum(w, c.owner, c.from); else refuseUltimatum(w, c.owner, c.from); continue; }
     if (c.type === 'nation') { setNation(w, c.nation, c.archetype); continue; }
     if (c.type === 'hold') { const s = w.held.get(c.owner) ?? new Set<number>(); if (c.held) { s.add(c.state); claimState(w, c.owner, c.state); } else s.delete(c.state); w.held.set(c.owner, s); continue; }
@@ -355,6 +359,7 @@ export function hashWorld(w: World): string {
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.ammo.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.parts.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.cargo.buffer, 0, w.count * 4), h); h = fnv1a(Uint8Array.from(w.fallback.subarray(0, w.count)), h); h = fnv1a(Uint8Array.from(w.fellBack.subarray(0, w.count)), h); h = fnv1a(Uint8Array.from(w.emit.subarray(0, w.count)), h); h = fnv1a(new Uint8Array(w.dis.buffer, 0, w.count * 16), h); h = fnv1a(Uint8Array.from(w.mods.subarray(0, w.count * 2)), h); h = fnv1a(Uint8Array.from(w.load.subarray(0, w.count)), h); h = fnv1a(new Uint8Array(w.fitLeft.buffer, 0, w.count * 4), h); h = fnv1a(Uint8Array.from(w.fitSlot.subarray(0, w.count), (v) => v & 255), h); h = fnv1a(Uint8Array.from(w.fitMod.subarray(0, w.count)), h); if (w.pending.length) h = fnv1a(new Uint8Array(Int32Array.from(w.pending.flatMap((p) => [p.owner, p.at, p.c.unit, Math.round(p.c.x), Math.round(p.c.y), p.c.t, p.c.level])).buffer), h); for (const [u, box] of w.outbox) { const a: number[] = [u]; for (const c of box.values()) a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); } if (w.depotStock.length) h = fnv1a(new Uint8Array(Int32Array.from(w.depotStock.flat().map((v) => Math.round(v * 100))).buffer), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
   { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) { a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); if (p.rep) for (const [k, v] of Object.entries(p.rep)) a.push(-2, Number(k), Math.round(v * 100)); } for (const [o, v] of [...w.funds].sort((x, y) => x[0] - y[0])) a.push(-3, o, Math.round(v * 100)); for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) if (p.b || p.bq || p.q) { a.push(-4, n, ...(p.b ?? []), -6, p.bq ? p.bq.s : -1, p.bq ? p.bq.left : 0); for (const k of Object.keys(p.q ?? {}).map(Number).sort((x, y) => x - y)) { a.push(-7, k); for (const j of (p.q as Record<number, { kind: number; left: number }[]>)[k] as { kind: number; left: number }[]) a.push(j.kind, j.left); } } h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.ladder.size || w.wars.size || w.news.length || w.ledger.length || w.peaceUntil !== OPENING_PEACE) { const a: number[] = [-5, w.peaceUntil, w.news.length, w.ledger.length]; for (const [k, v] of [...w.ladder].sort((x, y) => x[0] - y[0])) a.push(k, v.step, v.since, v.above, Math.round(v.grudge * 1000), v.calm, v.nm, v.ult, v.demand, v.deadline); for (const [k, v] of [...w.wars].sort((x, y) => x[0] - y[0])) a.push(-4, k, v); for (const l of w.ledger) a.push(l.tick, l.by, l.target, l.blocker, l.step); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
+  if (w.treaties.size || w.proposals.length || w.breakers.size || w.deals.size) { const a: number[] = [-3]; for (const [k, v] of [...w.treaties].sort((x, y) => x[0] - y[0])) a.push(k, v.kind, v.since); for (const p of w.proposals) a.push(-2, p.from, p.to, p.kind, p.tick); for (const [k, v] of [...w.breakers].sort((x, y) => x[0] - y[0])) a.push(-1, k, v); for (const [k, v] of [...w.deals].sort((x, y) => x[0] - y[0])) a.push(-8, k, v); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.nations.size) { const a: number[] = [-6]; for (const [n, v] of [...w.nations].sort((x, y) => x[0] - y[0])) a.push(n, v.arch, ...v.t.map((q) => Math.round(q * 1000))); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.market.some((v) => v !== 1)) h = fnv1a(new Uint8Array(Int32Array.from(w.market.map((v) => Math.round(v * 10000))).buffer), h);
   if (w.missions.size) { const a: number[] = []; for (const [o, m] of [...w.missions].sort((x, y) => x[0] - y[0])) { a.push(-9, o, m.wait, m.done); for (const x of m.list) a.push(x.kind, x.base, x.need, x.reward); } h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
@@ -414,7 +419,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     holders: [...w.held].sort((a, b) => a[0] - b[0]).flatMap(([n, s]) => [...s].sort((a, b) => a - b).map((st) => [st, n] as [number, number])),
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),
     capability: capabilityOf(w, viewer < 0 ? 0 : viewer),
-    ...aiView(w, viewer < 0 ? 0 : viewer),
+    ...aiView(w, viewer < 0 ? 0 : viewer), ...diploView(w, viewer < 0 ? 0 : viewer),
     contacts, blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),
   };
 }

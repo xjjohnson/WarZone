@@ -1,6 +1,7 @@
 // Perceived strength (design 12.3). Every AI nation reads its neighbours from its own contact list, never from the truth:
 // this file sees only a `Knowledge`, built by knowledge.ts, the single door between the AI and the world.
 import { CAUTION } from './personality.js';
+import type { Diplo } from './diplomacy.js';
 
 /** One contact as the nation sees it. `nation` is who it belongs to as far as the nation can tell (-1 when it cannot). */
 export interface Sighting {
@@ -27,6 +28,8 @@ export interface Knowledge {
   places: { node: number; x: number; y: number; owner: number; worth: number; tier: number }[];
   /** The nation's own forces and holdings (it knows its own), for the operational layer (design 12.8). */
   own: Own;
+  /** Treaties and wars (public) and the nation's own memory of the others (design 13). */
+  diplo: Diplo;
   /** Strength of each nation's allies and guarantors that would join its side (zero until treaties exist), as far as this nation knows. */
   allyPower: Map<number, number>;
 }
