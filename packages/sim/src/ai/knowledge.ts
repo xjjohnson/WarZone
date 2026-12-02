@@ -5,6 +5,7 @@ import { KINDS, CATS } from '../nav.js';
 import { unitCost } from '../production.js';
 import { placeTier } from '../places.js';
 import { warKey, pairKey } from '../pairs.js';
+import { PARADE_SEE_M, PARADE_BOOST, PARADE_TICKS } from '../parade.js';
 import { perceive } from './perception.js';
 import { alliesOf, type Diplo } from './diplomacy.js';
 import type { World } from '../world.js';
@@ -82,18 +83,30 @@ const diplo: Diplo = {
     treaties: [...w.treaties].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v.kind, v.since] as [number, number, number, number]),
     wars: [...w.wars].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v] as [number, number, number]),
     grudge: new Map(), breakers: new Map(w.breakers), step: new Map(), tick: w.tick,
-    lastDeal: new Map(), gap: new Map(), ratio: new Map(), pull: new Map(), hegemon: -1,
+    lastDeal: new Map(), gap: new Map(), ratio: new Map(), pull: new Map(), hegemon: -1, hollow: new Map(),
   };
   { const tot = new Map<number, number>(); let all = 0; for (const a of places) if (a.owner >= 0) { tot.set(a.owner, (tot.get(a.owner) ?? 0) + a.worth); all += a.worth; } for (const [o, v] of [...tot].sort((x, y) => x[0] - y[0])) if (all > 0 && v / all > 0.4) diplo.hegemon = o; }
   for (const o of nations) {
     if (o === me) continue;
     const pr = w.ladder.get(pairKey(me, o)); diplo.grudge.set(o, pr?.grudge ?? 0); diplo.step.set(o, pr?.step ?? 0);
+    const hl = w.hollow.get(pairKey(me, o)); if (hl !== undefined) diplo.hollow?.set(o, hl);
     const pu = w.aid.get(pairKey(o, me)); if (pu) diplo.pull?.set(o, pu);
     const d = w.deals.get(warKey(me, o)); if (d !== undefined) diplo.lastDeal.set(o, d);
     let gap = Infinity; for (const a of places) if (a.owner === me) for (const b of places) if (b.owner === o) gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
     diplo.gap.set(o, gap);
   }
-  const k: Knowledge = { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t, places, allyPower: new Map(), own, diplo };
+  const show = new Map<number, number>();
+  for (const pr of w.parades) {
+    if (pr.owner === me || pr.until <= w.tick) continue;
+    const nav = w.nav; if (!nav) continue;
+    const px = nav.nodeX[pr.node] as number, py = nav.nodeY[pr.node] as number;
+    let seenIt = false;
+    for (let i = 0; i < w.count && !seenIt; i++) if (w.owner[i] === me && Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py) <= PARADE_SEE_M) seenIt = true;
+    if (!seenIt) for (const c of w.contacts.get(me)?.values() ?? []) if (c.owner === pr.owner && Math.hypot(c.x - px, c.y - py) <= PARADE_SEE_M) { seenIt = true; break; }
+    if (!seenIt) for (const pl of places) if (pl.owner === me && Math.hypot(pl.x - px, pl.y - py) <= 40000) { seenIt = true; break; }
+    if (seenIt) show.set(pr.owner, 1 + PARADE_BOOST * ((pr.until - w.tick) / PARADE_TICKS));
+  }
+  const k: Knowledge = { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t, places, allyPower: new Map(), own, diplo, show };
   for (const o of nations) {
     if (o === me) continue;
     const p = perceive(k, o, 0.5);

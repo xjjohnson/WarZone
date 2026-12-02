@@ -42,6 +42,10 @@ export type Command =
   | { type: 'propose'; owner: number; to: number; kind: number }
   /** Answer a proposal a computer nation made to you. */
   | { type: 'reply'; owner: number; from: number; kind: number; accept: boolean }
+  /** Hold a parade at one of your core cities or cities for four hours: $3M, and anyone who sees it reads you as stronger (design 6.4). */
+  | { type: 'parade'; owner: number; node: number }
+  /** Set the whole nation's alert level: 0 Normal (Ready), 1 Elevated (Alert), 2 Maximum (Combat). Units in Reserve are left alone. */
+  | { type: 'alert'; owner: number; level: number }
   /** Send aid worth $10M, $25M or $50M to a computer nation: influence over it (design 13.4). */
   | { type: 'aid'; owner: number; to: number; amount: number }
   /** At influence 80 and an alliance, a computer nation's state joins you peacefully (it keeps at least one state). */
@@ -144,6 +148,8 @@ export interface Snapshot {
   treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][];
   /** Your influence over each computer nation as [nation, total, ...[term, value]]. */
   influence: number[][];
+  /** Your parade as [node, ticks left] (empty when none) and your alert level (0 to 2). */
+  parade: number[]; alert: number;
   /** Nations at war with you. */
   wars: number[];
   missions: { kind: number; have: number; need: number; reward: number }[];

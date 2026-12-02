@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -284,6 +284,12 @@ $('card').addEventListener('click', (e) => {
   if (ld && snap) { const p = Number(ld.dataset['load']), i = snap.id.indexOf(selUnit), k = i >= 0 ? (snap.kind[i] as number) : 0; post({ kind: 'command', command: { type: 'loadout', unit: selUnit, preset: p } }); toast(`Rearming with ${LOADOUTS[k]?.[p]?.name ?? 'the new loadout'}: ${REARM_HOURS[k] ?? 1} h on the ground.`); equipFor = -1; return; }
   const em = (e.target as HTMLElement).closest<HTMLElement>('[data-emit]');
   if (em && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.emit[i] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; post({ kind: 'command', command: { type: 'emit', unit: selUnit, posture: next } }); toast(POSTURE_TIP[next] as string); } return; }
+  const po = (e.target as HTMLElement).closest<HTMLElement>('[data-posture]');
+  if (po) {
+    const [kind, v] = (po.dataset['posture'] as string).split(':') as [string, string];
+    post({ kind: 'command', command: kind === 'alert' ? { type: 'alert', owner: 0, level: Number(v) } : { type: 'parade', owner: 0, node: Number(v) } });
+    setTimeout(() => { if (intelMode) showCard(budgetHtml() + missionsHtml() + neighboursHtml(), -1, taxBtn() + missionActs()); }, 500); return;
+  }
   const dl = (e.target as HTMLElement).closest<HTMLElement>('[data-deal]');
   if (dl) {
     const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]);
@@ -666,8 +672,16 @@ const nationName = (s: Snapshot, n: number): string => {
 const hrs = (ticks: number): string => (ticks / 600).toFixed(1) + ' h';
 const NEWS_TXT = (n: { kind: number; a: number; b: number; x: number }, s: Snapshot): string => {
   const a = nationName(s, n.a), b = n.b === 0 ? 'you' : nationName(s, n.b);
-  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`][n.kind] ?? '';
+  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`, `${a} caught ${b} using decoys`][n.kind] ?? '';
 };
+/** Posture (design 6.4): the alert level and a parade, both ways to be seen as strong. */
+function postureHtml(s: Snapshot): string {
+  const lv = ALERT_NAMES.map((nm, i) => `<button class="blow${s.alert === i ? ' on' : ''}" data-posture="alert:${i}">${nm}</button> `).join('');
+  let node = -1;
+  for (let k = 0; k + 5 < s.places.length; k += 6) { const n = s.places[k] as number; const t = placeTierOf(n); if (s.places[k + 1] === 0 && (t === CORE || t === MID)) { node = n; if (t === CORE) break; } }
+  const par = s.parade.length ? `Parade under way, ${hrs(s.parade[1] as number)} left` : node >= 0 ? `<button class="blow" data-posture="parade:${node}">Hold a parade ($${PARADE_COST}M)</button>` : 'No city to parade in';
+  return `<h3>Posture</h3><table>${row('Alert level', lv)}${row('Parade', par)}</table><span class="k">Alert sets every unit's readiness (Normal Ready, Elevated Alert, Maximum Combat) and costs upkeep. A parade makes you look up to 30 % stronger to anyone who can see the city, for four hours. Decoys caught by a recon pass cost you the nation's trust.</span>`;
+}
 /** Diplomacy rows for one nation (design 13): treaty, what it thinks of you and why, proposals, the last answer, and the offers you can make. */
 function dealRows(s: Snapshot, n: number): string {
   const tr = s.treaties.find((t) => t[0] === n), op = s.opinions.find((o) => o[0] === n);
@@ -693,7 +707,7 @@ function dealRows(s: Snapshot, n: number): string {
 /** Threat meter (design 12.6), capability, intent and ultimatums, deterrence ledger (12.7) and news. */
 function neighboursHtml(): string {
   const s = snap as Snapshot, c = s.capability;
-  if (!c.length && !s.intent.length && !s.deterred.length) return '';
+  if (!c.length && !s.intent.length && !s.deterred.length) return postureHtml(s);
   const rows: string[] = [];
   for (let i = 0; i < c.length; i += 4) {
     const n = c[i] as number, lo = c[i + 1] as number, hi = c[i + 2] as number, seen = c[i + 3] as number;
@@ -709,7 +723,7 @@ function neighboursHtml(): string {
   }
   const led = s.deterred.slice(-5).reverse().map((l) => row(`Deterred ${nationName(s, l.nation)}`, `${BLOCK_TXT[l.blocker]}${l.step >= 2 ? ' (it had mobilized)' : ''}`)).join('');
   const news = s.news.slice(-5).reverse().map((n) => `<div class="k">${NEWS_TXT(n, s)}</div>`).join('');
-  return '<h3>Neighbours</h3><table>' + rows.join('') + '</table>' + (led ? `<h3>Deterrence ledger (${s.deterred.length})</h3><table>${led}</table>` : '') + (news ? '<h3>News</h3>' + news : '') +
+  return postureHtml(s) + '<h3>Neighbours</h3><table>' + rows.join('') + '</table>' + (led ? `<h3>Deterrence ledger (${s.deterred.length})</h3><table>${led}</table>` : '') + (news ? '<h3>News</h3>' + news : '') +
     '<span class="k">Capability: the price of the forces you can see that could reach you within a day, from your own contacts only. Intent climbs a ladder (tension, mobilization, ultimatum, incident, war) with at least 12 hours of warning; show enough force and it backs down. With no contacts you know only the public steps: scout, put radar up or plant a spy.</span>';
 }
 const missionActs = (): string => (snap as Snapshot).missions.map((m, i) => `<button class="blow" data-skip="${i}">Skip ${MISSION_KINDS[m.kind]?.name.toLowerCase()}</button>`).join(' ');

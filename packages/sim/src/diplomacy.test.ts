@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
-import { createWorld, enqueue, step, attachNav, snapshot, hashWorld, toSave, fromSave, encodeSave, decodeSave, atWar, declareWar, REASONS, treatyOf, NAP, ALLIANCE, PEACE, evalProposal, opinion, influenceOf, UNION_AT } from './index.js';
+import { createWorld, enqueue, step, attachNav, snapshot, hashWorld, toSave, fromSave, encodeSave, decodeSave, atWar, declareWar, REASONS, treatyOf, NAP, ALLIANCE, PEACE, evalProposal, opinion, influenceOf, UNION_AT, knowledgeOf, perceive, thinkTick, THINK_TICKS, PARADE_TICKS } from './index.js';
 import { makePersonality } from './ai/personality.js';
 import type { Diplo } from './ai/diplomacy.js';
 import type { World } from './world.js';
@@ -109,6 +109,51 @@ describe('diplomacy', () => {
     const back = fromSave(decodeSave(encodeSave(toSave(w))), w.nav);
     expect(hashWorld(back)).toBe(hashWorld(w));
     const old = JSON.parse(JSON.stringify(toSave(w))); old.v = 23; delete old.aid;
+    expect(() => fromSave(decodeSave(encodeSave(old)), w.nav)).not.toThrow();
+  });
+  it('a parade the other side can see makes you look stronger, then fades', () => {
+    const w = duel(6, 1);
+    for (let k = 0; k < 6; k++) enqueue(w, { type: 'spawnAt', owner: 0, node: 5, kind: 1 });
+    w.funds.set(0, 100); step(w);
+    const book = new Map(); w.contacts.set(1, book);
+    for (let i = 0; i < w.count; i++) if (w.owner[i] === 0) book.set(i, { unit: i, x: w.x[i] as number, y: w.y[i] as number, t: w.tick, level: 3, cat: 1, kind: 1, owner: 0 });
+    const plain = perceive(knowledgeOf(w, 1), 0, 0.5).perceived;
+    enqueue(w, { type: 'parade', owner: 0, node: 5 }); step(w);
+    expect(w.funds.get(0)).toBeLessThan(100);
+    const shown = perceive(knowledgeOf(w, 1), 0, 0.5).perceived;
+    expect(shown).toBeGreaterThan(plain * 1.2);
+    w.tick += PARADE_TICKS + 10; thinkTick(w);
+    for (const c of book.values()) (c as { t: number }).t = w.tick;
+    expect(w.parades.length).toBe(0);
+    expect(perceive(knowledgeOf(w, 1), 0, 0.5).perceived).toBeCloseTo(plain, 3);
+  });
+  it('alert levels set readiness for every awake unit', () => {
+    const w = duel(6, 1);
+    for (let k = 0; k < 3; k++) enqueue(w, { type: 'spawnAt', owner: 0, node: 5, kind: 1 });
+    step(w);
+    w.ready[0] = 0; // one unit in Reserve stays so
+    enqueue(w, { type: 'alert', owner: 0, level: 2 }); step(w);
+    expect([w.ready[0], w.ready[1], w.ready[2]]).toEqual([0, 3, 3]);
+    enqueue(w, { type: 'alert', owner: 0, level: 0 }); step(w);
+    expect(w.ready[1]).toBe(1);
+    expect(snapshot(w, 0).alert).toBe(0);
+  });
+  it('an exposed decoy makes a computer nation hold your word hollow, and the opinion says so', () => {
+    const w = duel(6, 3);
+    const book = new Map(); w.contacts.set(1, book);
+    book.set(99, { unit: 99, x: 1000, y: 0, t: w.tick, level: 3, cat: 1, kind: 4, owner: 0 });
+    w.tick = Math.ceil(w.tick / THINK_TICKS) * THINK_TICKS + THINK_TICKS; thinkTick(w);
+    expect(w.hollow.has(0 * 65536 + 1) || w.hollow.has(1 * 65536 + 0)).toBe(true);
+    const d = knowledgeOf(w, 1).diplo;
+    expect(opinion(d, w.nations.get(1)!.t, 1, 0).terms.map((x) => x[0])).toContain(10);
+  });
+  it('parades, alerts and hollow memory survive a save and a v24 save migrates', () => {
+    const w = duel(6, 3); for (let k = 0; k < 2; k++) enqueue(w, { type: 'spawnAt', owner: 0, node: 5, kind: 1 });
+    w.funds.set(0, 50); step(w); enqueue(w, { type: 'parade', owner: 0, node: 5 }); enqueue(w, { type: 'alert', owner: 0, level: 1 }); step(w);
+    const back = fromSave(decodeSave(encodeSave(toSave(w))), w.nav);
+    expect(hashWorld(back)).toBe(hashWorld(w));
+    expect(back.parades.length).toBe(1);
+    const old = JSON.parse(JSON.stringify(toSave(w))); old.v = 24; delete old.parades; delete old.alert; delete old.hollow;
     expect(() => fromSave(decodeSave(encodeSave(old)), w.nav)).not.toThrow();
   });
 });
