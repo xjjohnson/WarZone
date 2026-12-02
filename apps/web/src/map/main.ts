@@ -14,7 +14,7 @@ import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 import { contactAt, contactCard, contactTrack, drawContactSel } from './contact';
 import { intentOptions, type Tgt } from './orders';
-import { hubHtml, HUB_TABS, hubUi0, nationName as hubNationName, type HubTab, type HubCtx } from './hub';
+import { hubHtml, HUB_SCREENS, hubScreenOf, hubTabName, hubUi0, nationName as hubNationName, type HubTab, type HubScreen, type HubCtx } from './hub';
 import { profiles, adjacency, defaultChoice, pickMode, toCfg, startHtml, PEACE_STEPS, type StartChoice, type StateProfile } from './onboarding';
 import { GUIDED_HINTS, HELP_TOPICS, advanceHints, initialHints, type HintState } from './hints';
 
@@ -40,7 +40,7 @@ const loadMs = Math.round(performance.now() - t0);
 const tbytes = gunzipSync(pack.terrainGz);
 const elev = new Uint16Array(tbytes.buffer, tbytes.byteOffset, man.terrain.w * man.terrain.h);
 const relief = paintRelief(man.terrain, elev), reliefSat = paintRelief(man.terrain, elev, 'sat');
-$('attr').textContent = man.attribution;
+$('attr').textContent = man.attribution; $('credit').textContent = PACK.includes('osm') ? '\u00a9 OpenStreetMap contributors' : 'Prototype data';
 $('stats').textContent = `${PACK.includes('osm') ? 'OpenStreetMap data' : 'Prototype data'}: ${g.header.edges.toLocaleString()} road segments, loaded in ${loadMs} ms${pack.fromCache ? ' (saved on this device)' : ''}`;
 
 // Edge index, built once: bounding boxes, edges grouped by road class, and a coarse grid so drawing and tapping only
@@ -544,7 +544,7 @@ try { autoSlow = localStorage.getItem('frontline_autoslow') !== '0'; } catch { /
 function alertNote(kind: NoteKind, text: string, x?: number, y?: number): void {
   inbox.add(snap?.seconds ?? 0, kind, text, x, y); toast(text); renderInboxBadge();
   const to = autoSlow ? autoSlowTo(simRatio, kind) : null;
-  if (to !== null) { const b = document.querySelector<HTMLElement>(`#sim button[data-r="${to}"]`); if (b) { setSpeed(b); toast(`${text} Time slowed to ${to}:1.`); } }
+  if (to !== null) { const b = document.querySelector<HTMLElement>(`#speedmenu button[data-r="${to}"]`); if (b) { setSpeed(b); toast(`${text} Time slowed to ${to}:1.`); } }
 }
 function reportNote(r: { owner: number; unit: number }, text: string): void { const q = snap ? snap.id.indexOf(r.unit) : -1; alertNote(r.owner === 0 ? 'battle' : 'info', text, q >= 0 && snap ? (snap.pos[q * 2] as number) : undefined, q >= 0 && snap ? (snap.pos[q * 2 + 1] as number) : undefined); }
 function renderInboxBadge(): void { const n = inbox.unread(), b = $('inbadge'); b.hidden = !n; b.textContent = String(n); }
@@ -639,7 +639,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0, seed = 1): void {
     for (const a of snap.assaults) { const key = `${a.node}:${a.by}:${a.phase}`; if (!seenAssault.has(key)) { seenAssault.add(key); alertNote('assault', a.phase === 0 ? `Base under assault: ${placeName(a.node)}. Open it and tap Defend.` : `${placeName(a.node)}: the enemy broke through to the ${(PHASES[a.phase] ?? '').toLowerCase()}.`); } }
     if (snap.capLost >= 0 && !capToast) { capToast = true; alertNote('capital', 'Your national capital has fallen. Open one of your core cities and move the capital there.'); } else if (snap.capLost < 0) capToast = false;
     const s = snap.seconds, h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-    $('clk').textContent = `${dateText(snap.day)} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
+    $('clk').textContent = `${dateText(snap.day)} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; { const fc = $('fcount'); fc.hidden = snap.count === 0; fc.textContent = String(snap.count); fc.title = `${snap.count} unit${snap.count === 1 ? '' : 's'}`; }
   };
   const copy = gbytes.slice(); // the worker decodes its own copy of the road network
   sim.postMessage({ kind: 'init', seed, ...(saved ? { saved } : {}) } satisfies ToWorker);
@@ -1922,14 +1922,21 @@ void resumeSession();
 const speedMenu = $('speedmenu'), moreBtn = $('more');
 const setSpeed = (b: HTMLElement): void => {
   simRatio = Number(b.dataset['r']); post({ kind: 'speed', ratio: simRatio });
-  const inMenu = speedMenu.contains(b);
-  document.querySelectorAll('#sim > button[data-r]').forEach((x) => x.classList.toggle('on', x === b));
-  moreBtn.classList.toggle('on', inMenu);
-  moreBtn.textContent = inMenu ? `${b.textContent} \u25be` : 'More \u25be';
+  speedMenu.querySelectorAll('button[data-r]').forEach((x) => x.classList.toggle('on', x === b));
+  moreBtn.textContent = simRatio === 0 ? '\u275a\u275a Paused' : `\u25b6 ${b.textContent}`;
   speedMenu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false');
 };
-document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => setSpeed(b)));
-moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
+speedMenu.querySelectorAll<HTMLButtonElement>('button[data-r]').forEach((b) => b.addEventListener('click', () => setSpeed(b)));
+/** Only one popover (speed, more, layers) is open at a time. */
+const layersEl = $('layers'), layersBtn = $('layersbtn');
+function closePops(except = ''): void {
+  if (except !== 'speed') { speedMenu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false'); }
+  if (except !== 'menu') { $('menu').hidden = true; $('menubtn').setAttribute('aria-expanded', 'false'); }
+  if (except !== 'layers') { layersEl.hidden = true; layersBtn.setAttribute('aria-expanded', 'false'); layersBtn.classList.remove('on'); }
+}
+document.getElementById('map')?.addEventListener('pointerdown', () => closePops());
+moreBtn.addEventListener('click', () => { const open = speedMenu.hidden; closePops('speed'); speedMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); });
+layersBtn.addEventListener('click', () => { const open = layersEl.hidden; closePops('layers'); layersEl.hidden = !open; layersBtn.setAttribute('aria-expanded', String(open)); layersBtn.classList.toggle('on', open); });
 $('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Anti-tank', 'Mortar', 'Howitzer', 'MANPADS', 'AA gun', 'Mobile radar', 'Drone', 'Surveil', 'Attack heli', 'Multirole', 'CAS jet', 'Light tank', 'Heavy tank', 'SP howitzer', 'Rockets', 'Corvette', 'Frigate', 'Cruiser', 'Anti-missile', 'Coastal', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard(budgetHtml() + missionsHtml() + neighboursHtml() + '<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>', -1, taxBtn() + missionActs()); else $('card').hidden = true; });
@@ -1953,8 +1960,9 @@ function renderHub(force = false): void {
   if (!snap) return;
   const el = $('hub');
   if (!force && performance.now() - hubTouch < 700) return;
-  const tabs = HUB_TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === hubTab}" class="${k === hubTab ? 'on' : ''}">${n}</button>`).join('');
-  const body = hubHtml(hubCtx(), hubTab, hubNation, hubPlace), html = `<div class="hh"><b>Hub</b><button class="x" data-h="close" aria-label="Close hub">×</button></div><div class="tabs" role="tablist">${tabs}</div><div class="hb">${body}</div>`;
+  const scr = HUB_SCREENS.find((s) => s.id === hubScreenOf(hubTab)) as (typeof HUB_SCREENS)[number];
+  const tabs = scr.tabs.length < 2 ? '' : scr.tabs.map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === hubTab}" class="${k === hubTab ? 'on' : ''}">${hubTabName(k)}</button>`).join('');
+  const body = hubHtml(hubCtx(), hubTab, hubNation, hubPlace), html = `<div class="hh"><b>${scr.name}</b></div>${tabs ? `<div class="tabs" role="tablist">${tabs}</div>` : ''}<div class="hb">${body}</div>`;
   if (html === hubHtmlLast && !force) return;
   const old = el.querySelector('.hb'), top = old ? old.scrollTop : 0, open = [...el.querySelectorAll('details')].map((d) => d.open);
   hubHtmlLast = html; el.innerHTML = html;
@@ -1963,15 +1971,24 @@ function renderHub(force = false): void {
 }
 function openHub(tab?: HubTab): void {
   if (tab && tab !== hubTab) { hubTab = tab; hubNation = -1; }
-  hubOpen = true; $('hub').hidden = false; $('card').hidden = true; $('hubbtn').classList.add('on'); hubHtmlLast = ''; renderHub(true);
+  lastTab[hubScreenOf(hubTab)] = hubTab;
+  hubOpen = true; $('hub').hidden = false; $('card').hidden = true; setDock(hubScreenOf(hubTab)); hubHtmlLast = ''; renderHub(true);
 }
-function closeHub(): void { hubOpen = false; $('hub').hidden = true; $('hubbtn').classList.remove('on'); }
-$('hubbtn').addEventListener('click', () => { if (hubOpen) closeHub(); else openHub(); });
+function closeHub(): void { hubOpen = false; $('hub').hidden = true; setDock('map'); }
+/** The bottom dock: Map plus the four screens. Each screen remembers the sub-tab you were on. */
+const lastTab: Record<HubScreen, HubTab> = { forces: 'forces', nations: 'nations', economy: 'money', intel: 'intel' };
+function setDock(s: HubScreen | 'map'): void { document.querySelectorAll<HTMLElement>('#dock button').forEach((b) => { const on = b.dataset['screen'] === s; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }); }
+document.querySelectorAll<HTMLElement>('#dock button').forEach((b) => b.addEventListener('click', () => {
+  const s = b.dataset['screen'] as HubScreen | 'map'; closePops();
+  if (s === 'map') { closeHub(); return; }
+  if (hubOpen && hubScreenOf(hubTab) === s) { closeHub(); return; }
+  openHub(lastTab[s]);
+}));
 $('hub').addEventListener('pointerdown', () => { hubTouch = performance.now(); });
 $('hub').addEventListener('click', (e) => {
   if (!snap) return;
   const t = e.target as HTMLElement, send = (command: Command): void => post({ kind: 'command', command }), again = (): void => { setTimeout(() => renderHub(true), 450); };
-  const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; hubNation = -1; hubPlace = -1; hubUi.spyTarget = -1; hubUi.spyNode = -1; hubUi.rosterKind = -1; renderHub(true); return; }
+  const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; lastTab[hubScreenOf(hubTab)] = hubTab; hubNation = -1; hubPlace = -1; hubUi.spyTarget = -1; hubUi.spyNode = -1; hubUi.rosterKind = -1; renderHub(true); return; }
   const dl = t.closest<HTMLElement>('[data-deal]');
   if (dl) { const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
   const ul = t.closest<HTMLElement>('[data-ult]'); if (ul) { const [from, pay] = (ul.dataset['ult'] as string).split(':').map(Number) as [number, number]; send({ type: 'answer', owner: 0, from, pay: !!pay }); again(); return; }
@@ -2053,7 +2070,7 @@ function restoreView(): void {
     const o = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null') as { cx: number; cy: number; z: number; r: number } | null;
     if (!o || ![o.cx, o.cy, o.z, o.r].every(Number.isFinite)) return;
     cam.cx = o.cx; cam.cy = o.cy; cam.scale = Math.max(coverScale * 0.5, o.z * coverScale); clampCam(); dirty = true;
-    const b = document.querySelector<HTMLElement>(`#sim button[data-r="${o.r}"]`); if (b) setSpeed(b);
+    const b = document.querySelector<HTMLElement>(`#speedmenu button[data-r="${o.r}"]`); if (b) setSpeed(b);
   } catch { /* unreadable: keep the default view */ }
 }
 async function resumeSession(): Promise<void> {
@@ -2113,7 +2130,7 @@ function awayAct(k: string, v: string | undefined): void {
 }
 $('away').addEventListener('click', () => { awayCard(); });
 const menuEl = $('menu'), menuBtn = $('menubtn');
-menuBtn.addEventListener('click', () => { menuEl.hidden = !menuEl.hidden; menuBtn.setAttribute('aria-expanded', String(!menuEl.hidden)); });
+menuBtn.addEventListener('click', () => { const open = menuEl.hidden; closePops('menu'); menuEl.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); });
 menuEl.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) { menuEl.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); } });
 $('autoslow').classList.toggle('on', autoSlow);
 $('autoslow').addEventListener('click', () => { autoSlow = !autoSlow; $('autoslow').classList.toggle('on', autoSlow); try { localStorage.setItem('frontline_autoslow', autoSlow ? '1' : '0'); } catch { /* storage blocked */ } toast(autoSlow ? 'Auto-slow on: time drops to 15:1 for a new contact, 4:1 for a fight, 1:1 for an assault or a lost capital.' : 'Auto-slow off: time keeps the speed you set.'); });
@@ -2151,7 +2168,7 @@ function beginGame(c: StartChoice): void {
   post({ kind: 'command', command: { type: 'scenario', ...toCfg(c, g.header.states.length, startAdj.length ? startAdj : adjacency(g).adj, START_FUNDS) } });
   post({ kind: 'advance', ticks: 1 }); // apply the setup at once instead of waiting a tick (6 s at 1:1)
   startEl.hidden = true; startEl.innerHTML = '';
-  const slow = document.querySelector<HTMLElement>('#sim > button[data-r="1"]'); if (slow) setSpeed(slow);
+  const slow = document.querySelector<HTMLElement>('#speedmenu button[data-r="1"]'); if (slow) setSpeed(slow);
   const ch = CHAPTERS[c.chapter], md = GAME_MODES[c.mode], home = stateName(c.state);
   toast(`You hold ${home} with $${START_FUNDS.toLocaleString()}M. ${c.peaceDays} days of opening peace.`);
   setTimeout(() => {
