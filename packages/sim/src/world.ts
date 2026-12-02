@@ -3,10 +3,11 @@ import type { Command, Snapshot, Industry } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
 import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
 import type { Place } from './places.js';
+import { type Formation, group, groupWhy, merge, rename, split, formBattalion, expandOrders, formTick } from './formations.js';
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
 import { promote, claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
-import { setPosts, commitReserve, relocate, relocateWhy, assaultsView, garrisonOf, garrisonMax } from './assault.js';
+import { takeCommand, orderSquad, setPosts, commitReserve, relocate, relocateWhy, assaultsView, garrisonOf, garrisonMax } from './assault.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
@@ -17,6 +18,7 @@ import { nearAirfield } from './transport.js';
 import { productionTick, STRUCTURES, buildWhy, trainWhy, startBuild, queueUnit, cancelUnit } from './production.js';
 import { missionTick, skipMission, measure, type Missions } from './missions.js';
 import { marketTick, tradeWhy, trade, newIndex } from './market.js';
+import { countyView } from './counties.js';
 import { type FieldWork, worksTick, workWhy, startWork, cancelWork } from './fieldworks.js';
 import { eyesOf, heardPosts, SURFACE_SHARE } from './vision.js';
 import { researchTick, researchWhy, startResearch, researchRate, fxOf, type Research } from './research.js';
@@ -132,6 +134,8 @@ export interface World {
   /** Escalation ladder per (nation, target) pair, the news feed, the deterrence ledger, wars (pair key to start tick) and the tick the opening peace ends (design 12.5, 12.7). Saved. */
   treaties: Map<number, { kind: number; since: number }>; proposals: Proposal[]; answers: Answer[]; breakers: Map<number, number>; deals: Map<number, number>; aid: Map<number, number>; parades: Parade[]; alert: Map<number, number>; hollow: Map<number, number>; /** 4B.7: nations without a national capital, with the tick it fell. */ shock: Map<number, number>;
   ladder: Map<number, Pair>; news: NewsItem[]; ledger: LedgerItem[]; wars: Map<number, number>; peaceUntil: number;
+  /** Formations (design 7.1): companies and battalions, the next id and how many each nation has formed per echelon (key owner * 4 + echelon). Saved. */
+  forms: Map<number, Formation>; formNext: number; formOrd: Map<number, number>;
   queue: Command[];
 }
 
@@ -139,7 +143,7 @@ export function createWorld(seed: number): World {
   return {
     seed, tick: 0, rng: createRng(seed), count: 0, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), shock: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
     x: new Float32Array(CAP), y: new Float32Array(CAP), tx: new Float32Array(CAP), ty: new Float32Array(CAP),
-    owner: new Int32Array(CAP), queue: [],
+    owner: new Int32Array(CAP), queue: [], forms: new Map(), formNext: 1, formOrd: new Map(),
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
     alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), held: new Map(), rep: new Map(), funds: new Map(), research: new Map(), market: newIndex(), missions: new Map(), ready: new Uint8Array(CAP).fill(1), wake: new Int32Array(CAP), taxRate: new Map(), broke: new Map(), carrier: new Int32Array(CAP).fill(-1), busy: new Int32Array(CAP), unloading: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), ammo: new Float32Array(CAP).fill(100), parts: new Float32Array(CAP).fill(100), cargo: new Float32Array(CAP), fallback: new Uint8Array(CAP).fill(FALLBACK_DEFAULT), fellBack: new Uint8Array(CAP), depotStock: [], reach: [], dis: new Int32Array(CAP * 4), mods: new Uint8Array(CAP * 2), load: new Uint8Array(CAP), fitLeft: new Int32Array(CAP), fitSlot: new Int8Array(CAP), fitMod: new Uint8Array(CAP), closedOnly: new Set(), emit: new Uint8Array(CAP).fill(NORMAL), pending: [], outbox: new Map(), link: new Uint8Array(0), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
@@ -216,9 +220,14 @@ export function enqueue(w: World, c: Command): void { w.queue.push(c); }
 /** One fixed step. Order: commands, AI intents (none yet), orders, movement. */
 export function step(w: World): void {
   thinkTick(w); // computer nations decide first, so what they order is applied this tick and the queue is empty between ticks
-  for (const c of w.queue) {
+  for (const c of expandOrders(w, w.queue)) {
     // a unit aboard a transport takes no orders of its own until it is unloaded
     if ('unit' in c && c.unit >= 0 && c.unit < w.count && aboard(w, c.unit)) continue;
+    if (c.type === 'group') { if (!groupWhy(w, c.owner, c.units, c.ech)) group(w, c.owner, c.units, c.ech, c.name ?? ''); continue; }
+    if (c.type === 'rename') { rename(w, c.owner, c.form, c.name); continue; }
+    if (c.type === 'split') { split(w, c.owner, c.form); continue; }
+    if (c.type === 'merge') { merge(w, c.owner, c.a, c.b); continue; }
+    if (c.type === 'formBattalion') { formBattalion(w, c.owner, c.node); continue; }
     if (c.type === 'peace') { w.peaceUntil = Math.max(0, Math.round(c.hours * 600)); continue; }
     if (c.type === 'propose') { proposeTo(w, c.owner, c.to, c.kind); continue; }
     if (c.type === 'reply') { replyTo(w, c.owner, c.from, c.kind, c.accept); continue; }
@@ -243,6 +252,8 @@ export function step(w: World): void {
     if (c.type === 'moveStruct') { const p = w.places.get(c.node); if (p && p.owner === c.owner && p.occ === 0 && (w.funds.get(c.owner) ?? 0) >= MOVE_COST && moveItem(p, c.structure, c.index, c.x, c.y)) w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) - MOVE_COST); continue; }
     if (c.type === 'demolish') { demolish(w, c.owner, c.node, c.structure, c.index); continue; }
     if (c.type === 'posts') { setPosts(w, c.owner, c.node, c.shares); continue; }
+    if (c.type === 'command') { takeCommand(w, c.owner, c.node, c.on); continue; }
+    if (c.type === 'squad') { orderSquad(w, c.owner, c.node, c.squad, c.to, !!c.counter); continue; }
     if (c.type === 'reserve') { commitReserve(w, c.owner, c.node); continue; }
     if (c.type === 'relocate') { if (w.nav && !relocateWhy(w, c.owner, c.node, placeTier(w.nav, c.node) === CORE)) relocate(w, c.owner, c.node); continue; }
     if (c.type === 'collect') { const p = w.places.get(c.node); if (p && p.owner === c.owner) w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) + takeStore(p)); continue; }
@@ -364,6 +375,7 @@ export function step(w: World): void {
   economyTick(w);
   productionTick(w);
   if (w.tick % 600 === 0) compoundTick(w);
+  if (w.tick % 10 === 0) formTick(w);
   researchTick(w);
   marketTick(w);
   missionTick(w);
@@ -483,7 +495,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     places: placesView(w, viewer < 0 ? 0 : viewer), funds: w.funds.get(viewer < 0 ? 0 : viewer) ?? 0,
     market: [...w.market],
     missions: (w.missions.get(viewer < 0 ? 0 : viewer)?.list ?? []).map((x) => ({ kind: x.kind, have: Math.max(0, measure(w, viewer < 0 ? 0 : viewer, x.kind) - x.base), need: x.need, reward: x.reward })),
-    assaults: assaultsView(w, viewer < 0 ? 0 : viewer), capLost: w.shock.get(viewer < 0 ? 0 : viewer) ?? -1, industry: industryView(w, viewer < 0 ? 0 : viewer), eyes: eyesOf(w).filter((e) => e.owner === (viewer < 0 ? 0 : viewer)).flatMap((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.bubble), Math.round(e.radar), e.work ? -1 : e.node, e.work ? 0 : e.radar === 0 && w.places.get(e.node)?.owner !== e.owner ? 1 : 0, Math.round(e.f * 100)]), heard: viewer < 0 ? [] : heardPosts(w, viewer), works: worksView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
+    assaults: assaultsView(w, viewer < 0 ? 0 : viewer), capLost: w.shock.get(viewer < 0 ? 0 : viewer) ?? -1, industry: industryView(w, viewer < 0 ? 0 : viewer), eyes: eyesOf(w).filter((e) => e.owner === (viewer < 0 ? 0 : viewer)).flatMap((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.bubble), Math.round(e.radar), e.work ? -1 : e.node, e.work ? 0 : e.radar === 0 && w.places.get(e.node)?.owner !== e.owner ? 1 : 0, Math.round(e.f * 100)]), heard: viewer < 0 ? [] : heardPosts(w, viewer), counties: countyView(w, viewer < 0 ? 0 : viewer), forms: [...w.forms.values()].filter((f) => f.owner === (viewer < 0 ? 0 : viewer)).sort((a, b) => a.id - b.id).map((f) => ({ id: f.id, ech: f.ech, ord: f.ord, at: f.at, name: f.name, units: [...f.units], subs: [...f.subs], parent: f.parent, left: Math.max(0, f.ready - w.tick), mixed: f.mixed })), works: worksView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
     ready: Uint8Array.from(ids, (i) => w.ready[i] as number), wake: Float32Array.from(ids, (i) => ((w.wake[i] as number) * TICK_SECONDS) / 3600), ledger: ledgerOf(w, viewer < 0 ? 0 : viewer), taxRate: w.taxRate.get(viewer < 0 ? 0 : viewer) ?? 1, broke: w.broke.get(viewer < 0 ? 0 : viewer) ?? 0,
     holders: [...w.held].sort((a, b) => a[0] - b[0]).flatMap(([n, s]) => [...s].sort((a, b) => a - b).map((st) => [st, n] as [number, number])),
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),

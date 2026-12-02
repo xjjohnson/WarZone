@@ -5,6 +5,7 @@ import { KINDS, CATS, SUBMARINE, SPECIAL_FORCES, SENSOR_TEAM, PATROL_BOAT, DESTR
 import { contactsOf, DETECTED, CLASSIFIED, IDENTIFIED, SENSE_EVERY } from './sense.js';
 import { localPlaces, LOCAL_M, type Place } from './places.js';
 import type { World } from './world.js';
+import { countyMood } from './counties.js';
 
 /** Reputation 0 to 100 a nation starts with in a state it holds, and anywhere else. */
 export const REP_HOME = 70, REP_ABROAD = 40;
@@ -78,7 +79,8 @@ export function awarenessTick(w: World): void {
     const to = w.owner[t] as number, kind = w.kind[t] as number, tk = KINDS[kind]; if (!tk) continue;
     for (const n of nations) {
       if (n === to) continue;
-      const r = localRep(locals, n, w.x[t] as number, w.y[t] as number) ?? repOf(w, n, st);
+      const cty = w.nav?.countyAt?.(w.x[t] as number, w.y[t] as number) ?? 0;
+      const r = localRep(locals, n, w.x[t] as number, w.y[t] as number) ?? (cty ? countyMood(w, cty, n) : undefined) ?? repOf(w, n, st);
       if ((size[t] as number) <= hideThreshold(r)) continue; // small enough for the locals to keep quiet about
       const level = holds(w, n, st) ? (r >= REP_IDENTIFY ? IDENTIFIED : r >= REP_CLASSIFY ? CLASSIFIED : DETECTED) : r >= REP_LOCAL_INTEL ? DETECTED : 0;
       if (!level) continue;

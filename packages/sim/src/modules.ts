@@ -4,6 +4,7 @@
 // preset at an airfield, which takes rearm time. Generic role names only.
 import { isShip, FIGHTER, BOMBER, SUBMARINE } from './nav.js';
 import type { World } from './world.js';
+import { formSpeed } from './formations.js';
 import { placeTier, CORE, MID, BASE, PORT } from './places.js';
 
 export interface Module {
@@ -63,7 +64,7 @@ export const loadoutOf = (w: World, u: number): Loadout | undefined => LOADOUTS[
 export function sightMul(w: World, u: number): number { return (has(w, u, RECON_MAST) ? 1.5 : 1) * (has(w, u, RADAR_ANTENNA) ? 1.3 : 1) * (loadoutOf(w, u)?.sight ?? 1); }
 export function sigMul(w: World, u: number): number { return (has(w, u, RECON_MAST) ? 1.1 : 1) * (has(w, u, FUEL_TANKS) ? 1.05 : 1); }
 export const defMul = (w: World, u: number): number => (has(w, u, ARMOUR_KIT) ? 1.25 : 1);
-export const speedMul = (w: World, u: number): number => (has(w, u, ARMOUR_KIT) ? 0.9 : 1);
+export const speedMul = (w: World, u: number): number => (has(w, u, ARMOUR_KIT) ? 0.9 : 1) * formSpeed(w, u);
 export const offroadMul = (w: World, u: number): number => (has(w, u, PLOUGH) ? 1.25 : 1);
 export const burnMul = (w: World, u: number): number => (has(w, u, FUEL_TANKS) ? 1 / 1.4 : 1);
 export const moraleMul = (w: World, u: number): number => (has(w, u, MEDIC) ? 0.85 : 1);

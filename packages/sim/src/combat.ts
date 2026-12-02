@@ -6,6 +6,7 @@ import { contactsOf } from './sense.js';
 import { placesTick } from './places.js';
 import { ammoAttack, AMMO_PER_SWEEP, PARTS_PER_DAMAGE } from './supply.js';
 import { hit, isOut, WEAPONS } from './systems.js';
+import { formAttack } from './formations.js';
 import { defMul, moraleMul, blastMul } from './modules.js';
 import type { World } from './world.js';
 
@@ -69,7 +70,7 @@ export function engage(w: World): void {
     let dmg = 0, vx = 0, vy = 0;
     for (const u of foes) {
       if (broken(w, u) || isOut(w, u, WEAPONS)) continue;
-      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
+      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100) * formAttack(w, u) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
       if ((ATK[w.kind[u] as number] as number) > 0) fired[u] = 1;
       const d = Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) || 1; vx += ((w.x[u] as number) - ex) / d; vy += ((w.y[u] as number) - ey) / d;
     }

@@ -14,10 +14,11 @@ export interface PackManifest {
   attribution: string;
   horizon?: { file: string; az: number };
   sea?: { file: string };
+  counties?: { file: string };
   [k: string]: unknown;
 }
 
-export interface LoadedPack { manifest: PackManifest; graph: Uint8Array; terrainGz: Uint8Array; overlay: unknown; horizon?: Uint8Array; sea?: Uint8Array; fromCache: boolean; bytes: number }
+export interface LoadedPack { manifest: PackManifest; graph: Uint8Array; terrainGz: Uint8Array; overlay: unknown; horizon?: Uint8Array; sea?: Uint8Array; counties?: Uint8Array; fromCache: boolean; bytes: number }
 
 export type Progress = (done: number, total: number, what: string) => void;
 
@@ -89,8 +90,8 @@ export async function loadPack(base: string, progress: Progress = () => {}): Pro
       const b = await download(key(f), () => {}); await cache?.put(k, new Response(b as BlobPart)); fromCache = false; return maybeGunzip(b);
     } catch { return undefined; }
   };
-  const horizon = await optional(m.horizon?.file), sea = await optional(m.sea?.file);
-  return { manifest: m, horizon, sea, graph: maybeGunzip(got[0] as Uint8Array), terrainGz: got[1] as Uint8Array, overlay: JSON.parse(new TextDecoder().decode(got[2])), fromCache, bytes: done };
+  const horizon = await optional(m.horizon?.file), sea = await optional(m.sea?.file), counties = await optional(m.counties?.file);
+  return { manifest: m, horizon, sea, counties, graph: maybeGunzip(got[0] as Uint8Array), terrainGz: got[1] as Uint8Array, overlay: JSON.parse(new TextDecoder().decode(got[2])), fromCache, bytes: done };
 }
 
 /** Remove cached copies of packs whose checksum is no longer current (keeps storage small after an update). */

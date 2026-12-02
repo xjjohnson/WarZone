@@ -6,7 +6,8 @@ import { PILOT_REGION, encodeGraph, NODE_KIND, EDGE_CLASS, EDGE_FLAG, buildAdjac
 import { toMerc, fromMerc, type Pt, type Poly } from './geo.ts';
 import { downsample, type Dem } from './terrain.ts';
 import { oceanGrid } from './sea.ts';
-import { encodeSea, encodeHorizon, rayHorizonBands, encodeAngle, HORIZON_AZ, HORIZON_BANDS } from '@frontline/data';
+import { countyGrid } from './counties.ts';
+import { encodeCounties, encodeSea, encodeHorizon, rayHorizonBands, encodeAngle, HORIZON_AZ, HORIZON_BANDS } from '@frontline/data';
 import type { Region } from './region.ts';
 
 export interface Line { pts: Pt[]; tag: ({ kind: number; name: string } | null)[]; name: string; cls: number; flags?: number }
@@ -311,6 +312,13 @@ console.log(`terrain ${t.w}x${t.h} ${(tb.length / 1024).toFixed(0)} KB`);
   writeFileSync(OUT + 'sea.bin.gz', sb);
   console.log(`sea grid ${sg.w}x${sg.h} ${(sb.length / 1024).toFixed(0)} KB`);
 }
+// county raster (counties as a mood and vision layer, design 16.7)
+{
+  const cg = await countyGrid(STATES, [mx0, my0, mx1, my1], [ox, oy]);
+  const cb = gzipSync(encodeCounties(cg), { level: 9 });
+  writeFileSync(OUT + 'counties.bin.gz', cb);
+  console.log(`county grid ${cg.w}x${cg.h}, ${cg.names.length} counties ${(cb.length / 1024).toFixed(0)} KB`);
+}
 const simplify = (pts: Pt[], tol: number): Pt[] => {
   if (pts.length < 3) return pts;
   // a closed ring starts and ends on the same point, which leaves no baseline to measure from: simplify each half
@@ -338,6 +346,7 @@ const manifest = {
   overlay: 'overlay.json',
   horizon: { file: 'horizon.bin.gz', az: HORIZON_AZ },
   sea: { file: 'sea.bin.gz' },
+  counties: { file: 'counties.bin.gz' },
   attribution: inp.attribution,
 };
 writeFileSync(OUT + 'pack.json', JSON.stringify(manifest, null, 1));

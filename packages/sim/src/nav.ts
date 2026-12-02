@@ -12,6 +12,9 @@ export interface Nav {
   /** Optional state index of each node (255 none), and the state under any point; home awareness covers held states. */
   nodeState?: Uint8Array;
   stateAt?(x: number, y: number): number;
+  /** Optional county layer (design 16.7): county id (1 and up, 0 none) under a point, and each county's name and state. */
+  countyAt?(x: number, y: number): number;
+  counties?: { names: string[]; state: number[] };
   /** Neighbour lists (CSR), built by the host. */
   adj: { start: Uint32Array; edge: Uint32Array };
   /** Optional terrain mask (design 6.3): can a sensor on site `node` see a point (dx, dy) metres away that stands `heightAbove` metres above the site? */

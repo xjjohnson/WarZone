@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
+import { createWorld, enqueue, step, attachNav, snapshot, toSave, fromSave, encodeSave, decodeSave, type World } from './index.js';
+import { ordinal, nameOf, formOf, topOf, CAPS } from './formations.js';
+
+const KM = 1000, INF = 2, ARM = 1, TRUCK = 0, JET = 7;
+function world(): World {
+  const g = makeGraph([0, 50 * KM, 100 * KM].map((x) => [x, 0] as [number, number]), [0, 1].map((k) => ({ a: k, b: k + 1, speed: 80 })));
+  const adj = buildAdjacency(g), w = createWorld(1);
+  attachNav(w, Object.assign(g, { adj, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
+  return w;
+}
+const spawn = (w: World, kind: number, node = 0, owner = 0): number => { enqueue(w, { type: 'spawnAt', owner, node, kind }); step(w); return w.count - 1; };
+const run = (w: World, n: number): void => { for (let i = 0; i < n; i++) step(w); };
+
+describe('formations', () => {
+  it('names are ordinals', () => { expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 112].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '112th']); });
+  it('a company takes 2 to 4 ground units standing at one place', () => {
+    const w = world(); const a = spawn(w, INF), b = spawn(w, INF), c = spawn(w, INF);
+    enqueue(w, { type: 'group', owner: 0, units: [a], ech: 1 }); step(w); expect(w.forms.size).toBe(0);
+    enqueue(w, { type: 'group', owner: 0, units: [a, b, c], ech: 1 }); step(w);
+    expect(w.forms.size).toBe(1); const f = formOf(w, a)!; expect(nameOf(f, 'Fort Hood')).toBe('1st Company, Fort Hood');
+    expect(f.mixed).toBe(false);
+  });
+  it('refuses units at different places, aircraft and enemy units', () => {
+    const w = world(); const a = spawn(w, INF), b = spawn(w, INF, 1), j = spawn(w, JET), e = spawn(w, INF, 0, 1), c = spawn(w, INF);
+    for (const units of [[a, b], [a, j], [a, e]]) { enqueue(w, { type: 'group', owner: 0, units, ech: 1 }); step(w); }
+    expect(w.forms.size).toBe(0);
+    enqueue(w, { type: 'group', owner: 0, units: [a, c], ech: 1 }); step(w); expect(w.forms.size).toBe(1);
+  });
+  it('an order to one member goes to all, after the regroup delay', () => {
+    const w = world(); const a = spawn(w, INF), b = spawn(w, INF);
+    enqueue(w, { type: 'group', owner: 0, units: [a, b], ech: 1 }); step(w);
+    enqueue(w, { type: 'moveTo', unit: a, node: 2 }); step(w);
+    expect(w.dest[a]).toBe(-1); expect(w.dest[b]).toBe(-1); // still regrouping
+    run(w, 310);
+    enqueue(w, { type: 'moveTo', unit: a, node: 2 }); step(w);
+    expect(w.dest[a]).toBe(2); expect(w.dest[b]).toBe(2);
+  });
+  it('marches at the slowest member’s pace and a mixed formation is slower and flagged', () => {
+    const w = world(); const a = spawn(w, INF), b = spawn(w, ARM), c = spawn(w, TRUCK);
+    enqueue(w, { type: 'group', owner: 0, units: [a, b], ech: 1 }); step(w);
+    expect(formOf(w, a)!.mixed).toBe(true);
+    run(w, 310); enqueue(w, { type: 'moveTo', unit: b, node: 1 }); enqueue(w, { type: 'moveTo', unit: c, node: 1 }); run(w, 60);
+    // the tank column is held to the foot patrol’s 5 km/h (times 0.9 for mixed arms), the loose truck is not
+    expect((w.along[b] as number) + (w.leg[b] as number) * 1e6).toBeLessThan((w.along[c] as number) + (w.leg[c] as number) * 1e6);
+    expect(Math.abs((w.along[a] as number) - (w.along[b] as number))).toBeLessThan(1);
+  });
+  it('drag-merge builds companies and battalions, split undoes them', () => {
+    const w = world(); const u = [0, 1, 2, 3, 4, 5].map(() => spawn(w, INF));
+    enqueue(w, { type: 'merge', owner: 0, a: u[0]!, b: u[1]! }); step(w); expect(formOf(w, u[0]!)!.ech).toBe(1);
+    enqueue(w, { type: 'merge', owner: 0, a: u[2]!, b: u[0]! }); step(w); expect(formOf(w, u[0]!)!.units.length).toBe(3);
+    run(w, 310);
+    enqueue(w, { type: 'merge', owner: 0, a: u[3]!, b: u[4]! }); step(w); run(w, 310);
+    enqueue(w, { type: 'merge', owner: 0, a: u[0]!, b: u[3]! }); step(w); // two companies: a battalion needs 3 elements
+    expect(topOf(w, u[0]!)!.ech).toBe(1);
+    enqueue(w, { type: 'merge', owner: 0, a: u[5]!, b: u[0]! }); step(w); // a company takes 4
+    expect(formOf(w, u[0]!)!.units.length).toBe(4);
+    run(w, 310);
+    const id = formOf(w, u[0]!)!.id; enqueue(w, { type: 'split', owner: 0, form: id }); step(w); expect(formOf(w, u[0]!)).toBeUndefined();
+  });
+  it('forms a battalion at a place from idle units of one kind and counts the companies', () => {
+    const w = world(); [0, 1, 2, 3].forEach(() => spawn(w, INF)); spawn(w, ARM);
+    enqueue(w, { type: 'formBattalion', owner: 0, node: 0 }); step(w);
+    const b = [...w.forms.values()].find((f) => f.ech === 2)!; expect(b.units.length).toBe(4); expect(b.mixed).toBe(false);
+    expect(snapshot(w, 0).forms.some((f) => f.ech === 2 && f.left > 0)).toBe(true);
+    expect(CAPS[2]![0]).toBe(3);
+  });
+  it('renames, and dissolves when members die, and saves and loads', () => {
+    const w = world(); const a = spawn(w, INF), b = spawn(w, INF), c = spawn(w, INF);
+    enqueue(w, { type: 'group', owner: 0, units: [a, b, c], ech: 1 }); step(w);
+    const id = formOf(w, a)!.id; enqueue(w, { type: 'rename', owner: 0, form: id, name: ' Alpha <b>Co ' }); step(w);
+    expect(w.forms.get(id)!.name).toBe('Alpha bCo');
+    const w2 = fromSave(decodeSave(encodeSave(toSave(w)))); expect(w2.forms.get(id)!.name).toBe('Alpha bCo'); expect(w2.formNext).toBe(w.formNext);
+    w.str[b] = 0; w.str[c] = 0; run(w, 12); expect(w.forms.size).toBe(0);
+  });
+});

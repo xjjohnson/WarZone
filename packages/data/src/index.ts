@@ -8,3 +8,4 @@ export * from './horizon.js';
 export * from './sea.js';
 export * from './terrain.js';
 export * from './stategrid.js';
+export * from './counties.js';
