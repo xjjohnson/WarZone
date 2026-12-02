@@ -28,17 +28,18 @@
 #legend .l { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: 2px; margin-right: 4px; }
 #legend .ih { background: #b0302a; } #legend .hw { background: #d9822b; } #legend .st { background: #6b5b45; }
 #legend .tn { background: repeating-linear-gradient(90deg, #1b1b1b 0 5px, transparent 5px 8px); } #legend .br { background: #f4f1e8; border: 1px solid #555; }
-#sim { position: absolute; left: 8px; top: 62px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 100px); }
+#sim { position: absolute; left: 8px; top: 62px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; max-width: calc(100% - 16px); gap: 3px; }
 #sim[hidden] { display: none; }
-#sim button { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; min-height: 36px; font: inherit; font-size: .8rem; color: inherit; }
+#sim button { background: #0b1424d9; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; min-height: 34px; font: inherit; font-size: .76rem; color: inherit; }
 #speedmenu { position: absolute; top: 40px; left: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; z-index: 5; }
 #speedmenu[hidden] { display: none; }
 #speedmenu button { min-width: 88px; text-align: left; }
 #sim { position: absolute; }
 #sim button.on { background: #b0302a; color: #fff; border-color: #b0302a; }
+#sim #clk:empty { display: none; }
 #sim #clk { background: #000a; color: #fff; border-radius: 8px; padding: 6px 9px; font-size: .8rem; font-variant-numeric: tabular-nums; }
 #card .blow { margin-top: 6px; padding: 8px 12px; border-radius: 8px; border: 1px solid #b0302a; background: none; color: #b0302a; font: inherit; }
 #legend .d.blip { background: #7d8794; border-radius: 0; transform: rotate(45deg) scale(.8); border-color: #fff; } #legend .d.cls { background: #7d8794; border-color: #fff; } #legend .d.idt { background: #d23b3b; border-color: #fff; }
 #legend .d.dep { background: #2e9e5b; border-radius: 2px; } #legend .l.sn { background: #8fd3ff; } #legend .l.sp { background: #2e9e5b; }
-#toast { position: absolute; left: 50%; transform: translateX(-50%); top: 112px; max-width: calc(100% - 24px); background: #0b1424e6; color: #fff; border-radius: 16px; padding: 6px 12px; font-size: .82rem; z-index: 6; pointer-events: none; }
+#toast { position: absolute; left: 50%; transform: translateX(-50%); top: 158px; max-width: calc(100% - 24px); background: #0b1424e6; color: #fff; border-radius: 16px; padding: 6px 12px; font-size: .82rem; z-index: 6; pointer-events: none; }
 #toast[hidden] { display: none; }
