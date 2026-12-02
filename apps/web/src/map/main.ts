@@ -277,14 +277,16 @@ function label(t: string, x: number, y: number, alpha: number): void {
 function tri(x: number, y: number, r: number): void { ctx.fillStyle = '#7a2d7a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.stroke(); }
 /** One bad frame must never stop the map: report it once and carry on drawing. */
 let lastDrawError = 0;
-(function loop(): void {
+function loop(): void {
   requestAnimationFrame(loop);
   if (!dirty) return;
   try { draw(); } catch (err) {
     dirty = false;
     if (performance.now() - lastDrawError > 5000) { lastDrawError = performance.now(); console.error(err); toast(`The map hit a drawing error (${(err as Error).message}). It keeps running.`); }
   }
-})();
+}
+// the first frame waits for the rest of this module to finish, so draw never touches a value declared further down
+requestAnimationFrame(loop);
 
 // ---------- gestures ----------
 const pts = new Map<number, { x: number; y: number }>();
