@@ -7,12 +7,12 @@ import { Inbox, autoSlowTo, clockText, type NoteKind } from './inbox';
 import { newPicker, pickerCard, summary } from './orders';
 import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, ANDROID_NOTE, type AwaySettings } from './away';
 import { Saves } from '../saves';
-import { STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
+import { MODES, AGENT_COVER, type Mode, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
 import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
-import { hubHtml, HUB_TABS, type HubTab, type HubCtx } from './hub';
+import { hubHtml, HUB_TABS, hubUi0, type HubTab, type HubCtx } from './hub';
 
 // The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => { const urls = [location.href, ...performance.getEntriesByType('resource').map((r) => r.name)]; reg.active?.postMessage({ cache: urls }); }).catch(() => {});
@@ -1582,7 +1582,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { di
 
 // ---------- the Hub (Phase 6.2): Nations, Intel, Money, Build, Market ----------
 let hubOpen = false, hubTab: HubTab = 'nations', hubNation = -1, hubPlace = -1, hubDepot = 0, hubHtmlLast = '', hubTouch = 0;
-const hubCtx = (): HubCtx => ({ s: snap as Snapshot, states: g.header.states, placeName, tier: placeTierOf, hour: 600, depot: hubDepot });
+const hubUi = hubUi0();
+const hubCtx = (): HubCtx => ({ s: snap as Snapshot, states: g.header.states, placeName, tier: placeTierOf, hour: 600, depot: hubDepot, ui: hubUi });
 function renderHub(force = false): void {
   if (!snap) return;
   const el = $('hub');
@@ -1605,7 +1606,7 @@ $('hub').addEventListener('pointerdown', () => { hubTouch = performance.now(); }
 $('hub').addEventListener('click', (e) => {
   if (!snap) return;
   const t = e.target as HTMLElement, send = (command: Command): void => post({ kind: 'command', command }), again = (): void => { setTimeout(() => renderHub(true), 450); };
-  const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; hubNation = -1; hubPlace = -1; renderHub(true); return; }
+  const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; hubNation = -1; hubPlace = -1; hubUi.spyTarget = -1; hubUi.spyNode = -1; hubUi.rosterKind = -1; renderHub(true); return; }
   const dl = t.closest<HTMLElement>('[data-deal]');
   if (dl) { const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
   const ul = t.closest<HTMLElement>('[data-ult]'); if (ul) { const [from, pay] = (ul.dataset['ult'] as string).split(':').map(Number) as [number, number]; send({ type: 'answer', owner: 0, from, pay: !!pay }); again(); return; }
@@ -1624,7 +1625,23 @@ $('hub').addEventListener('click', (e) => {
   else if (kind === 'struct') { send({ type: 'build', owner: 0, node: Number(a), structure: Number(b) }); again(); }
   else if (kind === 'card') { const n = Number(a); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; closeHub(); placeCard(n); dirty = true; }
   else if (kind === 'look') { cam.cx = Number(a); cam.cy = Number(b); cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); closeHub(); dirty = true; }
+  else if (kind === 'spytarget') { hubUi.spyTarget = Number(a); hubUi.spyNode = -1; renderHub(true); }
+  else if (kind === 'spynode') { hubUi.spyNode = Number(a); renderHub(true); }
+  else if (kind === 'spymodepick') { hubUi.spyMode = Number(a); renderHub(true); }
+  else if (kind === 'spycancel') { hubUi.spyTarget = -1; hubUi.spyNode = -1; renderHub(true); }
+  else if (kind === 'spyplant') { renderHub(true); const el = $('hub').querySelector('.cats'); el?.scrollIntoView({ block: 'center' }); }
+  else if (kind === 'spygo') { if (hubUi.spyTarget >= 0 && hubUi.spyNode >= 0) { send({ type: 'agent', owner: 0, target: hubUi.spyTarget, node: hubUi.spyNode, mode: MODES[hubUi.spyMode] as Mode, cover: AGENT_COVER }); hubUi.spyTarget = -1; hubUi.spyNode = -1; again(); toast('Agent planted. It starts working at once.'); } }
+  else if (kind === 'spyout') { send({ type: 'recall', agent: Number(a) }); again(); }
+  else if (kind === 'fsub') { hubUi.forcesSub = a as 'roster' | 'armies'; hubUi.rosterKind = -1; renderHub(true); }
+  else if (kind === 'rcat') { hubUi.rosterCat = Number(a); hubUi.rosterKind = -1; renderHub(true); }
+  else if (kind === 'rkind') { hubUi.rosterKind = Number(a); renderHub(true); }
+  else if (kind === 'rback') { hubUi.rosterKind = -1; renderHub(true); }
+  else if (kind === 'battle') { location.href = `./battle.html?x=${a}&y=${b}&k=${(h.dataset['h'] as string).split(':')[3] ?? -1}`; }
   else if (kind === 'place') { const n = Number(a); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; closeHub(); placeCard(n); dirty = true; }
+});
+$('hub').addEventListener('change', (e) => {
+  const t = e.target as HTMLSelectElement, id = t.dataset['spymode'];
+  if (id !== undefined) { post({ kind: 'command', command: { type: 'agentmode', agent: Number(id), mode: MODES[Number(t.value)] as Mode } }); setTimeout(() => renderHub(true), 450); }
 });
 // ---------- toolbar: Inbox and the tools menu ----------
 $('inbox').addEventListener('click', () => { if (!$('card').hidden && $('card').querySelector('.note, h3')?.textContent === 'Inbox') { $('card').hidden = true; return; } inboxCard(); });

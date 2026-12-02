@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWorld, enqueue, step, attachNav, contactsOf, catchChance, IDENTIFIED, toSave, fromSave, encodeSave, decodeSave, hashWorld, HOUR_TICKS, type World } from './index.js';
+import { createWorld, enqueue, step, attachNav, contactsOf, catchChance, spyView, IDENTIFIED, toSave, fromSave, encodeSave, decodeSave, hashWorld, HOUR_TICKS, type World } from './index.js';
 import { makeGraph } from '@frontline/data';
 
 function world(): World {
@@ -63,5 +63,19 @@ describe('spies and counter-spies', () => {
     run(w, HOUR_TICKS * 2 + 2);
     const left = w.places.get(0)!.integrity;
     expect(left).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('spy view and mode change', () => {
+  it('shows the viewer only its own agents and can change an agent\'s mode', () => {
+    const w = world();
+    enqueue(w, { type: 'agent', owner: 0, target: 1, node: 0, mode: 'observe', cover: 60 });
+    enqueue(w, { type: 'agent', owner: 1, target: 0, node: 0, mode: 'steal', cover: 60 });
+    run(w, 1);
+    const v = spyView(w, 0);
+    expect(v.agents.length).toBe(1);
+    enqueue(w, { type: 'agentmode', agent: v.agents[0]!.id, mode: 'sabotage' });
+    run(w, 1);
+    expect(spyView(w, 0).agents[0]!.mode).toBe(2);
   });
 });

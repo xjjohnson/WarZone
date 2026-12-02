@@ -1,10 +1,13 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
-import { KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, type Snapshot } from '@frontline/sim';
+import { KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, type Snapshot } from '@frontline/sim';
 
-export type HubTab = 'nations' | 'intel' | 'money' | 'build' | 'market';
-export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market']];
-export interface HubCtx { s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number }
+export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market';
+export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['spies', 'Spies'], ['forces', 'Forces'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market']];
+/** What the Spies and Forces tabs have open: the plant-agent steps and the roster pick. */
+export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number }
+export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1 });
+export interface HubCtx { s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number; ui?: HubUi }
 
 export const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
 const STEP_WHY = ['Nothing is moving against you.', 'Hostile statements. It is weighing its options.', 'It is gathering forces near you, at least 12 hours before any strike.', 'It has demanded money. Pay, refuse, or show strength.', 'Shots have been fired at the border.', 'The war is on.'];
@@ -120,7 +123,7 @@ export function intelTab(c: HubCtx): string {
   const cs = [...s.contacts].sort((a, b) => b.t - a.t);
   const rows = cs.slice(0, 40).map((k) => {
     const age = s.tick - k.t, stale = age > c.hour / 6;
-    return `<button class="crow${stale ? ' stale' : ''}" data-h="look:${Math.round(k.x)}:${Math.round(k.y)}"><b>${esc(contactLabel(k))}</b><span>${LEVEL_TXT[k.level]}${k.owner >= 0 ? ' · ' + esc(nationName(s, k.owner, c.states)) : ''}</span><span class="muted">${stale ? 'last seen ' : 'seen '}${ago(age, c.hour)}</span></button>`;
+    return `<div class="crowx"><button class="crow${stale ? ' stale' : ''}" data-h="look:${Math.round(k.x)}:${Math.round(k.y)}"><b>${esc(contactLabel(k))}</b><span>${LEVEL_TXT[k.level]}${k.owner >= 0 ? ' · ' + esc(nationName(s, k.owner, c.states)) : ''}</span><span class="muted">${stale ? 'last seen ' : 'seen '}${ago(age, c.hour)}</span></button><button class="btn ghost sm" data-h="battle:${Math.round(k.x)}:${Math.round(k.y)}:${k.level >= IDENTIFIED ? k.kind : -1}" aria-label="Open the battle view at this contact">Battle view</button></div>`;
   }).join('');
   let h = `<h4>Contacts (${cs.length})</h4>` + (rows ? `<div class="list">${rows}</div>${cs.length > 40 ? `<p class="muted">Showing the newest 40.</p>` : ''}` + why('Contacts', 'Enemy units your sensors have picked up. Detected means a blip, Classified a category, Identified the exact kind and owner. An older sighting is where it was last seen, not where it is now.') : empty('No enemy contacts. Units, radars and the locals of states you hold feed this list.'));
   const led = s.deterred.slice(-12).reverse();
@@ -198,10 +201,98 @@ export function marketTab(c: HubCtx): string {
   return (d === undefined ? empty('You need a depot to trade: stock moves in and out of one. Build a field depot with an engineer, or a depot structure in a city.') : `<p class="muted">Trading at ${esc(c.placeName(d))}. Treasury ${money(s.funds)}.</p>` + (s.depots.length > 1 ? `<div class="row">${s.depots.map((n, i) => `<button class="btn sm${i === di ? ' on' : ' ghost'}" data-h="depot:${i}" aria-pressed="${i === di}">${esc(c.placeName(n))}</button>`).join('')}</div>` : '') + (s.depotStock.length >= (di + 1) * 4 ? `<p class="muted">Stock here: ${STOCKS.map((nm, q) => nm + ' ' + Math.round(s.depotStock[di * 4 + q] as number).toLocaleString()).join(' · ')}</p>` : '')) + `<div class="list">${rows}</div>` + why('Prices', `Prices start at 1.00x and move about 1 in e for every ${MARKET_DEPTH} points you trade, then drift back to normal over time. A ${Math.round(FEE * 100)} % fee applies to every trade. Buy when cheap, sell when dear.`);
 }
 
+// ---------- Spies ----------
+const MODE_NAME = ['Observe', 'Penetrate', 'Sabotage', 'Subvert', 'Steal tech'];
+const MODE_WHY = ['Shows every unit near the place at Identified level.', 'Treaties, budget, readiness and intent hints.', 'Damages the place: 2 integrity an hour.', 'Builds influence and unrest (arrives in a later update).', 'Takes research progress (arrives in a later update).'];
+const RISK_TXT = (m: number): string => { const r = RISK[MODES[m] as (typeof MODES)[number]]; return r <= 0.5 ? 'Low risk' : r <= 1 ? 'Medium risk' : 'High risk'; };
+const AGENT_NAMES = ['Hale', 'Moss', 'Voss', 'Reyes', 'Kade', 'Okafor', 'Lind', 'Marsh', 'Tran', 'Quill', 'Ibarra', 'Stone'];
+export const agentName = (id: number): string => 'Agent ' + (AGENT_NAMES[(id - 1) % AGENT_NAMES.length] as string) + (id > AGENT_NAMES.length ? ' ' + Math.ceil(id / AGENT_NAMES.length) : '');
+const counterOf = (s: Snapshot, n: number): number => s.spies.counter.find((c) => c[0] === n)?.[1] ?? 0;
+const pct = (m: number, cover: number, ci: number): number => Math.round(catchChance(ci, cover, MODES[m] as (typeof MODES)[number]) * 100);
+const coverStep = (c: number): number => (c >= 70 ? 1 : c >= 45 ? 3 : 4);
+export function spiesTab(c: HubCtx): string {
+  const s = c.s, u = c.ui ?? hubUi0(), sp = s.spies;
+  let h = `<div class="stats">${stat('Agents', String(sp.agents.length))}${stat('Home counterintel', String(counterOf(s, 0)))}${stat('Caught', String(sp.incidents.filter((i) => i.owner === 0).length), sp.incidents.some((i) => i.owner === 0) ? 'bad' : '')}</div>`;
+  if (u.spyTarget >= 0) return h + plantFlow(c, u);
+  h += `<h4>Your agents (${sp.agents.length})</h4>`;
+  h += sp.agents.length ? `<div class="list">${sp.agents.map((a) => {
+    const ci = counterOf(s, a.target), p = pct(a.mode, a.cover, ci);
+    return `<div class="lrow"><span class="nh"><b>${esc(agentName(a.id))}</b><span class="chip">${MODE_NAME[a.mode]}</span></span><span class="muted">${esc(nationName(s, a.target, c.states))} · ${esc(c.placeName(a.node))}</span>`
+      + `<span>Cover ${a.cover}</span>${meter(a.cover, 100, `Cover ${a.cover} of 100`, coverStep(a.cover))}<span>Caught this hour: <b>${p} %</b></span>`
+      + `<div class="row"><select data-spymode="${a.id}" aria-label="Change mode for ${esc(agentName(a.id))}">${MODE_NAME.map((nm, i) => `<option value="${i}"${i === a.mode ? ' selected' : ''}>${nm}</option>`).join('')}</select><button class="btn${p >= 30 ? '' : ' ghost'}" data-h="spyout:${a.id}">Pull out</button></div>`
+      + why('Catch chance', `0.5 + (their Counterintel ${ci} − your Cover ${a.cover}) / 100, times ${RISK[MODES[a.mode] as (typeof MODES)[number]]} for ${MODE_NAME[a.mode]} = ${p} % each game hour. Pull out before it gets high: a caught agent is lost.`) + '</div>';
+  }).join('')}</div>` : empty('No agents. Plant one to see inside a rival’s city, or learn what it intends.');
+  h += `<div class="row"><button class="btn" data-h="spyplant">Plant an agent</button></div>`;
+  h += `<h4>Counter-intelligence</h4><div class="lrow"><span>Your counterintel at home: <b>${counterOf(s, 0)}</b></span>${meter(counterOf(s, 0), 100, `Home counterintel ${counterOf(s, 0)} of 100`, 0)}<span class="muted">It sets how likely foreign agents are to be caught in your places.</span></div>` + why('Counterintel', 'Counter-spy offices and units raise it. The higher it is against an agent’s Cover, the more likely that agent is caught each hour. Your own agents are judged the same way against the nation they work in.');
+  const inc = sp.incidents.slice(-8).reverse();
+  h += `<h4>Incidents (${sp.incidents.length})</h4>` + (inc.length ? `<div class="list">${inc.map((i) => `<div class="lrow"><b>${i.owner === 0 ? 'You lost an agent in ' + esc(nationName(s, i.target, c.states)) : esc(nationName(s, i.owner, c.states)) + ' agent caught on your land'}</b><span>${ago(s.tick - i.tick, c.hour)} · ${MODE_NAME[i.mode]}</span></div>`).join('')}</div>` : empty('None. When an agent is caught it is written here.'))
+    + why('Incidents', 'A caught agent is lost. If your agent is traced to you, the nation that caught it thinks less of you and may get a reason for war.');
+  return h;
+}
+function plantFlow(c: HubCtx, u: HubUi): string {
+  const s = c.s, ci = counterOf(s, u.spyTarget);
+  let h = `<button class="back" data-h="spycancel">‹ Agents</button><h3>Plant an agent in ${esc(nationName(s, u.spyTarget, c.states))}</h3>`;
+  if (u.spyNode < 0) {
+    const nodes: number[] = []; for (let k = 0; k + 5 < s.places.length; k += 6) if (s.places[k + 1] === u.spyTarget) nodes.push(s.places[k] as number);
+    nodes.sort((a, b) => c.tier(a) - c.tier(b) || a - b);
+    return h + '<p class="muted">Pick a place for the agent.</p>' + (nodes.length ? `<div class="list">${nodes.slice(0, 40).map((n) => `<button class="crow" data-h="spynode:${n}"><b>${esc(c.placeName(n))}</b><span class="muted">${TIER_NAMES[c.tier(n)] ?? 'Place'}</span></button>`).join('')}</div>` : empty('You can see none of its places yet. Scout its land or buy local intel first.'));
+  }
+  h += `<p class="muted">${esc(c.placeName(u.spyNode))}. Pick what the agent does. Higher risk means a higher chance to be caught each hour.</p><div class="list">${MODE_NAME.map((nm, i) => `<button class="crow${u.spyMode === i ? ' on' : ''}" data-h="spymodepick:${i}" aria-pressed="${u.spyMode === i}"><span class="nh"><b>${nm}</b><span class="chip">${RISK_TXT(i)}</span></span><span class="muted">${MODE_WHY[i]}</span></button>`).join('')}</div>`;
+  const p = pct(u.spyMode, AGENT_COVER, ci);
+  h += `<div class="lrow"><span>Catch chance per hour: <b>${p} %</b></span><span class="muted">0.5 + (Counterintel ${ci} − Cover ${AGENT_COVER}) / 100, scaled by risk. If caught and traced to you, it is a diplomatic incident.</span></div><div class="row"><button class="btn ghost" data-h="spycancel">Cancel</button><button class="btn" data-h="spygo">Assign</button></div>`;
+  return h;
+}
+const nationPick = (c: HubCtx): string => {
+  const ids = new Set<number>(); for (const hd of c.s.holders) if (hd[1] !== 0) ids.add(hd[1] as number);
+  return [...ids].sort((a, b) => a - b).map((n) => `<button class="btn ghost sm" data-h="spytarget:${n}">${esc(nationName(c.s, n, c.states))}</button>`).join('');
+};
+
+// ---------- Forces ----------
+export const ROSTER: { name: string; kinds: number[] }[] = [
+  { name: 'Ground', kinds: [1, 2, 3, 17] }, { name: 'Air', kinds: [6, 7, 8, 15, 16] }, { name: 'Sea', kinds: [10, 11, 12] },
+  { name: 'Missile', kinds: [13] }, { name: 'Support', kinds: [0, 4, 5, 9, 14, 18, 19, 20, 21] },
+];
+const kindWhy = (k: number): string => (KINDS[k]?.decoy ? 'Looks like a real column to enemy sensors until a spy or a recon pass exposes it. Costs little.' : ['Carries fuel, ammo, parts and rations to units out of supply.', 'The main land punch. Slowed on high roads and in canyons.', 'Holds places and cities. Slow, cheap, hard to spot.', 'Fast, sees far, weak in a fight.', '', 'Clears snow, repairs roads and bridges, builds field works.', 'Moves foot troops between roads and over mountains.', 'Wins the air and hits ground targets.', 'Long range strikes on places and armies.', 'Shoots down aircraft and missiles near it.', 'Controls the coast and the ports.', 'Escort and strike ship.', 'Hidden at sea, shows only to detectors close by.', 'One-shot strike; costs a lot.', 'Sees far over flat ground, blocked by ridges.', 'Sees 300 km around; a prime target.', 'Lifts units between airfields.', 'Quiet raids and sabotage, hard to see.', 'Extra sensors on foot or wheels.', 'Links your forces and speeds up reports.', 'Extends comms reach along a road.', 'Jams enemy links and listens passively.'][k] ?? '');
+export function rosterCard(k: number): string {
+  const kd = KINDS[k]; if (!kd) return '';
+  return `<button class="crow" data-h="rkind:${k}"><b>${esc(kd.name)}</b><span class="muted">${money(unitCost(k))} · ${kd.kmh ? kd.kmh + ' km/h' : 'fixed'} · sight ${Math.round(kd.sight / 1000)} km</span></button>`;
+}
+export function unitDetail(c: HubCtx, k: number): string {
+  const kd = KINDS[k], need = NEEDS[k]; if (!kd || !need) return '';
+  const st = STRUCTURES[need[0]], sites = c.s.industry.filter((p) => (p.levels[need[0]] ?? 0) >= need[1]);
+  const row = (a: string, b: string): string => `<div class="term"><span>${a}</span><b>${b}</b></div>`;
+  return `<button class="back" data-h="rback">‹ Roster</button><h3>${esc(kd.name)}</h3><p class="muted">${esc(kindWhy(k))}</p><div class="terms">`
+    + row('Speed (road)', kd.kmh ? kd.kmh + ' km/h' : 'Does not move') + row('Sight', Math.round(kd.sight / 1000) + ' km') + row('Range', Number.isFinite(kd.rangeKm) ? (kd.rangeKm >= 1000 ? Math.round(kd.rangeKm / 100) / 10 + ' thousand km' : kd.rangeKm + ' km') : 'Unlimited')
+    + row('Upkeep at Ready', money(upkeepKind(k)) + ' a day') + row('Price', money(unitCost(k))) + row('Build time', BUILD_HOURS[k] + ' h at level ' + need[1]) + '</div>'
+    + `<h4>Training</h4><p class="big">Needs <b>${esc(st?.name ?? 'a structure')} level ${need[1]}</b></p>`
+    + (sites.length ? `<div class="list">${sites.slice(0, 6).map((p) => `<button class="crow" data-h="card:${p.node}"><b>Train at ${esc(c.placeName(p.node))}</b><span class="muted">${esc(st?.name ?? '')} level ${p.levels[need[0]]}</span></button>`).join('')}</div>` : empty('None of your places has it yet. Build it from the Build tab.'))
+    + why('Numbers', 'Upkeep is per game day at Ready; Reserve costs less, Alert and Combat more. Price is fifteen days of upkeep. Research and equipment change the stats shown on the unit card.');
+}
+export function forcesTab(c: HubCtx): string {
+  const s = c.s, u = c.ui ?? hubUi0();
+  const sub = (k: 'roster' | 'armies', n: string): string => `<button class="btn sm${u.forcesSub === k ? ' on' : ' ghost'}" data-h="fsub:${k}" aria-pressed="${u.forcesSub === k}">${n}</button>`;
+  const head = `<div class="row">${sub('roster', 'Roster')}${sub('armies', 'Your forces')}</div>`;
+  if (u.forcesSub === 'armies') {
+    const by = new Map<number, { n: number; str: number; x: number; y: number }>();
+    for (let i = 0; i < s.count; i++) if (s.owner[i] === 0) { const k = s.kind[i] as number, e = by.get(k) ?? { n: 0, str: 0, x: s.pos[i * 2] as number, y: s.pos[i * 2 + 1] as number }; e.n++; e.str += s.str[i] as number; by.set(k, e); }
+    const rows = [...by].sort((a, b) => a[0] - b[0]).map(([k, e]) => `<button class="crow" data-h="look:${Math.round(e.x)}:${Math.round(e.y)}"><b>${esc(KINDS[k]?.name ?? 'Unit')} × ${e.n}</b><span class="muted">average strength ${Math.round(e.str / e.n)} %</span></button>`).join('');
+    return head + `<div class="stats">${stat('Units', String([...by.values()].reduce((a, e) => a + e.n, 0)))}${stat('Formations', String(s.forms.length))}${stat('Alert', ALERT_NAMES[s.alert] ?? '')}</div>` + (rows ? `<div class="list">${rows}</div>` : empty('You have no units yet. Train some from a place card or the Build tab.'))
+      + why('Your forces', 'Tap a row to look at where one of them is. The Intel tab sets the alert level, which is every unit’s readiness and its upkeep.');
+  }
+  if (u.rosterKind >= 0) return unitDetail(c, u.rosterKind);
+  const cat = ROSTER[u.rosterCat] ?? ROSTER[0] as (typeof ROSTER)[number];
+  const cats = ROSTER.map((r, i) => `<button class="btn sm${i === u.rosterCat ? ' on' : ' ghost'}" data-h="rcat:${i}" aria-pressed="${i === u.rosterCat}">${r.name}</button>`).join('');
+  let h = head + `<div class="row cats">${cats}</div><div class="list">${cat.kinds.map(rosterCard).join('')}</div>`;
+  if (cat.name === 'Missile') h += `<div class="alert"><b>Strategic nuclear: deterrent only</b><br>Locked. Huge diplomatic and fallout costs, a two-step confirm and days of readiness. It arrives in a later update, after research.</div>`;
+  return h + why('The roster', 'Every unit you can field. Tap one for its numbers and where you can train it.');
+}
+
 export function hubHtml(c: HubCtx, tab: HubTab, nation = -1, place = -1): string {
   switch (tab) {
     case 'nations': return nation >= 0 ? nationView(c, nation) : nationsTab(c);
     case 'intel': return intelTab(c);
+    case 'spies': return spiesTab(c) + (c.ui && c.ui.spyTarget < 0 ? `<h4>Plant in</h4><div class="row cats">${nationPick(c) || '<span class="muted">No rival land in view yet.</span>'}</div>` : '');
+    case 'forces': return forcesTab(c);
     case 'money': return moneyTab(c);
     case 'build': return place >= 0 ? placeView(c, place) : buildTab(c);
     default: return marketTab(c);

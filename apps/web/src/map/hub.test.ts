@@ -8,6 +8,8 @@ const snap = {
   news: [{ tick: 5000, kind: 1, a: 1, b: 0, x: 0 }], treaties: [[1, 1, 100]], proposals: [[1, 2, 1200]], answers: [], opinions: [[1, 12, 0, 8, 1, 4]], influence: [[1, 30, 0, 12]], parade: [], alert: 0,
   ledger: { tax: 30, units: 12, modules: 2, net: 16, days: Infinity, byReadiness: [0, 5, 0, 0], upkeepByReadiness: [0, 12, 0, 0] },
   research: { done: [], cur: -1, got: 0, rate: 4 }, missions: [{ kind: 0, have: 1, need: 2, reward: 30 }], industry: [{ node: 3, gar: 5, garMax: 8, integrity: 90, cmp: 1, cap: 1, levels: new Array(22).fill(0).map((_, i) => (i === 0 ? 2 : 0)), size: 0, lay: [], site: null, building: null, queues: [[0, [[1, 5]]]] }],
+  spies: { agents: [{ id: 1, target: 1, node: 3, mode: 1, cover: 54 }], counter: [[0, 48], [1, 62]], incidents: [{ tick: 4000, owner: 0, target: 1, mode: 2 }] },
+  places: [3, 1, 100, 0, 50, 50, 5, 1, 100, 0, 50, 50], count: 1, owner: [0], kind: [1], pos: [10, 20], str: [80], forms: [],
   contacts: [{ unit: 9, x: 1000, y: 2000, t: 5900, level: 1, cat: -1, kind: -1, owner: -1 }, { unit: 10, x: 5, y: 6, t: 1000, level: 3, cat: 1, kind: 1, owner: 1 }],
 } as unknown as Snapshot;
 const ctx: HubCtx = { s: snap, states: ['TX', 'OK', 'NM'], placeName: (n) => 'Place ' + n, tier: () => 0, hour: 600 };
@@ -48,4 +50,24 @@ describe('hub build and depot', () => {
     expect(hubHtml(ctx, 'market')).not.toContain('data-h="depot:');
     expect(hubHtml({ ...ctx, s: { ...snap, depots: [7, 8] } as Snapshot }, 'market')).toContain('data-h="depot:1"');
   });
+});
+
+describe('hub spies and forces', () => {
+  it('spies tab shows the catch chance with its formula and the plant steps', () => {
+    const h = hubHtml(ctx, 'spies');
+    expect(h).toContain('Agent Hale'); expect(h).toContain('Caught this hour: <b>58 %</b>'); expect(h).toContain('data-spymode="1"'); expect(h).toContain('data-h="spyout:1"'); expect(h).toContain('Counterintel');
+    const u = { spyTarget: 1, spyNode: -1, spyMode: 1, forcesSub: 'roster' as const, rosterCat: 0, rosterKind: -1 };
+    expect(hubHtml({ ...ctx, ui: u }, 'spies')).toContain('data-h="spynode:3"');
+    const g = hubHtml({ ...ctx, ui: { ...u, spyNode: 3 } }, 'spies');
+    expect(g).toContain('data-h="spygo"'); expect(g).toContain('Medium risk'); expect(g).toContain('High risk');
+  });
+  it('forces roster covers all 22 kinds, shows unit detail and a locked nuclear note', () => {
+    const base = { spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster' as const, rosterCat: 0, rosterKind: -1 };
+    let n = 0; for (let c = 0; c < 5; c++) n += (hubHtml({ ...ctx, ui: { ...base, rosterCat: c } }, 'forces').match(/data-h="rkind:/g) ?? []).length;
+    expect(n).toBe(22);
+    expect(hubHtml({ ...ctx, ui: { ...base, rosterCat: 3 } }, 'forces')).toContain('Strategic nuclear');
+    const d = hubHtml({ ...ctx, ui: { ...base, rosterKind: 1 } }, 'forces'); expect(d).toContain('Armoured column'); expect(d).toContain('Needs <b>'); expect(d).toContain('Upkeep at Ready');
+    expect(hubHtml({ ...ctx, ui: { ...base, forcesSub: 'armies' } }, 'forces')).toContain('Armoured column × 1');
+  });
+  it('contacts carry a battle view button', () => { expect(hubHtml(ctx, 'intel')).toContain('data-h="battle:5:6:1"'); });
 });
