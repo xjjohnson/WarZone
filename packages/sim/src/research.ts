@@ -83,12 +83,14 @@ export function startResearch(w: World, owner: number, tech: number): void {
   const r = w.research.get(owner) ?? { done: [], cur: -1, got: 0 };
   r.cur = tech; r.got = 0; w.research.set(owner, r);
 }
-/** Points per game hour a nation earns now: working core cities and labs, nothing at places under occupation. */
+/** Points per game hour a nation earns now: working core cities and labs, nothing at places under occupation or still Unsettled. */
 export function researchRate(w: World, owner: number): number {
   const nav = w.nav; if (!nav) return 0;
   let rp = 0;
   for (const [node, p] of w.places) {
     if (p.owner !== owner || p.occ > 0) continue;
+    // 6.7: a core city or lab still Unsettled adds nothing until it is Secured
+    if (p.un !== undefined) continue;
     if (placeTier(nav, node) === CORE) rp += CORE_RP;
     rp += LAB_RP * (p.b?.[LAB] ?? 0) + UNI_RP * (p.cap === owner + 1 ? (p.b?.[17] ?? 0) : 0);
   }

@@ -19,6 +19,17 @@ function world(funds = 1000): World {
 }
 
 describe('structures and production', () => {
+  it('training waits while a place is Unsettled, and research gets nothing from it', () => {
+    const w = world(); step(w);
+    w.places.get(0)!.b = [1, 0, 0, 0, 0, 0, 0];
+    enqueue(w, { type: 'train', owner: 0, node: 0, kind: FOOT }); step(w);
+    w.places.get(0)!.first = 1; w.places.get(0)!.un = 50; // taken from nation 1: unrest takes hours to move
+    run(w, unitTicks(w.places.get(0)!, FOOT) + 200);
+    expect(w.places.get(0)!.q?.[BARRACKS]?.length).toBe(1);
+    delete w.places.get(0)!.un;
+    run(w, 3 * HOUR * 24);
+    expect(w.places.get(0)!.q).toBeUndefined();
+  });
   it('a structure takes its cost and its hours, one at a time per place', () => {
     const w = world(); step(w);
     expect(buildWhy(w, 0, 0, BARRACKS)).toBeNull();
