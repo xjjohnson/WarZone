@@ -88,7 +88,7 @@ export type Command =
   | { type: 'fallback'; unit: number; percent: number }
   /** Standing posture of a unit (design 7.1): 0 Free, 1 Hold, 2 Defend sector (radius in metres: 10000, 25000 or 50000), 3 Patrol (2 to 6 waypoint nodes). The post is the unit's own node unless one is given. It runs while you are away and is cleared by a hands-on move or stop. */
   | { type: 'intent'; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number }
-  | { type: 'orderMark'; unit: number; k: number; node: number }
+  | { type: 'orderMark'; unit: number; k: number; node: number; keep?: number }
   | { type: 'stand'; owner: number; unit: number; mode: number; node?: number; radius?: number; points?: number[] }
   /** Whether computer nations may start a war on you while the app is closed (Away mode); off holds their fire until you return. */
   | { type: 'awayRule'; attacks: boolean }

@@ -6,6 +6,7 @@ import { atWar } from './nations.js';
 import { standWhy, HOLD, DEFEND, PATROL, SECTOR_DEFAULT_M } from './standing.js';
 import { isAir, isShip } from './nav.js';
 import { immobile } from './world.js';
+import { placeTier, placeRep, requiredOf, presenceOf } from './places.js';
 
 export const MOVE = 1, ATTACK = 2, OCCUPY = 3, DEFEND_I = 4, GARRISON = 5, PATROL_I = 6, HOLD_I = 7, WITHDRAW = 8;
 export const INTENT_NAMES = ['', 'Move', 'Attack', 'Occupy', 'Defend', 'Garrison', 'Patrol', 'Hold', 'Withdraw'] as const;
@@ -22,7 +23,10 @@ export const INTENT_TIPS = [
   'Fall back to a place you hold to refuel, rest and refit.',
 ] as const;
 /** The order mark kept for Attack and Occupy: the intention, the target node and when it was given. */
-export interface Mark { k: number; node: number; t: number }
+export interface Mark { k: number; node: number; t: number; /** Occupy only: who stays once it is taken (LEAVE_*). Absent means all. */ keep?: number }
+/** Leave X behind (design 3.3): how much of an Occupy force stays as the garrison once the place changes hands. */
+export const LEAVE_ALL = 0, LEAVE_HALF = 1, LEAVE_REQUIRED = 2, LEAVE_NONE = 3;
+export const LEAVE_NAMES = ['All', 'Half', 'Required only', 'None'] as const;
 
 export interface IntentCmd { type: 'intent'; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number }
 
@@ -78,7 +82,7 @@ export function intentExpand<T extends { type: string }>(w: World, queue: T[], r
     for (const u of units) {
       const add = (x: object): void => { out.push(x as T); };
       if (c.intent === MOVE) add({ type: 'moveTo', unit: u, node: c.node });
-      else if (c.intent === ATTACK || c.intent === OCCUPY) { add({ type: 'moveTo', unit: u, node: c.node }); add({ type: 'orderMark', unit: u, k: c.intent, node: c.node }); }
+      else if (c.intent === ATTACK || c.intent === OCCUPY) { add({ type: 'moveTo', unit: u, node: c.node }); add({ type: 'orderMark', unit: u, k: c.intent, node: c.node, keep: c.intent === OCCUPY ? c.share ?? LEAVE_REQUIRED : undefined }); }
       else if (c.intent === DEFEND_I) add({ type: 'stand', owner: c.owner, unit: u, mode: DEFEND, node: c.node, radius: c.radius ?? SECTOR_DEFAULT_M });
       else if (c.intent === PATROL_I) add({ type: 'stand', owner: c.owner, unit: u, mode: PATROL, points: c.points ?? [] });
       else add({ type: 'stand', owner: c.owner, unit: u, mode: HOLD, node: c.node }); // Garrison, Hold and Withdraw: stand at the post (the posture drives there)
@@ -87,12 +91,30 @@ export function intentExpand<T extends { type: string }>(w: World, queue: T[], r
   return out;
 }
 
-/** Every few ticks: an Attack ends when the unit arrives; an Occupy ends when the place changes hands, and then the unit garrisons it. */
+/** Every few ticks: an Attack ends when the unit arrives; an Occupy ends when the place changes hands, and then the units that were asked to stay garrison it (Leave X behind) while the rest are released where they stand. */
 export function intentTick(w: World, setStand: (w: World, u: number, mode: number, node: number) => void): void {
+  const taken = new Map<number, number[]>(), keepOf = new Map<number, number>(); // place -> arrived Occupy units, by unit id
   for (const [u, m] of [...w.intents].sort((a, b) => a[0] - b[0])) {
     if (u >= w.count || (w.str[u] as number) <= 0) { w.intents.delete(u); continue; }
     if (m.k === ATTACK) { if (w.node[u] === m.node && !w.routes[u]) w.intents.delete(u); continue; }
     const p = w.places.get(m.node);
-    if (p && p.owner === w.owner[u]) { w.intents.delete(u); if (w.node[u] === m.node && !standWhy(w, w.owner[u] as number, u, HOLD, m.node, [])) setStand(w, u, HOLD, m.node); }
+    if (p && p.owner === w.owner[u]) {
+      w.intents.delete(u); keepOf.set(u, m.keep ?? LEAVE_ALL);
+      if (w.node[u] === m.node) { const l = taken.get(m.node); if (l) l.push(u); else taken.set(m.node, [u]); }
+    }
+  }
+  const nav = w.nav;
+  for (const [node, units] of [...taken].sort((a, b) => a[0] - b[0])) {
+    // the units were all given their choice on one order, but may differ; the first one's choice sets the place's rule
+    const keep = (units[0] !== undefined ? keepOf.get(units[0]) : undefined) ?? LEAVE_ALL;
+    let stay = units.length;
+    if (keep === LEAVE_NONE) stay = 0;
+    else if (keep === LEAVE_HALF) stay = Math.ceil(units.length / 2);
+    else if (keep === LEAVE_REQUIRED && nav) {
+      const owner = w.owner[units[0] as number] as number, need = requiredOf(placeTier(nav, node), placeRep(w, node, owner));
+      let have = 0; stay = 0;
+      for (const u of units) { if (have >= need) break; have += presenceOf(w.str[u] as number); stay++; }
+    }
+    for (let i = 0; i < units.length && i < stay; i++) { const u = units[i] as number; if (!standWhy(w, w.owner[u] as number, u, HOLD, node, [])) setStand(w, u, HOLD, node); }
   }
 }
