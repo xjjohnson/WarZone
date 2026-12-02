@@ -55,6 +55,7 @@ describe('budget and upkeep', () => {
   });
   it('a nation that cannot pay goes broke: Alert is cancelled, morale falls, and paying again recovers', () => {
     const w = world(0.2); step(w); w.places.get(0)!.integrity = 0; // no tax at all
+    w.missions.set(0, { list: [], wait: 1e9, done: 0 }); // no mission money to rescue it
     for (let k = 0; k < 3; k++) enqueue(w, { type: 'spawnAt', owner: 0, node: 0, kind: ARMOUR });
     step(w);
     enqueue(w, { type: 'readiness', unit: 0, level: ALERT }); step(w);

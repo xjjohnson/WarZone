@@ -57,6 +57,10 @@ export type Command =
   | { type: 'train'; owner: number; node: number; kind: number }
   /** Drop a queued unit and get half its price back. */
   | { type: 'cancelTrain'; owner: number; node: number; structure: number; index: number }
+  /** Drop one of your missions (by its place in the list); the next comes after a pause. */
+  | { type: 'skipMission'; owner: number; index: number }
+  /** Buy (qty > 0) or sell (qty < 0) points of one stock (0 Fuel, 1 Ammo, 2 Parts, 3 Rations) at a depot you hold, at the market price. */
+  | { type: 'trade'; owner: number; node: number; res: number; qty: number }
   /** Start researching a technology (one at a time; its prerequisite must be done). */
   | { type: 'research'; owner: number; tech: number }
   /** Set a nation's tax rate: 0.5, 0.75, 1, 1.25 or 1.5 (design 11.3). */
@@ -109,6 +113,10 @@ export interface Snapshot {
   /** The viewer's treasury in millions. */
   funds: number;
   /** Economy (design 11): per unit readiness and game hours of wake-up left; the viewer's daily ledger, tax-rate setting and hours of unpaid bills. */
+  /** Market price index per stock (Fuel, Ammo, Parts, Rations). */
+  market: number[];
+  /** The viewer's missions: kind, progress, goal and the money paid. */
+  missions: { kind: number; have: number; need: number; reward: number }[];
   industry: Industry[];
   /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */
   research: { done: number[]; cur: number; got: number; rate: number };
