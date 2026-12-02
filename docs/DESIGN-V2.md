@@ -403,6 +403,8 @@ Speed is km per hour, Rng is combat radius, aircraft operate from airfields with
 | F14 | Armed drone | 8/10/0/3 | 40 | 220 | 800 | 20 | 6 | 14 | 4 | |
 | F15 | Loitering munition swarm | 15/12/0/0 | 20 | 150 | 150 | 8 | 1.2 | 2 | 4 | single use |
 
+**Built (build plan wave 2, `packages/sim/src/airwar.ts`, loadouts in `modules.ts`).** Three aircraft after the sensors kinds: Attack helicopter (30, about 41M; Anti-armour and Support loadouts; hover limits like the transport helicopter; takes 1.5 times anti-air damage), Multirole fighter (31, 38M; Air-to-air, Strike, Anti-ship) and Close air support jet (32, 24M; Close support, Anti-armour). Attack aviation unlocks the helicopter and the jet; Multirole aircraft (needs Attack aviation) unlocks the fighter. Recon drone, surveillance aircraft, mobile radar and anti-radar loadouts belong to the sensors thread.
+
 ### 8.4 Sea
 
 Naval units are based at ports and consume fuel.

@@ -36,6 +36,8 @@ export const TECHS: Tech[] = [
   { name: 'Wide-area surveillance radar', branch: 3, tier: 4, cost: 400, req: 16, fx: { radar: 1.5 }, why: 'Every radar reaches another 50 % farther. Ground radar and radar post level 3 reach about 180 km. Louder: enemy receivers hear it.' },
   { name: 'Target recognition', branch: 3, tier: 4, cost: 300, req: 17, fx: { resolve: 1.2 }, why: 'Radars identify exact types another 20 % farther out. Never goes past 90 % for a category or 60 % for the exact type.' },
   { name: 'Strategic early warning', branch: 3, tier: 5, cost: 600, req: 18, fx: { radar: 1.4 }, why: 'Every radar reaches another 40 % farther: ground radar and post level 3 about 250 km. Airborne radars stop at 500 km.' },
+  { name: 'Attack aviation', branch: 1, tier: 2, cost: 60, unlocks: [30, 32], why: 'Unlocks attack helicopters and close air support jets.' },
+  { name: 'Multirole aircraft', branch: 1, tier: 3, cost: 150, req: 21, unlocks: [31], why: 'Unlocks multirole fighters.' },
 ];
 /** Tech index that lets a radar post reach level 3. */
 export const PHASED_ARRAY = 15;
