@@ -180,7 +180,9 @@ export const regrouping = (w: World, u: number): boolean => { const f = topOf(w,
 function hold(w: World, u: number, c: { type: string }): void {
   const f = topOf(w, u), g = formOf(w, u);
   const last = f && g && g.ready > f.ready ? g : f ?? g; if (!last) return;
-  last.pend = [{ ...c, unit: u } as { type: string; unit: number }];
+  const cmd = { ...c, unit: u } as { type: string; unit: number };
+  // a marker rides along with the order it belongs to; any other order replaces what was waiting
+  if (c.type === 'orderMark' && last.pend) last.pend.push(cmd); else last.pend = [cmd];
 }
 
 /** Ticks until the order a formation is holding goes out, or -1 when it holds none. */
@@ -189,7 +191,7 @@ export function pendLeft(w: World, f: Formation): number { return f.pend?.length
 /** Orders given to one member go to the whole formation. Returns the expanded list. */
 export function expandOrders<T extends { type: string }>(w: World, queue: T[]): T[] {
   if (!w.forms.size) return queue;
-  const out: T[] = [], MOVES = new Set(['moveTo', 'maneuver', 'stop', 'move', 'fly', 'sail', 'stand']);
+  const out: T[] = [], MOVES = new Set(['moveTo', 'maneuver', 'stop', 'move', 'fly', 'sail', 'stand', 'orderMark']);
   for (const c of queue) {
     const u = (c as unknown as { unit?: number }).unit;
     if (!MOVES.has(c.type) || u === undefined || !(u >= 0 && u < w.count)) { out.push(c); continue; }
