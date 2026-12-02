@@ -81,3 +81,15 @@
 .cv-hex.no { background: var(--cv-bad); }
 .cv-hex:disabled { background: #7a7f85; }
 @media (prefers-reduced-motion: reduce) { .cv, .cv-sheet { transition: none; } .cv-bub { animation: none; } .cv-rad button { animation: none; } }
+
+/* Base under assault (4B.7) */
+.cv-alarm { position: absolute; left: 12px; right: 12px; top: calc(max(8px, env(safe-area-inset-top)) + 104px); background: #8c1d18; color: #fff; border-radius: 10px; padding: 6px 10px; font-size: 13px; box-shadow: 0 2px 8px #0006; pointer-events: none; }
+.cv-alarm small { display: block; opacity: .9; font-size: 12px; }
+.cv-dock button.warn { background: #c0392b; border-color: #c0392b; color: #fff; animation: cv-pulse 1.4s ease-in-out infinite; }
+.cv-dock button.warn small { color: inherit; opacity: .85; }
+@keyframes cv-pulse { 50% { filter: brightness(1.25); } }
+.cv-tag { display: inline-block; background: #c0392b; color: #fff; font-size: 10px; border-radius: 6px; padding: 0 5px; vertical-align: middle; }
+.cv-step { display: flex; gap: 6px; }
+.cv-step button { min-width: 44px; min-height: 40px; border: 1px solid var(--cv-edge); border-radius: 10px; background: transparent; font-size: 20px; line-height: 1; }
+@media (prefers-reduced-motion: reduce) { .cv-dock button.warn { animation: none; } }
+.cv-alarm:not([hidden]) ~ .cv-hint { top: calc(max(8px, env(safe-area-inset-top)) + 176px); }

@@ -5,7 +5,8 @@ import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNea
 import type { Place } from './places.js';
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
-import { claimState, buyWhy, buy, cede, placeRep, compoundTick, designate } from './places.js';
+import { claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
+import { setPosts, commitReserve, relocate, relocateWhy, assaultsView } from './assault.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
@@ -125,14 +126,14 @@ export interface World {
   /** Computer-run nations (design 12.2, Phase 5): archetype and personality weights. Saved. Derived: what each concluded about the others at its last think. */
   nations: Map<number, AiNation>; assessed: Map<number, Map<number, Assessment>>;
   /** Escalation ladder per (nation, target) pair, the news feed, the deterrence ledger, wars (pair key to start tick) and the tick the opening peace ends (design 12.5, 12.7). Saved. */
-  treaties: Map<number, { kind: number; since: number }>; proposals: Proposal[]; answers: Answer[]; breakers: Map<number, number>; deals: Map<number, number>; aid: Map<number, number>; parades: Parade[]; alert: Map<number, number>; hollow: Map<number, number>;
+  treaties: Map<number, { kind: number; since: number }>; proposals: Proposal[]; answers: Answer[]; breakers: Map<number, number>; deals: Map<number, number>; aid: Map<number, number>; parades: Parade[]; alert: Map<number, number>; hollow: Map<number, number>; /** 4B.7: nations without a national capital, with the tick it fell. */ shock: Map<number, number>;
   ladder: Map<number, Pair>; news: NewsItem[]; ledger: LedgerItem[]; wars: Map<number, number>; peaceUntil: number;
   queue: Command[];
 }
 
 export function createWorld(seed: number): World {
   return {
-    seed, tick: 0, rng: createRng(seed), count: 0, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
+    seed, tick: 0, rng: createRng(seed), count: 0, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), shock: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
     x: new Float32Array(CAP), y: new Float32Array(CAP), tx: new Float32Array(CAP), ty: new Float32Array(CAP),
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
@@ -184,6 +185,27 @@ function drive(w: World, u: number, dt: number): void {
   }
 }
 
+/**
+ * What a moving unit still has to do (design 4B.5): the road edges left on its route (the first one partly driven), the free-moving goal point
+ * for aircraft, ships and cross-country marches, and the seconds the march should take at today's speed (a guide: fuel stops and blocked bridges
+ * are not predicted).
+ */
+export function marchOf(w: World, u: number): { eta: number; edges: number[]; goal: [number, number] | null } {
+  const nav = w.nav, r = w.routes[u];
+  if ((w.node[u] as number) >= 0 && nav && r) {
+    const leg = w.leg[u] as number, edges = r.edges.slice(leg);
+    let eta = 0;
+    edges.forEach((e, k) => { const v = edgeSpeedMs(nav, e, w.kind[u] as number) * partsSpeed(w.parts[u] as number) * speedMul(w, u) * fxOf(w, w.owner[u] as number, 'speed') * (w.blown.has(e) ? 0.25 : 1); eta += ((nav.edgeLen[e] as number) - (k === 0 ? (w.along[u] as number) : 0)) / Math.max(0.1, v); });
+    return { eta, edges, goal: null };
+  }
+  const dx = (w.tx[u] as number) - (w.x[u] as number), dy = (w.ty[u] as number) - (w.y[u] as number), len = Math.hypot(dx, dy);
+  if (len < 1) return { eta: 0, edges: [], goal: null };
+  const free = isAir(w.kind[u] as number) || isShip(w.kind[u] as number), kmh = (KINDS[w.kind[u] as number] as { kmh: number }).kmh / 3.6;
+  const v = free ? kmh : w.xc[u] ? kmh * OFFROAD_K * envAt(w, u).speed * partsSpeed(w.parts[u] as number) * speedMul(w, u) * offroadMul(w, u) : SPEED;
+  if (!free && !w.xc[u]) return { eta: 0, edges: [], goal: null };
+  return { eta: len / Math.max(0.1, v), edges: [], goal: [w.tx[u] as number, w.ty[u] as number] };
+}
+
 /** Commands are applied at the start of the next tick, in arrival order. */
 export function enqueue(w: World, c: Command): void { w.queue.push(c); }
 
@@ -216,6 +238,9 @@ export function step(w: World): void {
     if (c.type === 'build') { if (!buildWhy(w, c.owner, c.node, c.structure, c.x, c.y)) startBuild(w, c.node, c.structure, c.x, c.y); continue; }
     if (c.type === 'moveStruct') { const p = w.places.get(c.node); if (p && p.owner === c.owner && p.occ === 0 && (w.funds.get(c.owner) ?? 0) >= MOVE_COST && moveItem(p, c.structure, c.index, c.x, c.y)) w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) - MOVE_COST); continue; }
     if (c.type === 'demolish') { demolish(w, c.owner, c.node, c.structure, c.index); continue; }
+    if (c.type === 'posts') { setPosts(w, c.owner, c.node, c.shares); continue; }
+    if (c.type === 'reserve') { commitReserve(w, c.owner, c.node); continue; }
+    if (c.type === 'relocate') { if (w.nav && !relocateWhy(w, c.owner, c.node, placeTier(w.nav, c.node) === CORE)) relocate(w, c.owner, c.node); continue; }
     if (c.type === 'collect') { const p = w.places.get(c.node); if (p && p.owner === c.owner) w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) + takeStore(p)); continue; }
     if (c.type === 'collectAll') { let t = 0; for (const n of [...w.places.keys()].sort((a, b) => a - b)) { const p = w.places.get(n) as Place; if (p.owner === c.owner) t += takeStore(p); } w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) + t); continue; }
     if (c.type === 'train') { if (!trainWhy(w, c.owner, c.node, c.kind)) queueUnit(w, c.node, c.kind); continue; }
@@ -416,12 +441,15 @@ function industryView(w: World, me: number): Industry[] {
 export function snapshot(w: World, viewer = 0): Snapshot {
   const ids: number[] = [];
   for (let i = 0; i < w.count; i++) if ((viewer < 0 || w.owner[i] === viewer) && (w.str[i] as number) > 0) ids.push(i);
+  const marches = ids.map((i) => (aboard(w, i) ? { eta: 0, edges: [] as number[], goal: null } : marchOf(w, i))), rtOff = new Int32Array(ids.length + 1);
+  marches.forEach((m, k) => { rtOff[k + 1] = (rtOff[k] as number) + m.edges.length; });
   const n = ids.length, pick = <T extends { [i: number]: number }>(a: T): number[] => ids.map((i) => a[i] as number);
   const contacts = viewer < 0 ? [] : [...(w.contacts.get(viewer)?.values() ?? [])].map((c) => ({ ...c }));
   return {
     tick: w.tick, seconds: w.tick * TICK_SECONDS, count: n,
     id: Int32Array.from(ids),
     pos: Float32Array.from({ length: n * 2 }, (_, k) => (k % 2 ? w.y : w.x)[ids[k >> 1] as number] as number),
+    eta: Float32Array.from(marches, (m) => m.eta), rtOff, rtEdges: Int32Array.from(marches.flatMap((m) => m.edges)), goal: Float32Array.from(marches.flatMap((m) => (m.goal ? m.goal : [NaN, NaN]))),
     owner: Int32Array.from(pick(w.owner)), kind: Uint8Array.from(pick(w.kind)), dest: Int32Array.from(pick(w.dest)), node: Int32Array.from(pick(w.node)),
     state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] || ((isAir(w.kind[i] as number) || isShip(w.kind[i] as number) || w.xc[i]) && (w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i])) ? 1 : 0)),
     sight: Float32Array.from(ids, (i) => sightOf(w, i) * (w.routes[i] ? 1 : 0.6) * envAt(w, i).lift * (aboard(w, i) ? 0 : 1)),
@@ -434,7 +462,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     places: placesView(w, viewer < 0 ? 0 : viewer), funds: w.funds.get(viewer < 0 ? 0 : viewer) ?? 0,
     market: [...w.market],
     missions: (w.missions.get(viewer < 0 ? 0 : viewer)?.list ?? []).map((x) => ({ kind: x.kind, have: Math.max(0, measure(w, viewer < 0 ? 0 : viewer, x.kind) - x.base), need: x.need, reward: x.reward })),
-    industry: industryView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
+    assaults: assaultsView(w, viewer < 0 ? 0 : viewer), capLost: w.shock.get(viewer < 0 ? 0 : viewer) ?? -1, industry: industryView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
     ready: Uint8Array.from(ids, (i) => w.ready[i] as number), wake: Float32Array.from(ids, (i) => ((w.wake[i] as number) * TICK_SECONDS) / 3600), ledger: ledgerOf(w, viewer < 0 ? 0 : viewer), taxRate: w.taxRate.get(viewer < 0 ? 0 : viewer) ?? 1, broke: w.broke.get(viewer < 0 ? 0 : viewer) ?? 0,
     holders: [...w.held].sort((a, b) => a[0] - b[0]).flatMap(([n, s]) => [...s].sort((a, b) => a - b).map((st) => [st, n] as [number, number])),
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),

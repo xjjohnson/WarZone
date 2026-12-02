@@ -21,7 +21,7 @@ const NAMES = ['Capital', 'Second city'];
 let view: CityView | null = null;
 const again = document.getElementById('again') as HTMLElement;
 const host: CityHost = {
-  state: () => ({ funds: snap.funds, industry: snap.industry, done: snap.research.done, occupied: () => false }),
+  state: () => ({ funds: snap.funds, industry: snap.industry, assaults: snap.assaults, done: snap.research.done, occupied: () => false }),
   tier: () => 0,
   name: (n) => NAMES[n] ?? 'City',
   cmd: (c) => { enqueue(w, c); step(w); sync(); },

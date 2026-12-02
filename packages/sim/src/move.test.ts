@@ -81,3 +81,25 @@ describe('road movement', () => {
     expect(hashWorld(c)).toBe(hashWorld(a));
   });
 });
+
+describe('march guide (4B.5)', () => {
+  const line = (): ReturnType<typeof makeGraph> => makeGraph(Array.from({ length: 11 }, (_, i) => [i * 10 * KM, 0] as [number, number]), Array.from({ length: 10 }, (_, i) => ({ a: i, b: i + 1, speed: 100 })));
+  it('reports the edges left and an arrival time that shrinks as the unit drives', () => {
+    const w = createWorld(1); withNav(w, line());
+    enqueue(w, { type: 'spawnAt', owner: 0, node: 0, kind: 1 }); step(w);
+    enqueue(w, { type: 'moveTo', unit: 0, node: 10 }); step(w);
+    const a = snapshot(w, 0);
+    expect(a.rtOff[1]! - a.rtOff[0]!).toBe(10);
+    expect(Math.abs(a.eta[0]! - 2.5 * 3600)).toBeLessThan(60);
+    for (let i = 0; i < 3000; i++) step(w);
+    const b = snapshot(w, 0);
+    expect(b.eta[0]!).toBeLessThan(a.eta[0]! - 1000);
+    expect(b.rtOff[1]! - b.rtOff[0]!).toBeLessThan(10);
+  });
+  it('an idle unit has no guide', () => {
+    const w = createWorld(1); withNav(w, line());
+    enqueue(w, { type: 'spawnAt', owner: 0, node: 0, kind: 1 }); step(w);
+    const a = snapshot(w, 0);
+    expect(a.eta[0]).toBe(0); expect(a.rtOff[1]).toBe(0); expect(Number.isNaN(a.goal[0])).toBe(true);
+  });
+});

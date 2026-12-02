@@ -78,6 +78,10 @@ export type Command =
   | { type: 'demolish'; owner: number; node: number; structure: number; index: number }
   | { type: 'collect'; owner: number; node: number }
   | { type: 'collectAll'; owner: number }
+  /** Emergency orders (4B.7): stand the garrison at the posts Gate, Walls, Defences, Inner ring and Command post (five shares, scaled to 100); commit the reserve while under assault; move the national capital after losing it. */
+  | { type: 'posts'; owner: number; node: number; shares: number[] }
+  | { type: 'reserve'; owner: number; node: number }
+  | { type: 'relocate'; owner: number; node: number }
   /** Queue a unit at a place you hold; needs the right structure and level, pays now. */
   | { type: 'train'; owner: number; node: number; kind: number }
   /** Drop a queued unit and get half its price back. */
@@ -103,6 +107,7 @@ import type { Ledger } from './economy.js';
 /** One of the viewer's places with structures or queues: levels, the build in progress as [structure, hours left], and queues as [structure, [kind, hours left][]]. */
 export interface Industry { node: number; /** Compound kind (0 none, 1 city, 2 military base) and 1 when it is your national capital (4B.0). */ cmp: number; cap: number; levels: number[]; /** Compound grid side (0 without one) and placed items [structure, x, y, health, store]. */ size: number; lay: [number, number, number, number, number][]; /** Tile being built on, or null. */ site: [number, number, number] | null; building: [number, number] | null; queues: [number, [number, number][]][] }
 
+import type { AssaultView } from './assault.js';
 export interface Snapshot {
   /** Sim ticks elapsed since game start. */
   tick: number;
@@ -116,6 +121,8 @@ export interface Snapshot {
   sight: Float32Array;
   /** Enemy units the viewer's sensors know about. */
   contacts: Contact[];
+  /** March guide per unit (4B.5): seconds left at today's speed (0 idle), the road edges still ahead (`rtEdges` from `rtOff[i]` to `rtOff[i + 1]`, the first part-driven) and the goal point x,y of free movers (NaN otherwise). */
+  eta: Float32Array; rtOff: Int32Array; rtEdges: Int32Array; goal: Float32Array;
   /** Positions x0,y0,x1,y1,... (copied, transferable). */
   pos: Float32Array;
   owner: Int32Array;
@@ -159,6 +166,8 @@ export interface Snapshot {
   wars: number[];
   missions: { kind: number; have: number; need: number; reward: number }[];
   industry: Industry[];
+  /** 4B.7: assaults on your own compounds, and the tick your capital fell (-1 when you have one). */
+  assaults: AssaultView[]; capLost: number;
   /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */
   research: { done: number[]; cur: number; got: number; rate: number };
   ready: Uint8Array; wake: Float32Array; ledger: Ledger; taxRate: number; broke: number;

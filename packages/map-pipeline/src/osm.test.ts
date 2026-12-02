@@ -49,6 +49,12 @@ describe('osm mapping', () => {
     r.finish();
     expect(r.data.sites.map((s) => s.name).sort()).toEqual(['Austin Bergstrom', 'Fort Hood']);
   });
+  it('folds every named part of Fort Hood into one base', () => {
+    const r = new OsmReader(inside), pt = (id: string, name: string, c: [number, number]) => ({ id, properties: { military: 'base', name }, geometry: { type: 'Point', coordinates: c } });
+    r.add(pt('a', 'Fort Hood', [-97.7, 31.2])); r.add(pt('b', 'Fort Hood Main', [-97.85, 31.15])); r.add(pt('c', 'North Fort Cavazos Shoothouse', [-97.72, 31.38])); r.add(pt('d', 'Fort Hood Ammunition Storage Area', [-97.9, 31.05]));
+    r.finish();
+    expect(r.data.sites).toHaveLength(1);
+  });
   it('cuts roads where they leave the region', () => {
     const r = new OsmReader((lon) => (lon < -100 ? 0 : 255));
     r.add(way('w2', { highway: 'primary' }, [[-101, 35], [-100.5, 35], [-99, 35], [-98, 35]]));
