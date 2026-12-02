@@ -39,6 +39,16 @@ describe('osm mapping', () => {
     expect(r.data.sites.map((s) => s.name).sort()).toEqual(['Fort Carson', 'Fort Cavazos', 'Peterson Space Force Base']);
     expect(isBase('Camp Navajo', false)).toBe(true); expect(isBase('Pistol Range', true)).toBe(false);
   });
+  it('makes one base of a big installation and absorbs its airfields', () => {
+    const r = new OsmReader(inside), pt = (id: string, tags: Record<string, string>, c: [number, number]) => ({ id, properties: tags, geometry: { type: 'Point', coordinates: c } });
+    r.add(pt('a', { military: 'base', name: 'Fort Hood' }, [-97.78, 31.13]));
+    r.add(pt('b', { military: 'base', name: 'Fort Hood Main' }, [-97.9, 31.2])); // 12 km away, same installation
+    r.add(pt('c', { aeroway: 'aerodrome', military: 'airfield', name: 'Robert Gray Army Airfield' }, [-97.83, 31.07]));
+    r.add(pt('d', { aeroway: 'aerodrome', iata: 'ILE', name: 'Skylark Field Fort Hood' }, [-97.69, 31.08]));
+    r.add(pt('e', { aeroway: 'aerodrome', iata: 'AUS', name: 'Austin Bergstrom' }, [-97.67, 30.19]));
+    r.finish();
+    expect(r.data.sites.map((s) => s.name).sort()).toEqual(['Austin Bergstrom', 'Fort Hood']);
+  });
   it('cuts roads where they leave the region', () => {
     const r = new OsmReader((lon) => (lon < -100 ? 0 : 255));
     r.add(way('w2', { highway: 'primary' }, [[-101, 35], [-100.5, 35], [-99, 35], [-98, 35]]));

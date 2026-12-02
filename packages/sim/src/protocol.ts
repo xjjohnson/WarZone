@@ -101,7 +101,7 @@ import type { BattleEvent } from './combat.js';
 import type { Ledger } from './economy.js';
 
 /** One of the viewer's places with structures or queues: levels, the build in progress as [structure, hours left], and queues as [structure, [kind, hours left][]]. */
-export interface Industry { node: number; /** 1 when the place has a compound / is your national capital (4B.0). */ cmp: number; cap: number; levels: number[]; /** Compound grid side (0 without one) and placed items [structure, x, y, health, store]. */ size: number; lay: [number, number, number, number, number][]; /** Tile being built on, or null. */ site: [number, number, number] | null; building: [number, number] | null; queues: [number, [number, number][]][] }
+export interface Industry { node: number; /** Compound kind (0 none, 1 city, 2 military base) and 1 when it is your national capital (4B.0). */ cmp: number; cap: number; levels: number[]; /** Compound grid side (0 without one) and placed items [structure, x, y, health, store]. */ size: number; lay: [number, number, number, number, number][]; /** Tile being built on, or null. */ site: [number, number, number] | null; building: [number, number] | null; queues: [number, [number, number][]][] }
 
 export interface Snapshot {
   /** Sim ticks elapsed since game start. */

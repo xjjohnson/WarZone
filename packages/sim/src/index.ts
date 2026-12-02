@@ -16,7 +16,7 @@ export type { Command, Snapshot, ToWorker, FromWorker } from './protocol.js';
 export { SUPPLY_KM, SUPPLY_EVERY, PASS_CLOSE_M, WORK_TICKS, ENGINEER, dayOfYear, winter, inSupply, burnPerM, STOCKS, RATIONS_PER_H, REFUEL_PER_MIN, REARM_PER_MIN, REPAIR_PER_MIN, PARTS_PER_H, AMMO_PER_SWEEP, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, BREAKDOWN_PER_H, HUNGER_MORALE_PER_H, DEPOT_START, DEPOT_RESTOCK_H, DEPOT_MAX, POINTS_PER_M, CARGO_MAX, CONVOY_M, FALLBACK_DEFAULT, partsSpeed, ammoAttack, needs, nearestDepot } from './supply.js';
 export type { BattleEvent } from './combat.js';
 export { BLAST_M, BLAST_DAMAGE, MISSILE_STRENGTH, detonate, NAVAL_ENGAGE_M, SAM_RANGE_M, SAM_DAMAGE, samFire, engage, ENGAGE_M, RATE, BROKEN, ENTRENCH_TICKS, ENTRENCH_MAX, alive, broken, dugIn } from './combat.js';
-export { placeAt, COMPOUND_CAP, compoundsOf, capitalOf, grantCompound, compoundTick, CAPTURE_TICKS, REVOLT_TICKS, NEAR_M, TIER_NAMES, CORE, MID, SMALL, AIRFIELD, PORT, BASE, CORE_POP, MID_POP, BUY_REP, HOLDER_REP, LOCAL_M, SITE_PRICE, tierOf, placeTier, priceOf, saleWhy, placeRep, placePrice, buyWhy } from './places.js';
+export { placeAt, COMPOUND_CAP, BASE_COMPOUND_CAP, compoundsOf, capitalOf, grantCompound, compoundTick, CAPTURE_TICKS, REVOLT_TICKS, NEAR_M, TIER_NAMES, CORE, MID, SMALL, AIRFIELD, PORT, BASE, CORE_POP, MID_POP, BUY_REP, HOLDER_REP, LOCAL_M, SITE_PRICE, tierOf, placeTier, priceOf, saleWhy, placeRep, placePrice, buyWhy } from './places.js';
 export type { Place } from './places.js';
 export { FOOT, MULTI, sizeOf, gateOf, instances, fitsAt, autoSpot, roomWhy, adjacent, hitArea, stored, OIL_PER_H, OIL_STORE, EXPLODE_R, EXPLODE_DMG, PAIR_TRAIN, PAIR_REBUILD } from './layout.js';
 export type { Item } from './layout.js';
