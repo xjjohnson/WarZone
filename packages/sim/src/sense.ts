@@ -5,6 +5,7 @@ import { STEALTH, SIZE, stealthReach, awarenessTick } from './awareness.js';
 import { placeSight, visionTick } from './vision.js';
 import { countySight } from './counties.js';
 import { sonarMul } from './modules.js';
+import { fxOf } from './research.js';
 import { RADAR, linkStates, sightOf, signatureOf, emitReach, merge, hold, RECEIVERS, LINK_NOW, LINK_RELAY, RELAY_DELAY } from './comms.js';
 
 /** Identification levels (design 6.1): a blip, a category, the exact type. */
@@ -47,6 +48,9 @@ export function resolutionOf(kind: number): Resolution {
   return KINDS[kind]?.cat === 'recon' ? RES_RECON : RES_EYES;
 }
 /** The level a target at distance d (within range) is made out at. */
+/** Research can push a radar's shares up (the `resolve` bonus), never past these caps. */
+export const RES_CAP: Resolution = { cls: 0.9, id: 0.6 };
+export const scaleRes = (r: Resolution, m: number): Resolution => (m === 1 ? r : { cls: Math.min(RES_CAP.cls, r.cls * m), id: Math.min(RES_CAP.id, r.id * m) });
 export const levelAt = (d: number, range: number, r: Resolution): number => (d <= r.id * range ? IDENTIFIED : d <= r.cls * range ? CLASSIFIED : DETECTED);
 /** An AWACS picks out moving heavier ground units and ships (group size 3 or more in the awareness table, so not people on foot) at this share of its range. */
 export const AWACS_MOVER_SHARE = 0.2, AWACS_MIN_SIZE = 3;
@@ -94,7 +98,7 @@ export function sense(w: World): void {
     if (!ok || ok.sight <= 0 || (w.str[o] as number) <= 0 || (w.carrier[o] as number) >= 0) continue;
     const ox = w.x[o] as number, oy = w.y[o] as number, owner = w.owner[o] as number;
     const cx = Math.floor(ox / CELL), cy = Math.floor(oy / CELL);
-    const lift = envAt(w, o).lift, sight = sightOf(w, o), reach = Math.ceil((sight * lift) / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number) && w.kind[o] !== AWACS && w.kind[o] !== SURVEILLANCE && w.kind[o] !== GROUND_RADAR, movers = w.kind[o] === AWACS || w.kind[o] === SURVEILLANCE, res = resolutionOf(w.kind[o] as number), surface = w.kind[o] === GROUND_RADAR || w.kind[o] === MOBILE_RADAR;
+    const lift = envAt(w, o).lift, sight = sightOf(w, o), reach = Math.ceil((sight * lift) / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number) && w.kind[o] !== AWACS && w.kind[o] !== SURVEILLANCE && w.kind[o] !== GROUND_RADAR, movers = w.kind[o] === AWACS || w.kind[o] === SURVEILLANCE, res = scaleRes(resolutionOf(w.kind[o] as number), RADAR.has(w.kind[o] as number) ? fxOf(w, owner, 'resolve') : 1), surface = w.kind[o] === GROUND_RADAR || w.kind[o] === MOBILE_RADAR;
     for (let gx = -reach; gx <= reach; gx++) for (let gy = -reach; gy <= reach; gy++) for (const t of grid.get(key(cx + gx, cy + gy)) ?? []) {
       const to = w.owner[t] as number;
       if (to === owner || (w.str[t] as number) <= 0 || (w.carrier[t] as number) >= 0) continue; // units aboard a transport are hidden inside it

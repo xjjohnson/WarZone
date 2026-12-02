@@ -14,6 +14,7 @@ describe('wave 2 aircraft', () => {
     const gate = TECHS.findIndex((t) => t.unlocks?.includes(ATTACK_HELI));
     expect(kindUnlocked([], ATTACK_HELI)).toBe(false); expect(kindUnlocked([gate], CAS_JET)).toBe(true);
     expect(kindUnlocked([gate], MULTIROLE)).toBe(false);
+    expect(TECHS[TECHS.findIndex((t) => t.unlocks?.includes(MULTIROLE))]?.req).toBe(gate);
   });
   it('an attack helicopter on Anti-armour hurts armour more than infantry', () => {
     const lost = (target: number): number => { const w = createWorld(1); mk(w, 0, ATTACK_HELI, 0, 500); const t = mk(w, 1, target, 1500); run(w, 150); return 100 - (w.str[t] as number); };

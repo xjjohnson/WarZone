@@ -21,6 +21,8 @@ export interface Place {
   as?: Assault; /** 4B.8: Take command squads (absent under Emergency orders). */ sq?: Squad[]; post?: number[]; gar?: number; rest?: number;
   /** Vision: the owner at the last sweep, and when each former owner lost the place (its eyes fade over FADE_TICKS). */
   sn?: number; fd?: Record<number, number>;
+  /** 6.7: Unrest 0 to 100 of a place taken from its first owner (absent once Secured or never taken), and ticks spent at 20 or less. */
+  un?: number; sec?: number;
 }
 
 /**
@@ -186,7 +188,14 @@ export function localPlaces(w: World): [number, number, Place][] {
 
 export const NEAR_M = 2500, FIGHT_M = 3000;
 /** Hours a hostile unit must hold a place unopposed, scaled by population (small towns fall sooner). */
-export const CAPTURE_TICKS = 1200; // 2 hours
+export const CAPTURE_TICKS = 1200; // 2 hours (a City; see captureTicks)
+/** 6.7: taking a place takes 1 hour for a town, 2 for a city or site, 4 for a core city. */
+export const captureTicks = (tier: number): number => (tier === SMALL ? 600 : tier === CORE ? 2400 : CAPTURE_TICKS);
+/** 6.7: Required presence in strength points (a full platoon counts 25) by tier, and the unrest rules (per game hour; 600 ticks). */
+export const REQUIRED = [150, 75, 25, 50, 50, 50] as const;
+export const UNREST_START = 40, UNREST_SECURE = 20, UNREST_WARN = 75, SECURE_TICKS = 14400, UNSETTLED_TAX = 0.5, HOUR = 600;
+export const requiredOf = (tier: number, rep: number): number => Math.round((REQUIRED[tier] ?? 50) * (1 + 0.5 * Math.max(0, Math.min(1, (50 - rep) / 50))));
+export const presenceOf = (str: number): number => str / 4;
 export const REVOLT_TICKS = 14400; // 24 hours without a garrison
 /** Integrity points lost per strength point lost by units fighting within FIGHT_M, and rebuild per tick (about 5 per game day). */
 export const DAMAGE_PER_STR = 0.12, REBUILD_PER_TICK = 5 / 14400;
@@ -210,7 +219,7 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
   const near: number[] = [];
   for (const [node, p] of w.places) {
     const px = nav.nodeX[node] as number, py = nav.nodeY[node] as number;
-    let fought = 0, mine = 0, hostile = 0; const host: number[] = [];
+    let fought = 0, mine = 0, hostile = 0, mineStr = 0; const host: number[] = []; const owner0 = p.owner;
     near.length = 0;
     const cx = Math.floor(px / FIGHT_M), cy = Math.floor(py / FIGHT_M);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = cells.get((cx + a) * CELL_KEY + cy + b); if (l) for (const i of l) near.push(i); }
@@ -219,17 +228,17 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
       if (Math.abs((w.x[i] as number) - px) > FIGHT_M || Math.abs((w.y[i] as number) - py) > FIGHT_M) continue;
       const d = Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py);
       if (d <= FIGHT_M) fought += lost[i] as number;
-      if (d <= NEAR_M && !broken(w, i)) { if (w.owner[i] === p.owner) mine++; else { hostile++; host.push(i); } }
+      if (d <= NEAR_M && !broken(w, i)) { if (w.owner[i] === p.owner) { mine++; if (!w.busy[i] && (w.carrier[i] as number) < 0) mineStr += w.str[i] as number; } else { hostile++; host.push(i); } }
     }
     p.integrity = Math.max(0, p.integrity - fought * DAMAGE_PER_STR);
     if (p.cmp) {
       // a walled compound falls only to an assault inside its walls (4B.7), never by simply standing on the map node
       assaultStep(w, node, p, host, mine, every);
-      if (!p.as) { p.occ = 0; if (mine > 0) p.empty = 0; else if (p.owner !== p.first) { p.empty += every; if (p.empty >= REVOLT_TICKS) { p.owner = p.first; p.empty = 0; } } }
+      if (!p.as) { p.occ = 0; if (mine > 0) p.empty = 0; else if (p.owner !== p.first && p.un === undefined) { p.empty += every; if (p.empty >= REVOLT_TICKS) { p.owner = p.first; p.empty = 0; } } }
     } else
     if (hostile > 0 && mine === 0) {
       p.occ += every; p.empty = 0;
-      if (p.occ >= CAPTURE_TICKS) {
+      if (p.occ >= captureTicks(placeTier(nav, node))) {
         // the occupier is the owner of the first hostile unit in range, in unit order
         for (let i = 0; i < w.count; i++) if (alive(w, i) && fights(w.kind[i] as number) && (w.carrier[i] as number) < 0 && w.owner[i] !== p.owner && Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py) <= NEAR_M && !broken(w, i)) { p.owner = w.owner[i] as number; break; }
         p.integrity *= 1 - CAPTURE_LOSS; p.occ = 0; p.empty = 0;
@@ -237,8 +246,31 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
     } else {
       p.occ = 0;
       if (mine > 0) p.empty = 0;
-      else if (p.owner !== p.first) { p.empty += every; if (p.empty >= REVOLT_TICKS) { p.owner = p.first; p.empty = 0; } }
+      else if (p.owner !== p.first && p.un === undefined) { p.empty += every; if (p.empty >= REVOLT_TICKS) { p.owner = p.first; p.empty = 0; } }
     }
+    unrestStep(w, node, p, owner0, mineStr, fought, every);
     if (fought === 0 && !p.as && p.integrity < 100) p.integrity = Math.min(100, p.integrity + REBUILD_PER_TICK * every * (1 + YARD_BOOST_P * (p.b?.[YARD_I] ?? 0)) * (adjacent(p, LAY_YARD, LAY_CMD) ? PAIR_REBUILD : 1));
   }
+}
+
+/** 6.7: a place taken from its first owner starts Unsettled; troops of its holder near it settle it, too few unsettle it, and a rising of 100 returns it to its first owner. */
+function unrestStep(w: World, node: number, p: Place, before: number, presence: number, fought: number, every: number): void {
+  const nav = w.nav as Nav;
+  if (p.owner !== before) {
+    if (p.owner === p.first) { delete p.un; delete p.sec; } else { const rep = placeRep(w, node, p.owner); p.un = Math.max(20, Math.min(80, UNREST_START + (50 - rep) / 5 + (100 - p.integrity) / 5)); p.sec = 0; }
+    return;
+  }
+  if (p.un === undefined) return;
+  const h = every / HOUR, need = requiredOf(placeTier(nav, node), placeRep(w, node, p.owner)), have = presenceOf(presence);
+  let d = have >= need ? -3 : have > 0 ? 2 : 5;
+  if (fought > 0) d += 2;
+  if (p.integrity < 50) d += 1;
+  p.un = Math.max(0, Math.min(100, p.un + d * h));
+  if (p.un >= 100) {
+    // the place rises: the holder's troops nearby are hurt and it goes back to its first owner
+    const px = nav.nodeX[node] as number, py = nav.nodeY[node] as number;
+    for (let i = 0; i < w.count; i++) if (alive(w, i) && w.owner[i] === p.owner && Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py) <= NEAR_M) w.str[i] = Math.max(1, (w.str[i] as number) - 10);
+    p.owner = p.first; p.empty = 0; p.occ = 0; delete p.un; delete p.sec; return;
+  }
+  if (p.un <= UNREST_SECURE) { p.sec = (p.sec ?? 0) + every; if (p.sec >= SECURE_TICKS) { delete p.un; delete p.sec; } } else p.sec = 0;
 }

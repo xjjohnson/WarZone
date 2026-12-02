@@ -1046,7 +1046,7 @@ function placeCard(n: number): void {
   const sh = snap.holders.find((h) => h[0] === st), outpost = owner === 0 && sh !== undefined && sh[1] !== 0;
   const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? (outpost ? `You (an outpost: the rest of ${g.header.states[st] as string} is held by the enemy)` : 'You') : 'The enemy';
   const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + countyRows(n) + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
-    + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '')
+    + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '') + unrestRows(snap, n)
     + row('Locals’ view of you', `${myRep} / 100`) + (p && owner !== 0 ? row('Their view of the holder', `${p.holderRep} / 100`) : '')
     + (owner !== 0 && t !== CORE ? row('Price', `$${price}M`) : '') + row('Your treasury', `$${Math.round(snap.funds).toLocaleString()}M`);
   const note = owner === 0
@@ -1575,7 +1575,22 @@ function sheetCard(node: number): void {
 }
 function orderDone(): void { orderIntent = 0; sheetNode = -1; const s = snap as Snapshot, i = s.id.indexOf(selUnit); if (selSet.size) multiCard(); else if (i >= 0) unitCard(i); else $('card').hidden = true; dirty = true; }
 /** Toast what the sim says about orders it did not carry out. */
+/** 6.7: an Unsettled place of yours shows Unrest, the garrison it needs and the tax you get meanwhile. */
+function unrestRows(s: Snapshot, n: number): string {
+  for (let k = 0; k + 3 < s.unrest.length; k += 4) if (s.unrest[k] === n) {
+    const un = s.unrest[k + 1] as number, have = s.unrest[k + 2] as number, need = s.unrest[k + 3] as number;
+    return row('Unsettled', `Unrest ${un} of 100. ${un >= 75 ? 'It may rise soon. ' : ''}It rises with too few troops and falls with enough; at 100 it goes back to its first owner. Taxes at half until it is Secured.`) + row('Garrison', `${have} of ${need} needed${have >= need ? ', enough' : ', leave more troops here'}`);
+  }
+  return '';
+}
+const warned = new Set<number>();
+function unrestTick(s: Snapshot): void {
+  const live = new Set<number>();
+  for (let k = 0; k + 3 < s.unrest.length; k += 4) { const n = s.unrest[k] as number; live.add(n); if ((s.unrest[k + 1] as number) >= 75 && !warned.has(n)) { warned.add(n); toast(`${placeName(n)} is close to rising (Unrest ${s.unrest[k + 1]}). Send more troops.`); } }
+  for (const n of [...warned]) if (!live.has(n) || false) warned.delete(n);
+}
 function refusalTick(s: Snapshot): void {
+  unrestTick(s);
   for (const [tick, text] of s.refused) if (tick > refusedSeen) { toast(text); refusedSeen = tick; }
 }
 /** One order for the whole selection: each unit goes by its own kind (road, sail or fly). */
