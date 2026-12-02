@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { makeCounties, fillCounty, countyAtPoint, encodeCounties, decodeCounties } from './counties.js';
+import { makeCounties, fillCounty, countyAtPoint, encodeCounties, decodeCounties, countyEdges } from './counties.js';
 
 describe('county grid', () => {
   const g = makeCounties(10, 10, 1000, -5000, 5000, ['Alpha', 'Beta'], [0, 1]);
@@ -18,5 +18,14 @@ describe('county grid', () => {
     const h = makeCounties(10, 10, 1000, -5000, 5000, ['Ring'], [0]);
     fillCounty(h, 1, [[[-5000, 5000], [5000, 5000], [5000, -5000], [-5000, -5000]], [[-2000, 2000], [2000, 2000], [2000, -2000], [-2000, -2000]]]);
     expect(countyAtPoint(h, 0, 0)).toBe(0); expect(countyAtPoint(h, -4000, 0)).toBe(1);
+  });
+});
+
+describe('county edges', () => {
+  it('finds the line between two counties and nothing at a coast', () => {
+    const g = makeCounties(4, 2, 1000, 0, 2000, ['A', 'B'], [0, 0]);
+    fillCounty(g, 1, [[[0, 2000], [2000, 2000], [2000, 0], [0, 0]]]); fillCounty(g, 2, [[[2000, 2000], [4000, 2000], [4000, 0], [2000, 0]]]);
+    const e = countyEdges(g);
+    expect(e.a.length).toBe(1); expect([...e.seg]).toEqual([2000, 2000, 2000, 0]); expect([e.a[0], e.b[0]]).toEqual([1, 2]);
   });
 });
