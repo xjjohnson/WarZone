@@ -2,6 +2,13 @@
 export type Command =
   | { type: 'spawn'; owner: number; x: number; y: number; kind?: number }
   | { type: 'move'; unit: number; x: number; y: number }
+  /** Group units standing at one place into a company (1) or battalion (2); an order to one member then goes to all (design 7.1). */
+  | { type: 'group'; owner: number; units: number[]; ech: number; name?: string }
+  | { type: 'rename'; owner: number; form: number; name: string }
+  | { type: 'split'; owner: number; form: number }
+  /** Drag-to-merge: unit a dropped onto unit b. */
+  | { type: 'merge'; owner: number; a: number; b: number }
+  | { type: 'formBattalion'; owner: number; node: number }
   /** A unit on the road graph: appears at a node. kind indexes KINDS. */
   | { type: 'spawnAt'; owner: number; node: number; kind: number }
   /** Order a road unit to a node; it takes the fastest route and reroutes if a bridge on it is blown. */
@@ -170,6 +177,8 @@ export interface Snapshot {
   eyes: number[]; heard: number[];
   /** Counties (design 16.7): flat groups of [county id, top holder, its share in percent, your share in percent, mood toward you or -1]. */
   counties: number[];
+  /** Your formations (design 7.1): companies and battalions with the ticks of regroup left. */
+  forms: { id: number; ech: number; ord: number; at: number; name: string; units: number[]; subs: number[]; parent: number; left: number; mixed: boolean }[];
   /** 4B.7: assaults on your own compounds, and the tick your capital fell (-1 when you have one). */
   assaults: AssaultView[]; capLost: number;
   /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */

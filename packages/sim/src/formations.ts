@@ -1,0 +1,205 @@
+// Formations (design 7.1 and 16.4, Justin 2026-12-02): units group into a company or a battalion. A formation moves as
+// one (an order to any member goes to all), at the speed of its slowest member, after a short regroup delay that grows
+// with the echelon. A formation of mixed arms is allowed but slower and weaker; a plain battalion gets a small
+// coordination bonus. Names are automatic (ordinal, echelon and place) and can be renamed.
+import { KINDS, isAir, isShip } from './nav.js';
+import type { World } from './world.js';
+
+export const COMPANY = 1, BATTALION = 2;
+export const ECH_NAMES = ['', 'Company', 'Battalion'] as const;
+/** Elements a formation takes: a company 2 to 4 units; a battalion 3 to 5 elements (companies or single units). */
+export const CAPS: Record<number, [number, number]> = { 1: [2, 4], 2: [3, 5] };
+/** Regroup delay in ticks (an hour is 600): half an hour for a company, an hour and a half for a battalion. */
+export const REGROUP: Record<number, number> = { 1: 300, 2: 900 };
+export const MIXED_SPEED = 0.9, MIXED_ATTACK = 0.9, BATTALION_ATTACK = 1.05;
+export const NAME_MAX = 32;
+
+export interface Formation {
+  id: number; owner: number; ech: number;
+  /** Which number of its echelon this nation formed (1st Company, 2nd Company...). */
+  ord: number;
+  /** Node where it was formed, for the automatic name. */
+  at: number;
+  /** Chosen name, or '' for the automatic one. */
+  name: string;
+  /** Every unit in it (a battalion lists the units of its companies too), and a battalion's companies. */
+  units: number[]; subs: number[];
+  /** The battalion this company belongs to (0 none). */
+  parent: number;
+  /** Tick at which the regroup is over. */
+  ready: number;
+  mixed: boolean;
+}
+
+const caches = new WeakMap<World, { forms: Map<number, Formation>; of: Map<number, number> }>();
+/** Smallest formation of each unit (derived, rebuilt when the set of formations changes). */
+function index(w: World): Map<number, number> {
+  const c = caches.get(w);
+  if (c && c.forms === w.forms) return c.of;
+  const of = new Map<number, number>();
+  for (const f of [...w.forms.values()].sort((a, b) => b.ech - a.ech || a.id - b.id)) for (const u of f.units) of.set(u, f.id); // companies overwrite battalions
+  caches.set(w, { forms: w.forms, of }); return of;
+}
+/** Drop the derived index (call after changing formations). */
+export const reindex = (w: World): void => { caches.delete(w); };
+export const formOf = (w: World, u: number): Formation | undefined => { const id = index(w).get(u); return id ? w.forms.get(id) : undefined; };
+/** The biggest formation a unit is in (its battalion if it has one). */
+export function topOf(w: World, u: number): Formation | undefined {
+  let f = formOf(w, u); while (f && f.parent) f = w.forms.get(f.parent); return f;
+}
+export const isGround = (kind: number): boolean => !isAir(kind) && !isShip(kind) && ((KINDS[kind] as { kmh: number } | undefined)?.kmh ?? 0) > 0 && (KINDS[kind] as { cat: string }).cat !== 'missile';
+/** Support kinds that ride along without making a formation mixed. */
+const SUPPORT = new Set(['logistics', 'recon']);
+const armOf = (kind: number): string => (KINDS[kind] as { cat: string }).cat;
+const mixedOf = (w: World, units: number[]): boolean => { const arms = new Set<string>(); for (const u of units) { const a = armOf(w.kind[u] as number); if (!SUPPORT.has(a)) arms.add(a); } return arms.size > 1; };
+
+export const nameOf = (f: Formation, place: string): string => f.name || `${ordinal(f.ord)} ${ECH_NAMES[f.ech]}${place ? ', ' + place : ''}`;
+export function ordinal(n: number): string { const t = n % 100, s = t >= 11 && t <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'); return `${n}${n % 10 > 3 ? 'th' : s}`; }
+
+/** Why these units cannot be grouped at an echelon, or null. `units` may include members of companies when forming a battalion. */
+export function groupWhy(w: World, owner: number, units: number[], ech: number): string | null {
+  const caps = CAPS[ech]; if (!caps) return 'Pick Company or Battalion.';
+  if (new Set(units).size !== units.length) return 'A unit was picked twice.';
+  let node = -2; const elements = new Set<string>();
+  for (const u of units) {
+    if (!(u >= 0 && u < w.count) || w.owner[u] !== owner || (w.str[u] as number) <= 0) return 'Pick only your own units.';
+    if ((w.carrier[u] as number) >= 0) return 'A unit aboard a transport cannot be grouped.';
+    if (!isGround(w.kind[u] as number)) return 'Only ground units form companies and battalions.';
+    const n = w.node[u] as number;
+    if (n < 0 || w.routes[u] || (w.dest[u] as number) >= 0) return 'Units must stand still on the same spot to regroup.';
+    if (node === -2) node = n; else if (n !== node) return 'Units must be at the same place to regroup: bring them together first.';
+    const f = formOf(w, u);
+    if (f && w.tick < f.ready) return `${nameOf(f, '')} is still regrouping.`;
+    const top = topOf(w, u);
+    if (top && top.ech >= ech) return `${nameOf(top, '')} already holds one of them: split it first.`;
+    elements.add(f && ech === BATTALION ? `f${f.id}` : `u${u}`);
+  }
+  if (ech === COMPANY && units.length < caps[0]) return `A company needs at least ${caps[0]} units.`;
+  if (ech === COMPANY && units.length > caps[1]) return `A company takes at most ${caps[1]} units.`;
+  if (ech === BATTALION) {
+    if (elements.size < caps[0]) return `A battalion needs at least ${caps[0]} companies or units.`;
+    if (elements.size > caps[1]) return `A battalion takes at most ${caps[1]} companies or units.`;
+    // a company may join only whole
+    for (const u of units) { const f = formOf(w, u); if (f && !f.units.every((m) => units.includes(m))) return `${nameOf(f, '')} would be cut in two: pick all of it or none.`; }
+  }
+  return null;
+}
+
+/** Make a formation of the units (call groupWhy first). Companies caught whole inside a battalion become its subs. */
+export function group(w: World, owner: number, units: number[], ech: number, name = ''): Formation {
+  const key = owner * 4 + ech, ord = (w.formOrd.get(key) ?? 0) + 1; w.formOrd.set(key, ord);
+  const id = w.formNext++;
+  const subs = ech === BATTALION ? [...new Set(units.map((u) => formOf(w, u)?.id ?? 0).filter((x) => x))].sort((a, b) => a - b) : [];
+  const f: Formation = { id, owner, ech, ord, at: w.node[units[0] as number] as number, name: clean(name), units: [...units].sort((a, b) => a - b), subs, parent: 0, ready: w.tick + (REGROUP[ech] as number), mixed: mixedOf(w, units) };
+  for (const s of subs) (w.forms.get(s) as Formation).parent = id;
+  w.forms.set(id, f); reindex(w); return f;
+}
+const clean = (s: string): string => s.replace(/[^\p{L}\p{N} ,.'#-]/gu, '').trim().slice(0, NAME_MAX);
+export function rename(w: World, owner: number, id: number, name: string): void { const f = w.forms.get(id); if (f && f.owner === owner) f.name = clean(name); }
+
+/** Break a formation up: a company frees its units; a battalion frees its companies (and loose units). */
+export function split(w: World, owner: number, id: number): boolean {
+  const f = w.forms.get(id); if (!f || f.owner !== owner || w.tick < f.ready) return false;
+  for (const s of f.subs) { const c = w.forms.get(s); if (c) c.parent = 0; }
+  const p = f.parent ? w.forms.get(f.parent) : undefined; if (p) p.subs = p.subs.filter((x) => x !== id);
+  w.forms.delete(id); reindex(w); return true;
+}
+
+/** Drag-to-merge: unit `a` was dropped onto unit `b`'s banner. Returns why not, or null when done. */
+export function mergeWhy(w: World, owner: number, a: number, b: number): { why: string | null; units?: number[]; ech?: number; dissolve?: number[] } {
+  if (a === b) return { why: 'Drop one banner onto a different one.' };
+  const ta = topOf(w, a), tb = topOf(w, b);
+  if (ta && ta === tb) return { why: 'They are already together.' };
+  const ua = ta ? ta.units : [a], ub = tb ? tb.units : [b];
+  if (ta?.ech === BATTALION && tb?.ech === BATTALION) return { why: 'Two battalions do not merge: a brigade is built later.' };
+  const dissolve: number[] = [];
+  let ech: number, units: number[];
+  if (ta?.ech === BATTALION || tb?.ech === BATTALION) { ech = BATTALION; units = [...ua, ...ub]; for (const t of [ta, tb]) if (t?.ech === BATTALION) dissolve.push(t.id); }
+  else if (ta && tb) { ech = BATTALION; units = [...ua, ...ub]; }
+  else if (ta || tb) { ech = ta?.ech ?? tb?.ech ?? COMPANY; units = [...ua, ...ub]; if (ech === COMPANY) dissolve.push((ta ?? tb as Formation).id); }
+  else { ech = COMPANY; units = [a, b]; }
+  // joining a battalion or company: temporarily lift the old formation so groupWhy sees loose units
+  const saved = dissolve.map((id) => w.forms.get(id) as Formation);
+  for (const f of saved) w.forms.delete(f.id); reindex(w);
+  const why = groupWhy(w, owner, units, ech);
+  for (const f of saved) w.forms.set(f.id, f); reindex(w);
+  return { why, units, ech, dissolve };
+}
+export function merge(w: World, owner: number, a: number, b: number): string | null {
+  const m = mergeWhy(w, owner, a, b); if (m.why) return m.why;
+  const keep = m.dissolve?.map((id) => w.forms.get(id) as Formation) ?? [];
+  const names = keep.find((f) => f.name)?.name ?? '';
+  for (const f of keep) { const p = f.parent ? w.forms.get(f.parent) : undefined; if (p) p.subs = p.subs.filter((x) => x !== f.id); for (const s of f.subs) { const c = w.forms.get(s); if (c) c.parent = 0; } w.forms.delete(f.id); }
+  reindex(w);
+  // companies inside a dissolved battalion are kept as companies (their units stay in them)
+  group(w, owner, m.units as number[], m.ech as number, names); return null;
+}
+
+/** Form battalion at a place: pick the best matching idle elements there (the most of one arm, up to five), or say why not. */
+export function formBattalion(w: World, owner: number, node: number): string | null {
+  const idle: number[] = [];
+  for (let u = 0; u < w.count; u++) if (w.owner[u] === owner && (w.str[u] as number) > 0 && w.node[u] === node && !w.routes[u] && (w.dest[u] as number) < 0 && (w.carrier[u] as number) < 0 && isGround(w.kind[u] as number)) idle.push(u);
+  // elements: whole companies not in a battalion, and loose units
+  const els: { arm: string; units: number[] }[] = [], seen = new Set<number>();
+  for (const u of idle) {
+    if (seen.has(u)) continue; const top = topOf(w, u);
+    if (top && top.ech === BATTALION) { top.units.forEach((m) => seen.add(m)); continue; }
+    const f = formOf(w, u);
+    if (f && w.tick < f.ready) { f.units.forEach((m) => seen.add(m)); continue; }
+    const us = f ? f.units : [u]; us.forEach((m) => seen.add(m));
+    if (us.every((m) => idle.includes(m))) els.push({ arm: armOf(w.kind[us[0] as number] as number), units: us });
+  }
+  const byArm = new Map<string, typeof els>(); for (const e of els) { const l = byArm.get(e.arm) ?? []; l.push(e); byArm.set(e.arm, l); }
+  let best: typeof els = [], bestArm = '';
+  for (const [arm, l] of [...byArm].sort((a, b) => a[0].localeCompare(b[0]))) if (l.length > best.length) { best = l; bestArm = arm; }
+  void bestArm;
+  if (best.length < (CAPS[BATTALION] as [number, number])[0]) return 'There are not enough idle units of one kind here: a battalion needs 3 companies or units, all standing still.';
+  const pick = best.slice(0, (CAPS[BATTALION] as [number, number])[1]);
+  const units = pick.flatMap((e) => e.units), why = groupWhy(w, owner, units, BATTALION); if (why) return why;
+  group(w, owner, units, BATTALION); return null;
+}
+
+/** Speed multiplier from marching in a formation: at the pace of the slowest member, and slower still when the arms are mixed. */
+export function formSpeed(w: World, u: number): number {
+  const f = topOf(w, u); if (!f) return 1;
+  let slow = Infinity; for (const m of f.units) if ((w.str[m] as number) > 0) slow = Math.min(slow, (KINDS[w.kind[m] as number] as { kmh: number }).kmh);
+  const own = (KINDS[w.kind[u] as number] as { kmh: number }).kmh;
+  return (Number.isFinite(slow) && own > 0 ? Math.min(1, slow / own) : 1) * (f.mixed ? MIXED_SPEED : 1);
+}
+/** Attack multiplier: a plain battalion coordinates a little better, a mixed formation a little worse. */
+export function formAttack(w: World, u: number): number {
+  const f = topOf(w, u); if (!f) return 1;
+  return f.mixed ? MIXED_ATTACK : f.ech === BATTALION ? BATTALION_ATTACK : 1;
+}
+/** Units standing in a formation that is still regrouping take no move orders. */
+export const regrouping = (w: World, u: number): boolean => { const f = topOf(w, u), g = formOf(w, u); return !!((f && w.tick < f.ready) || (g && w.tick < g.ready)); };
+
+/** Orders given to one member go to the whole formation. Returns the expanded list. */
+export function expandOrders<T extends { type: string }>(w: World, queue: T[]): T[] {
+  if (!w.forms.size) return queue;
+  const out: T[] = [], MOVES = new Set(['moveTo', 'maneuver', 'stop', 'move', 'fly', 'sail']);
+  for (const c of queue) {
+    const u = (c as unknown as { unit?: number }).unit;
+    if (!MOVES.has(c.type) || u === undefined || !(u >= 0 && u < w.count)) { out.push(c); continue; }
+    const f = topOf(w, u);
+    if (!f) { out.push(c); continue; }
+    if (c.type !== 'stop' && regrouping(w, u)) continue; // still regrouping: the order is dropped
+    for (const m of f.units) if ((w.str[m] as number) > 0) out.push({ ...c, unit: m } as T);
+  }
+  return out;
+}
+
+/** Every few ticks: forget dead members, dissolve formations too small to stand. */
+export function formTick(w: World): void {
+  let changed = false;
+  for (const f of [...w.forms.values()].sort((a, b) => a.ech - b.ech || a.id - b.id)) {
+    const keep = f.units.filter((u) => u < w.count && (w.str[u] as number) > 0 && w.owner[u] === f.owner);
+    if (keep.length !== f.units.length) { f.units = keep; f.mixed = mixedOf(w, keep); changed = true; }
+    if (f.units.length < (f.ech === COMPANY ? 2 : 3)) {
+      for (const s of f.subs) { const c = w.forms.get(s); if (c) c.parent = 0; }
+      const p = f.parent ? w.forms.get(f.parent) : undefined; if (p) p.subs = p.subs.filter((x) => x !== f.id);
+      w.forms.delete(f.id); changed = true;
+    }
+  }
+  if (changed) reindex(w);
+}
