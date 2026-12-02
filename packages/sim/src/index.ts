@@ -1,4 +1,5 @@
 // Frontline V2 simulation core. Pure TypeScript: no DOM, no Node-only APIs, deterministic, runs in a worker.
+export * from './counties.js';
 export { createRng } from './rng.js';
 export type { Rng } from './rng.js';
 export { TICK_SECONDS, OFFROAD_K, canManeuver, createWorld, enqueue, step, hashWorld, snapshot, attachNav, unitPos } from './world.js';

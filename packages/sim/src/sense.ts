@@ -3,6 +3,7 @@ import type { World } from './world.js';
 import { envAt } from './env.js';
 import { STEALTH, stealthReach, awarenessTick } from './awareness.js';
 import { placeSight, visionTick } from './vision.js';
+import { countySight } from './counties.js';
 import { sonarMul } from './modules.js';
 import { linkStates, sightOf, signatureOf, emitReach, merge, hold, RECEIVERS, LINK_NOW, LINK_RELAY, RELAY_DELAY } from './comms.js';
 
@@ -116,6 +117,7 @@ export function sense(w: World): void {
   }
   visionTick(w);
   placeSight(w, grid, CELL, key, (o, c) => merge(contactsOf(w, o), c, CLASSIFIED, IDENTIFIED));
+  countySight(w, (o, c) => merge(contactsOf(w, o), c, CLASSIFIED, IDENTIFIED));
   awarenessTick(w);
   for (const book of w.contacts.values()) for (const [u, c] of book) if (w.tick - c.t > FORGET_TICKS) book.delete(u);
 }

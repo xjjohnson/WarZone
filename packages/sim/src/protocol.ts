@@ -168,6 +168,8 @@ export interface Snapshot {
   industry: Industry[];
   /** Held-place sight: flat groups of [x, y, eyes in metres, radar in metres, node, fading 1/0, share of range kept in percent] for your places, and radar posts of others that your EW teams or AWACS hear as [node, owner, reach in metres]. */
   eyes: number[]; heard: number[];
+  /** Counties (design 16.7): flat groups of [county id, top holder, its share in percent, your share in percent, mood toward you or -1]. */
+  counties: number[];
   /** 4B.7: assaults on your own compounds, and the tick your capital fell (-1 when you have one). */
   assaults: AssaultView[]; capLost: number;
   /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */
@@ -199,7 +201,7 @@ export interface Snapshot {
 export type ToWorker =
   | { kind: 'init'; seed: number; saved?: Uint8Array }
   | { kind: 'command'; command: Command }
-  | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array; sea?: Uint8Array; terrain?: { grid: Uint16Array; w: number; h: number; cell: number; x0: number; y1: number; offset: number } } // the map pack's graph; the worker decodes it and attaches the road network
+  | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array; sea?: Uint8Array; counties?: Uint8Array; terrain?: { grid: Uint16Array; w: number; h: number; cell: number; x0: number; y1: number; offset: number } } // the map pack's graph; the worker decodes it and attaches the road network
   | { kind: 'viewer'; nation: number } // whose view of the world to publish; -1 shows every unit (debug)
   | { kind: 'speed'; ratio: number } // 0 = paused; 1 = true real time
   | { kind: 'advance'; ticks: number } // run this many ticks at once (scenario setup), capped at 2000

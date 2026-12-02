@@ -1,7 +1,7 @@
 import { isTap, startsPan } from './gesture.js';
 import '../style.css';
 import './map.css';
-import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, decodeCounties, type CountyGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
 import { marchPoints, etaText, placeLevel, drawPlate, drawBanner, drawFigures, FIGURE_ZOOM } from './present';
 import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, SURFACE_SHARE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker } from '@frontline/sim';
@@ -422,6 +422,7 @@ $('card').addEventListener('click', (e) => {
   const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
   const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
   if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selUnit = -1; xcMode = false; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
+$('counties').addEventListener('click', () => { showCounties = !showCounties; $('counties').classList.toggle('on', showCounties); dirty = true; });
 $('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
   const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
@@ -519,9 +520,9 @@ function startSim(): void {
   };
   const copy = gbytes.slice(); // the worker decodes its own copy of the road network
   sim.postMessage({ kind: 'init', seed: 1 } satisfies ToWorker);
-  const hz = pack.horizon?.slice(), sb = pack.sea?.slice();
+  const hz = pack.horizon?.slice(), sb = pack.sea?.slice(), cb = pack.counties?.slice();
   const tg = elev.slice(), tm = man.terrain; // the worker gets its own copy of the elevation grid for terrain effects
-  sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb, terrain: { grid: tg, w: tm.w, h: tm.h, cell: tm.cell, x0: tm.x0, y1: tm.y1, offset: tm.offset } } satisfies ToWorker, [copy.buffer, tg.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : [])]);
+  sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb, counties: cb, terrain: { grid: tg, w: tm.w, h: tm.h, cell: tm.cell, x0: tm.x0, y1: tm.y1, offset: tm.offset } } satisfies ToWorker, [copy.buffer, tg.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : []), ...(cb ? [cb.buffer] : [])]);
   post({ kind: 'speed', ratio: simRatio });
 }
 const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W', 'C', 'K', 'N', 'Q', 'Y', 'Z'];
@@ -553,6 +554,43 @@ function drawFog(s: Snapshot): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fogLayer, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // held states where the locals hide things are washed grey, hazy ones lightly
   if (img && sg && tintImg) { ctx.imageSmoothingEnabled = true; ctx.drawImage(tintImg, X(sg.x0), Y(sg.y0 + sg.h * sg.cell), sg.w * sg.cell * cam.scale, sg.h * sg.cell * cam.scale); }
+}
+// ---------- counties (design 16.7): shaded by who holds most of each county ----------
+const cgrid: CountyGrid | null = pack.counties ? decodeCounties(pack.counties) : null;
+let showCounties = true, cKey = '', cImg: HTMLCanvasElement | null = null;
+const hexRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+/** One pixel per county cell: the colour of the biggest holder, stronger the larger its share (under a quarter stays clear). */
+function countyImage(s: Snapshot): HTMLCanvasElement | null {
+  if (!cgrid || !s.counties.length) return null;
+  const key = s.counties.join(',');
+  if (key === cKey && cImg) return cImg;
+  cKey = key; cImg = cImg ?? document.createElement('canvas'); cImg.width = cgrid.w; cImg.height = cgrid.h;
+  const top = new Map<number, [number, number]>(); for (let k = 0; k + 4 < s.counties.length; k += 5) top.set(s.counties[k] as number, [s.counties[k + 1] as number, s.counties[k + 2] as number]);
+  const c = cImg.getContext('2d') as CanvasRenderingContext2D, d = c.createImageData(cgrid.w, cgrid.h);
+  for (let j = 0; j < cgrid.h; j++) for (let i = 0; i < cgrid.w; i++) {
+    const t = top.get(cgrid.ids[j * cgrid.w + i] as number); if (!t || t[1] < 25) continue;
+    const [r, gg, b] = hexRgb(OWNER_COL[t[0]] ?? '#888888'), p = (j * cgrid.w + i) * 4;
+    d.data[p] = r; d.data[p + 1] = gg; d.data[p + 2] = b; d.data[p + 3] = t[1] > 50 ? 70 + Math.round((t[1] - 50) * 0.8) : 38;
+  }
+  c.putImageData(d, 0, 0); return cImg;
+}
+function drawCounties(s: Snapshot): void {
+  const img = countyImage(s); if (!img || !cgrid) return;
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(img, X(cgrid.x0), Y(cgrid.y1), cgrid.w * cgrid.cell * cam.scale, cgrid.h * cgrid.cell * cam.scale);
+}
+/** The county card rows of a place: its name, how much of it you hold, what that shows you, and its mood. */
+function countyRows(n: number): string {
+  if (!cgrid || !snap) return '';
+  const c = countyAtNode(n); if (!c) return '';
+  let mine = 0, mood = -1, top = -1, topPct = 0;
+  for (let k = 0; k + 4 < snap.counties.length; k += 5) if (snap.counties[k] === c) { top = snap.counties[k + 1] as number; topPct = snap.counties[k + 2] as number; mine = snap.counties[k + 3] as number; mood = snap.counties[k + 4] as number; }
+  const sees = mine > 50 ? 'you see every unit in it' : mine >= 25 ? 'you see blips of units in it' : 'it shows you nothing';
+  return row('County', cgrid.names[c - 1] ?? '?') + row('You hold', `${mine} % of it: ${sees}`) + (top >= 0 && top !== 0 ? row('Biggest holder', `${top === 0 ? 'You' : 'The enemy'}, ${topPct} %`) : '') + (mood >= 0 ? row('County mood of you', `${mood} / 100 (average of its towns)`) : '');
+}
+function countyAtNode(n: number): number {
+  if (!cgrid) return 0;
+  const i = Math.floor(((g.nodeX[n] as number) - cgrid.x0) / cgrid.cell), j = Math.floor((cgrid.y1 - (g.nodeY[n] as number)) / cgrid.cell);
+  return i < 0 || j < 0 || i >= cgrid.w || j >= cgrid.h ? 0 : (cgrid.ids[j * cgrid.w + i] as number);
 }
 // ---------- territory borders (design 6.0e, Justin's pick C: front-aware) ----------
 /** Each state outline ring with its state and, per segment, the state across it (NO_STATE: sea, abroad or outside the region). */
@@ -642,6 +680,7 @@ function headingOf(id: number, x: number, y: number, goal?: [number, number]): n
 const ageText = (s: number): string => (s < 90 ? 'now' : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
 function drawUnits(): void {
   if (!snap) return;
+  if (showCounties) drawCounties(snap);
   if (!god) drawFog(snap);
   drawBorders(snap);
   if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
@@ -819,7 +858,7 @@ function placeCard(n: number): void {
   const price = priceOf(t, pop, p ? p.integrity : 100, myRep);
   const why = saleWhy({ tier: t, owner, buyer: 0, buyerRep: myRep, holderRep: p ? p.holderRep : 100, funds: snap.funds, price, occ: p ? p.occ : 0 });
   const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? 'You' : 'The enemy';
-  const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
+  const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + countyRows(n) + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
     + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '')
     + row('Locals’ view of you', `${myRep} / 100`) + (p && owner !== 0 ? row('Their view of the holder', `${p.holderRep} / 100`) : '')
     + (owner !== 0 && t !== CORE ? row('Price', `$${price}M`) : '') + row('Your treasury', `$${Math.round(snap.funds).toLocaleString()}M`);
