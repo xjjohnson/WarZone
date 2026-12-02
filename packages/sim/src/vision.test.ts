@@ -84,3 +84,21 @@ describe('radar posts', () => {
     expect(r.places.get(0)!.fd).toEqual(w.places.get(0)!.fd);
   });
 });
+
+describe('radar resolution (Justin 2026-12-02)', () => {
+  const air = (w: World, km: number): number => spawn(w, km * KM, FIGHTER);
+  const lv = (w: World, u: number): number => sees(w, u);
+  it('a radar post blips at full range, classifies and identifies nearer, and levels widen both', () => {
+    const w = world(); w.places.get(0)!.b = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3];
+    // level 3 reaches 80 km: a category inside 70 percent (56 km), the exact type inside 40 percent (32 km)
+    expect([lv(w, air(w, 75)), lv(w, air(w, 50)), lv(w, air(w, 30))]).toEqual([1, 2, 3]);
+    const v = world(); v.places.get(0)!.b = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    // level 1 reaches 40 km: a category inside 50 percent (20 km), the type inside 20 percent (8 km)
+    expect([lv(v, air(v, 38)), lv(v, air(v, 18)), lv(v, air(v, 7))]).toEqual([1, 2, 3]);
+  });
+  it('a radar identifies ground units at close range, and eyes still do better right under the place', () => {
+    const w = world(); w.places.get(0)!.b = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3];
+    expect(lv(w, spawn(w, 16 * KM))).toBe(1);
+    expect(lv(w, spawn(w, 6 * KM))).toBe(3);
+  });
+});

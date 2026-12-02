@@ -1,15 +1,16 @@
 # Movement orders, occupation and the chain of command
 
-Plan written 2026-12-02 for Justin. Docs only: no game code changed. It answers his three messages of that day (reliable movement with intentions, taking and holding towns, and the rank structure), says what the game does today, gives options with a recommendation for each open point, and ends with a thread-sized build plan and the exact edits to CLAUDE.md and `docs/DESIGN-V2.md` that should follow once he has chosen.
+Plan written 2026-12-02 for Justin. **Status: Justin answered all nine questions on 2026-12-02 (section 7); the answers are recorded in DESIGN-V2 decisions 49 to 57 and the build is under way, one pull request per chunk.** It answers his three messages of that day (reliable movement with intentions, taking and holding towns, and the rank structure), says what the game does today, gives options with a recommendation for each open point, and ends with a thread-sized build plan and the exact edits to CLAUDE.md and `docs/DESIGN-V2.md` that should follow once he has chosen.
 
 ## 1. Short version
 
 - **Movement.** One **Order** button on every selection. You pick an **intention** first (Move, Attack, Occupy, Defend, Garrison, Patrol, Hold, Withdraw), then tap the target, and the sheet shows only the intentions that make sense for that target. It always shows the arrival time and supply cost, and you confirm. An order is never dropped silently: it is either accepted (with a line on the map and an entry in the unit's order list) or refused with a plain reason.
 - **Occupation.** Moving troops in and winning the place makes it yours at once, with its taxes and buildings. After that it is **Unsettled** until enough of your troops stay. Too few, and unrest climbs until it rises against you. Enough, and it becomes **Secured**.
 - **Rank structure.** Squad (compound view) and platoon (what you move on the map) are the bottom. Company and battalion stay as the two ways to combine. **Division** is a tag every unit belongs to, used to give one order to a whole group without physically merging them. **Corps** is one per domain (Land, Air, Sea) and holds the settings for everything in that domain. The **Governor** (you, in the policy screen) sets a policy for each corps. Settings cascade down, and the most specific one wins.
+- **Organise screen.** A Forces > Organise screen shows the whole ladder as a tree and lets you move units between groups with taps or drag. Division moves are instant and work anywhere; company and battalion moves need the units at one place, and the screen offers to bring them together first.
 - **Borders.** The line today follows whole states, so a captured town does not move it. Three fixes are offered in section 5; I recommend a cheap marker first and the county-based line second.
 
-Eight questions are in section 7, each with a recommended answer. If you say "your call", I build the recommended one.
+Nine questions are in section 7, each with a recommended answer. If you say "your call", I build the recommended one.
 
 ## 2. What the game does today (and why it feels unreliable)
 
@@ -167,7 +168,31 @@ Per corps you set:
 - Fog, supply, comms and Away mode apply per platoon as now. A division order that cannot reach a member (no link, no road) leaves that member idle and reports which one.
 - Combat strength stays per element. A division gives no combat bonus; its value is control and convenience, in line with "rewards never add power".
 
+### 6.5 Organise: moving units between groups (added 2026-12-02)
+
+Justin: "an easy way to manage what is where in the groups. I should be able to move people around". Today you can only build a group (Group), drag a banner onto another to merge, or break a group up. You cannot take one platoon out of a company, or move a platoon to another division, and you cannot see the whole picture in one place.
+
+**Where.** Hub > **Forces** tab (section 6.2) gets an **Organise** switch. The same picker opens from the map: hold a banner and choose **Move to group…**.
+
+**What you see.** A tree: corps, then divisions, then battalions, companies and platoons. Each row shows the name, the echelon mark, strength, where it is ("Fort Hood", "on the road, 40 min"), and a status chip (Idle, Moving, Regrouping 12 min, In battle). Rows fold. A search box and chips (by arm, by place, Idle only, Damaged) filter it. A **Loose** bin at the top of each division holds platoons that are in no company or battalion. Numbers carry a "why" like everywhere else.
+
+**How you move things (phone first).**
+1. **Tap to pick.** Tick one or more platoons or whole groups (long-press a row to start ticking; ticks work across groups). A bar appears: **Move to…**, **Split out**, **Rename**, **Undo**.
+2. **Move to…** opens a list of valid targets, nearest first, each with a one-line reason when it is greyed ("Different place: 140 km away"). Pick one and it is done.
+3. **Drag** a row onto another group works too, as a shortcut for the same thing (row handles are 44 px; auto-scroll near the screen edge).
+4. **Swap** two platoons: tick one in each of two groups and choose **Swap**.
+
+**Two kinds of move, and the screen says which.**
+- **Division move (administrative): instant, free, anywhere, any time.** It changes only which division a unit belongs to (orders, policy and the Forces list). Nothing physical happens, nothing regroups. You can move a platoon that is in a fight. A unit inside a company or battalion moves division together with it (the sheet says so), or you take it out first.
+- **Company or battalion move (physical):** the units must stand at the same place, not be in a battle, and the result obeys the existing size caps and the regroup delay (30 and 90 minutes), with the mixed-arm flag shown before you confirm. If they are apart, the sheet offers **Bring together at…** (pick a place; they travel there, then join on arrival, as a queued order, never silently dropped). A company that falls below two platoons dissolves, with a warning first.
+
+**Safety and reading.** Every change shows the result before you confirm (the new name, size, speed, mixed flag, regroup time). **Undo** reverses the last change for 10 game minutes if no regroup has started; later it is a new move. **Sort by arm** (an Auto-organise button) rebuilds divisions by arm as in section 6.2, after a confirm that lists what changes. Moves are commands, so they replay, work in Away mode and appear in the order list.
+
+**Not included:** moving single soldiers or squads between platoons. Squads are casualties and the compound-view last-stand pieces, not map units. If you want squad swaps there too, it can be a later compound-view feature (question 9).
+
 ## 7. Questions, with a recommendation
+
+**Answers (Justin, 2026-12-02):** 1 you are the Governor; 2 automatic division by arm; 3 corps as recommended (Land, Air, Sea, Strategic); 4 queue orders during regroup; 5 taxes 50 then 100 percent; 6 uprising returns the place to its first owner; 7 Declare war button, no plain Attack or Occupy; 8 **county-based border, and the town keeps its view bubble as now (no marker)**; 9 **platoons can be regrouped and moved between companies and battalions** (squads stay in the compound view). The text below is the original question list.
 
 1. **What is the Governor?** (A) **You, in the policy screen (recommended).** (B) An appointed officer per corps with a small skill band that changes order delay and morale, like the commanders in `DESIGN-V2.md` 7.1; you can swap them. (C) A governor per state who runs that state's forces and places. B can be added on top of A later, so start with A.
 2. **How do units get a division?** (A) **Automatic by arm, renamable and movable (recommended).** (B) You assign each one by hand when it is made. (C) By home place. A is least work for you and still lets you override.
@@ -177,6 +202,8 @@ Per corps you set:
 6. **What does an uprising do?** (A) **The place returns to its first owner, garrison takes losses, an Inbox warning came at 75 (recommended).** (B) It becomes an independent Free place nobody holds. (C) It stays yours but produces nothing until you send more troops. A matches the current revolt rule.
 7. **Attacking a nation you are not at war with.** (A) **Attack and Occupy are not offered; a Declare war… button goes through the ladder (recommended: keeps deterrence meaningful).** (B) Allowed, and it declares war automatically with a confirm. (C) Allowed with only a warning. Armed units may still cross a border without declaring (a large provocation), in all three.
 8. **Border display.** A, B or C from section 5. **Recommended: A now, B later.**
+
+9. **Moving squads or single soldiers between platoons?** (A) **No: platoons are the smallest map unit and squads stay inside the compound view (recommended for now).** (B) Yes, in the compound view only, as part of the last-stand squad controls. (C) Yes, on the map too (a lot more to look at on a phone).
 
 If you say "your call", I build every recommended answer above.
 
@@ -190,6 +217,9 @@ Acceptance: a new company given a move order says when it will leave and leaves 
 **6.5 Platoon relabel and divisions** (`formations.ts`, a new `divisions.ts`, Hub Forces tab). Rename the playable unit to platoon in text and auto-names, add the `Division` record, auto-assignment, rename and move, the **Forces** list in the Hub, select-all-in-division, division orders expanded at the sim boundary. Save version bump with a migration that puts existing units into automatic divisions.
 Acceptance: every unit has a division after loading an old save; one tap sends a whole division, each member at its own pace, with earliest and latest arrival shown; a division can be split across the map.
 
+**6.5b Organise screen** (`formations.ts`, `divisions.ts`, Hub Forces tab). The tree, filters, tick-to-pick and Move to… list, drag shortcut, Swap, Loose bin, Auto-organise, Undo, Bring together at…, and the map's Move to group… on a banner. New commands `assign` (division move) and `regroup` (company or battalion move) with a `why` for every refusal; both reuse `groupWhy` and `mergeWhy`. Takes the next save version only if 6.5 has not already.
+Acceptance: a platoon moves to another division in two taps and the Forces list updates at once; a platoon moves out of a company and back; a move between apart units offers Bring together and finishes on arrival; every greyed target shows a reason; works at 390 px with 40 platoons.
+
 **6.6 Intentions** (new `intent.ts` in `packages/sim`, `orders.ts` and the Order sheet). The eight intentions compiled into the existing move, maneuver and posture primitives, the target-aware chips, the preview (arrival, fuel, rations, risk), the Declare war path, the order list on the card.
 Acceptance: from any selection, every intention reachable in at most three taps; Attack and Occupy refused with a reason against a nation not at war with you; a Garrison order on land you do not hold refuses with the reason; Away mode runs the resulting order as a standing posture.
 
@@ -199,10 +229,10 @@ Acceptance: a town taken by one platoon and left with none rises within the rule
 **6.8 Corps and Governor policy** (`policy.ts`, Hub Policy tab). The settings record per corps, the cascade, **Set here** and **Reset** marks, the "why" line on every inherited number, defaults applied to new units.
 Acceptance: changing Land Corps readiness changes the upkeep and every unit that inherits it; a value set on a division wins and shows "set here"; a unit created later inherits the current policy.
 
-**6.9 County border** (`apps/web/src/map/main.ts`, `counties.ts`, pack). County outlines drawn as the border instead of state outlines, redrawn when ownership changes. Needs the map pack's county outline export if it is not already there (check first; a map pack build takes 1 to 2 hours and Pages picks it up on the next merge).
+**6.9 County border** (`apps/web/src/map/main.ts`, `counties.ts`; county outlines are already built as `countyEdges`). Update after the answers: no place marker; the border follows county control only. County outlines drawn as the border instead of state outlines, redrawn when ownership changes. Needs the map pack's county outline export if it is not already there (check first; a map pack build takes 1 to 2 hours and Pages picks it up on the next merge).
 Acceptance: a captured town moves the line by at least its county; the front-line style and intel fading are kept.
 
-**Order of work:** 6.4, then 6.6 and 6.7 together as the "move, attack, occupy" slice you asked for first, then 6.5 and 6.8 (the rank structure), then 6.9. If you prefer the rank structure first, swap them: 6.4, 6.5, 6.8, 6.6, 6.7, 6.9.
+**Order of work:** 6.4, then 6.6 and 6.7 together as the "move, attack, occupy" slice you asked for first, then 6.5, 6.5b and 6.8 (the rank structure and the Organise screen), then 6.9. If you prefer the rank structure first, swap them: 6.4, 6.5, 6.5b, 6.8, 6.6, 6.7, 6.9.
 
 ## 9. Updates for CLAUDE.md and `docs/DESIGN-V2.md` (to apply once you answer)
 
@@ -212,13 +242,13 @@ Not applied in this pull request, because the answers in section 7 change the wo
 1. Section 7.1 (Armies and transfers): replace "Game unit = a company-sized element ... squads and platoons exist inside a company as strength and casualties" with "The playable unit is the **platoon**; **company** (2 to 4 platoons) and **battalion** (3 to 5 companies) are the two ways to combine them; **division** is a tag every unit has, for group orders; **corps** is a settings record per domain; the **Governor** (the player) sets policy per corps". Keep the chart. Note that brigade, regiment and field army are flavour only.
 2. Section 9.6: add **Occupation, unrest and garrisons** (the content of section 4 here): capture time by tier, Unsettled and Secured, Unrest meter, Required presence, taxes at 50 then 100 percent, uprising, the Leave X behind choice.
 3. Section 16.4 (Orders): add **Intentions** (Move, Attack, Occupy, Defend, Garrison, Patrol, Hold, Withdraw), the target-aware chips, the preview and confirm, the never-silent rule, queued orders during regroup, and the declare-war path. Keep the hybrid controls decision.
-4. New section 16.4a **Chain of command and policy**: divisions, corps, Governor policy, cascade and "set here" marks (section 6 here).
+4. New section 16.4a **Chain of command and policy**: divisions, corps, Governor policy, cascade and "set here" marks (sections 6.1 to 6.4 here), and the Organise screen (6.5 here).
 5. Section 6.0e (borders): add the county border and the place marker.
-6. Section 21: add chunks 6.4 to 6.9 from section 8 here, under Phase 6, with acceptance criteria.
-7. Section 23: add decisions 46 to 53 for the answers to questions 1 to 8.
+6. Section 21: add chunks 6.4 to 6.9 (including 6.5b) from section 8 here, under Phase 6, with acceptance criteria.
+7. Section 23: add decisions 46 to 54 for the answers to questions 1 to 9.
 8. Section 5.4 or the Hub description (6.2 built note): mention the Forces and Policy tabs when built.
 
 **`CLAUDE.md`** (status paragraph and V2 direction)
-1. Add one sentence to the V2 status: "movement intentions, occupation and unrest, divisions, corps and Governor policy and county borders are planned (docs/MOVEMENT-AND-COMMAND.md, chunks 6.4 to 6.9)".
+1. Add one sentence to the V2 status: "movement intentions, occupation and unrest, divisions, corps and Governor policy and county borders are planned (docs/MOVEMENT-AND-COMMAND.md, chunks 6.4 to 6.9, including the Organise screen)".
 2. In the V2 direction list, add a bullet **Command and occupation (Justin, 2026-12-02)** with: playable unit is the platoon; company and battalion combine; division is an administrative tag; corps is per domain Land, Air, Sea; the player is the Governor setting per-corps policy; the Order button with intentions; occupation with unrest and Required presence; borders follow counties.
 3. When chunks land, move each to the built list with its module names (`intent.ts`, `divisions.ts`, `policy.ts`) as other chunks are.

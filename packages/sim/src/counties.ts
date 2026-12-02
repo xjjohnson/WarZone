@@ -79,8 +79,8 @@ export function countySight(w: World, see: (owner: number, c: Contact) => void):
     for (const [o, v] of [...s.held].sort((a, b) => a[0] - b[0])) {
       if (o === to) continue;
       const tier = visionTier(v / s.total); if (!tier) continue;
-      if (tier === 2) { const shown = tk.decoy ? 1 : kind; see(o, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level: IDENTIFIED, cat: CATS.indexOf((KINDS[shown] as { cat: (typeof CATS)[number] }).cat), kind: shown, owner: to }); }
-      else see(o, { unit: t, x: Math.round((w.x[t] as number) / ROUGH_M) * ROUGH_M || 1, y: Math.round((w.y[t] as number) / ROUGH_M) * ROUGH_M || 1, t: w.tick, level: DETECTED, cat: -1, kind: -1, owner: -1 });
+      if (tier === 2) { const shown = tk.decoy ? 1 : kind; see(o, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level: IDENTIFIED, cat: CATS.indexOf((KINDS[shown] as { cat: (typeof CATS)[number] }).cat), kind: shown, owner: to, by: -1 }); }
+      else see(o, { unit: t, x: Math.round((w.x[t] as number) / ROUGH_M) * ROUGH_M || 1, y: Math.round((w.y[t] as number) / ROUGH_M) * ROUGH_M || 1, t: w.tick, level: DETECTED, cat: -1, kind: -1, owner: -1, by: -4 });
     }
   }
 }
