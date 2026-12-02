@@ -541,6 +541,8 @@ No premium currency and no purchases with real money.
 
 **Built in 4.2b (defaults).** `packages/sim/src/research.ts`. Five branches (Ground, Air, Sea, Missiles and air defence, Intelligence and economy), 15 techs at tiers 2 to 4 to start with (tier 1 is the starting kit; tier 5 comes with the late units). One project at a time, a prerequisite where listed. Points per game hour: 1.5 for each core city and 2 for each Research lab level (labs go in core cities and cities, $70M, 10 h). Techs cost 60, 150 or 300 points. A tech either unlocks units (SAM and radar, transport aircraft, bombers, AWACS, destroyers, submarines, cruise missiles, special forces, EW teams) or gives a bonus: fuel use -15 %, speed +10 %, build time -15 %, upkeep -10 %, taxes +10 %, sight +10 %. Nobody earns points while broke. Not yet: combat bonuses, tier 5, losing progress with the capital.
 
+**Pack note (2026-12-02).** mappack-9 keeps only whole military bases (gates and ranges are filtered out); Fort Cavazos should now appear as one base.
+
 ### 11.4 Production
 
 Units are built at cities that have the right structure. A production order consumes Industry points over time plus money, manpower and materiel up front. Units can be upgraded in place (refit) at a discount. Cities under siege cannot produce.
