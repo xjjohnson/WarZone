@@ -109,12 +109,26 @@ export function linkStates(w: World): Uint8Array {
   return out;
 }
 
+/** A track needs two sightings at least a sweep (5 ticks) and at most 100 ticks (10 game minutes) apart; a move under 5 m counts as standing still. Velocity is kept to 0.01 m per tick so saves and hashes agree. */
+export const TRACK_MIN_TICKS = 5, TRACK_MAX_TICKS = 100, TRACK_STILL_M = 5;
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+
 /** Fold one sighting into a nation's picture. The sighting carries what the observer made out (category, kind, owner); the book shows as much as the best level reached. */
 export function merge(book: Map<number, Contact>, s: Contact, CLASSIFIED: number, IDENTIFIED: number): void {
   const old = book.get(s.unit), lv = Math.max(s.level, old?.level ?? 0);
   const ids = { level: lv, cat: lv >= CLASSIFIED ? s.cat : -1, kind: lv >= IDENTIFIED ? s.kind : -1, owner: lv >= IDENTIFIED ? s.owner : -1 };
-  if (!old) { book.set(s.unit, { unit: s.unit, x: s.x, y: s.y, t: s.t, ...ids }); return; }
-  if (s.t >= old.t) { old.x = s.x; old.y = s.y; old.t = s.t; }
+  if (!old) { book.set(s.unit, { unit: s.unit, x: s.x, y: s.y, t: s.t, ...(s.by !== undefined ? { by: s.by } : {}), ...ids }); return; }
+  if (s.t >= old.t) {
+    // a track: two sightings far enough apart (a sweep) and not too stale give a velocity, smoothed over the last few
+    const dt = s.t - old.t, rough = (old.by === -2 || old.by === -4 || s.by === -2 || s.by === -4);
+    if (rough) { delete old.vx; delete old.vy; old.n = 1; }
+    else if (dt >= TRACK_MIN_TICKS && dt <= TRACK_MAX_TICKS) {
+      const vx = (s.x - old.x) / dt, vy = (s.y - old.y) / dt, still = Math.hypot(s.x - old.x, s.y - old.y) < TRACK_STILL_M;
+      old.vx = still ? 0 : old.vx === undefined ? r2(vx) : r2(0.5 * old.vx + 0.5 * vx); old.vy = still ? 0 : old.vy === undefined ? r2(vy) : r2(0.5 * old.vy + 0.5 * vy);
+      old.n = Math.min(9, (old.n ?? 1) + 1);
+    } else if (dt > TRACK_MAX_TICKS) { delete old.vx; delete old.vy; old.n = 1; }
+    old.x = s.x; old.y = s.y; old.t = s.t; if (s.by !== undefined) old.by = s.by;
+  }
   Object.assign(old, ids);
 }
 

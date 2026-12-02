@@ -24,6 +24,10 @@ export interface Contact {
   kind: number;
   /** Owner, known only once Identified, else -1. */
   owner: number;
+  /** Track (design: sensors S1): velocity in metres per tick from the last sightings, and how many sightings it rests on. Absent until two sightings 5 to 100 ticks apart. */
+  vx?: number; vy?: number; n?: number;
+  /** What made the last sighting: an observer's kind index (0 and up), -1 a held place's eyes or radar, -2 the locals (rough), -3 a passive receiver, -4 a county's vague blip (rough). */
+  by?: number;
 }
 
 /** Sensing runs every SENSE_EVERY ticks (30 game seconds). */
@@ -90,7 +94,7 @@ export function sense(w: World): void {
       const exposed = tk.decoy && level === IDENTIFIED && ok.cat === 'recon' && d <= 0.35 * range;
       const shownKind = tk.decoy && !exposed ? 1 : (w.kind[t] as number);
       const shownCat = CATS.indexOf((KINDS[shownKind] as { cat: (typeof CATS)[number] }).cat);
-      report(o, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level, cat: shownCat, kind: shownKind, owner: to });
+      report(o, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level, cat: shownCat, kind: shownKind, owner: to, by: w.kind[o] as number });
     }
   }
   // passive receivers (EW teams, AWACS) hear enemy radars and jammers, at any posture of their own (design 6.2)
@@ -102,7 +106,7 @@ export function sense(w: World): void {
       const r = emitReach(w, t);
       if (r <= 0 || Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy) > r) continue;
       const k = w.kind[t] as number;
-      report(o, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level: CLASSIFIED, cat: CATS.indexOf((KINDS[k] as { cat: (typeof CATS)[number] }).cat), kind: k, owner: w.owner[t] as number });
+      report(o, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level: CLASSIFIED, cat: CATS.indexOf((KINDS[k] as { cat: (typeof CATS)[number] }).cat), kind: k, owner: w.owner[t] as number, by: -3 });
     }
   }
   // relayed reports that have arrived, and units back in touch handing over what they held

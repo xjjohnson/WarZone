@@ -85,7 +85,7 @@ export function placeSight(w: World, grid: Map<number, number[]>, CELL: number, 
       if (w.nav?.los && w.nav.nodeElev && d > 1000 && !w.nav.los(e.node, (w.x[t] as number) - e.x, (w.y[t] as number) - e.y, (air ? (w.alt[t] as number) : tn >= 0 ? (w.nav.nodeElev[tn] as number) : 0) - (w.nav.nodeElev[e.node] as number))) continue;
       const level = d <= 0.5 * range ? IDENTIFIED : d <= 0.8 * range ? CLASSIFIED : DETECTED;
       const shownKind = tk.decoy ? 1 : kt, shownCat = CATS.indexOf((KINDS[shownKind] as { cat: (typeof CATS)[number] }).cat);
-      see(e.owner, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level, cat: shownCat, kind: shownKind, owner: to });
+      see(e.owner, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level, cat: shownCat, kind: shownKind, owner: to, by: -1 });
     }
   }
 }
