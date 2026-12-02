@@ -2,6 +2,13 @@
 export type Command =
   | { type: 'spawn'; owner: number; x: number; y: number; kind?: number }
   | { type: 'move'; unit: number; x: number; y: number }
+  /** Group units standing at one place into a company (1) or battalion (2); an order to one member then goes to all (design 7.1). */
+  | { type: 'group'; owner: number; units: number[]; ech: number; name?: string }
+  | { type: 'rename'; owner: number; form: number; name: string }
+  | { type: 'split'; owner: number; form: number }
+  /** Drag-to-merge: unit a dropped onto unit b. */
+  | { type: 'merge'; owner: number; a: number; b: number }
+  | { type: 'formBattalion'; owner: number; node: number }
   /** A unit on the road graph: appears at a node. kind indexes KINDS. */
   | { type: 'spawnAt'; owner: number; node: number; kind: number }
   /** Order a road unit to a node; it takes the fastest route and reroutes if a bridge on it is blown. */
@@ -10,6 +17,12 @@ export type Command =
   | { type: 'blow'; edge: number }
   /** A supply depot: units within reach of it by road are in supply. */
   | { type: 'depot'; owner: number; node: number }
+  /** Pay to turn a held city or base into a walled compound (no cap). */
+  | { type: 'promote'; owner: number; node: number }
+  /** Send an engineer team to build a field work (0 observation post, 1 radar site, 2 relay site) at a node on land you hold. */
+  | { type: 'fieldwork'; owner: number; unit: number; kind: number; node: number }
+  /** Take down one of your field works (half the price back while unfinished). */
+  | { type: 'cancelWork'; owner: number; id: number }
   /** Send an engineer team to clear snow from a closed pass or rebuild a blown road. */
   | { type: 'work'; unit: number; edge: number }
   /** Order an aircraft to fly straight to a point at an altitude in metres above sea level. Refused above its ceiling, or for a helicopter lifting off or landing too high. */
@@ -81,6 +94,9 @@ export type Command =
   /** Emergency orders (4B.7): stand the garrison at the posts Gate, Walls, Defences, Inner ring and Command post (five shares, scaled to 100); commit the reserve while under assault; move the national capital after losing it. */
   | { type: 'posts'; owner: number; node: number; shares: number[] }
   | { type: 'reserve'; owner: number; node: number }
+  /** 4B.8: switch a compound between Emergency orders (false) and Take command (true), and move a squad to a post or order it to counter-attack. */
+  | { type: 'command'; owner: number; node: number; on: boolean }
+  | { type: 'squad'; owner: number; node: number; squad: number; to: number; counter?: boolean }
   | { type: 'relocate'; owner: number; node: number }
   /** Queue a unit at a place you hold; needs the right structure and level, pays now. */
   | { type: 'train'; owner: number; node: number; kind: number }
@@ -168,6 +184,12 @@ export interface Snapshot {
   industry: Industry[];
   /** Held-place sight: flat groups of [x, y, eyes in metres, radar in metres, node, fading 1/0, share of range kept in percent] for your places, and radar posts of others that your EW teams or AWACS hear as [node, owner, reach in metres]. */
   eyes: number[]; heard: number[];
+  /** Counties (design 16.7): flat groups of [county id, top holder, its share in percent, your share in percent, mood toward you or -1]. */
+  counties: number[];
+  /** Your formations (design 7.1): companies and battalions with the ticks of regroup left. */
+  forms: { id: number; ech: number; ord: number; at: number; name: string; units: number[]; subs: number[]; parent: number; left: number; mixed: boolean }[];
+  /** Field works you can see, flat groups of [id, owner, kind, x, y, state (0 building, 1 active), health, hours left x10]: all of yours, and enemy ones your eyes or radar reach. */
+  works: number[];
   /** 4B.7: assaults on your own compounds, and the tick your capital fell (-1 when you have one). */
   assaults: AssaultView[]; capLost: number;
   /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */
@@ -199,7 +221,7 @@ export interface Snapshot {
 export type ToWorker =
   | { kind: 'init'; seed: number; saved?: Uint8Array }
   | { kind: 'command'; command: Command }
-  | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array; sea?: Uint8Array; terrain?: { grid: Uint16Array; w: number; h: number; cell: number; x0: number; y1: number; offset: number } } // the map pack's graph; the worker decodes it and attaches the road network
+  | { kind: 'graph'; bytes: Uint8Array; horizon?: Uint8Array; sea?: Uint8Array; counties?: Uint8Array; terrain?: { grid: Uint16Array; w: number; h: number; cell: number; x0: number; y1: number; offset: number } } // the map pack's graph; the worker decodes it and attaches the road network
   | { kind: 'viewer'; nation: number } // whose view of the world to publish; -1 shows every unit (debug)
   | { kind: 'speed'; ratio: number } // 0 = paused; 1 = true real time
   | { kind: 'advance'; ticks: number } // run this many ticks at once (scenario setup), capped at 2000

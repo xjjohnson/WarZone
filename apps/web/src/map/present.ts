@@ -92,6 +92,12 @@ export function drawBanner(c: CanvasRenderingContext2D, x: number, y: number, b:
   c.restore();
 }
 
+/** NATO-style echelon bars above a banner: one bar for a company, two for a battalion. */
+export function drawEchelon(c: CanvasRenderingContext2D, x: number, y: number, ech: number, r = 11): void {
+  c.save(); c.fillStyle = '#fff'; c.strokeStyle = '#000c'; c.lineWidth = 1;
+  for (let k = 0; k < ech; k++) { const bx = x + (k - (ech - 1) / 2) * 5 - 1.5; c.fillRect(bx, y - r - 8, 3, 6); c.strokeRect(bx, y - r - 8, 3, 6); }
+  c.restore();
+}
 /** How wide the figure wedge may be on screen: figures appear once the map is zoomed in this far. */
 export const FIGURE_ZOOM = 10;
 /** Figures that open from a banner when zoomed in close: the unit's own figure set (design 16.4), count by strength, in a wedge behind the heading. */

@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { createWorld, enqueue, step, snapshot, newClock, ticksDue, toSave, fromSave, encodeSave, decodeSave, attachNav } from '@frontline/sim';
-import { decodeGraph, buildAdjacency, findRoute, decodeHorizon, visibleFrom, horizonDeg, decodeSea, isWater, nearestWater, seaRoute, makeTerrainSampler, makeStateGrid } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, decodeHorizon, visibleFrom, horizonDeg, decodeSea, isWater, nearestWater, seaRoute, makeTerrainSampler, makeStateGrid, decodeCounties, countyAtPoint } from '@frontline/data';
 import type { FromWorker, ToWorker, World } from '@frontline/sim';
 
 // The worker owns the simulation. The host (UI) sends commands and a speed; the worker publishes snapshots.
@@ -27,7 +27,9 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
     const ts = m.terrain ? makeTerrainSampler(m.terrain, m.terrain.grid) : null;
     const terrain = ts ? (x: number, y: number) => ts.at(x, y) : undefined;
     const sgrid = makeStateGrid(g.nodeX, g.nodeY, g.nodeState), stateAt = (x: number, y: number): number => sgrid.at(x, y);
-    attachNav(world, Object.assign(g, { adj, los, rugged, sea, terrain, stateAt, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
+    const cg = m.counties ? decodeCounties(m.counties) : null;
+    const county = cg ? { countyAt: (x: number, y: number) => countyAtPoint(cg, x, y), counties: { names: cg.names, state: [...cg.state] } } : {};
+    attachNav(world, Object.assign(g, county, { adj, los, rugged, sea, terrain, stateAt, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
   }
   else if (m.kind === 'command') enqueue(world, m.command);
   else if (m.kind === 'viewer') viewer = m.nation;

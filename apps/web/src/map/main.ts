@@ -1,10 +1,10 @@
 import { isTap, startsPan } from './gesture.js';
 import '../style.css';
 import './map.css';
-import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, decodeCounties, type CountyGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawFigures, FIGURE_ZOOM } from './present';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, SURFACE_SHARE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker } from '@frontline/sim';
+import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, ordinal, ECH_NAMES, CAPS, isGround } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -276,8 +276,20 @@ let lastDrawError = 0;
 // ---------- gestures ----------
 const pts = new Map<number, { x: number; y: number }>();
 let pinch = 0, downAt = 0, panning = false;
-let downX = 0, downY = 0;
-canvas.addEventListener('pointerdown', (e) => { try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer that already ended */ } pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { panning = false; downAt = performance.now(); downX = e.clientX; downY = e.clientY; } });
+let downX = 0, downY = 0, dragFrom = -1, dragPos: [number, number] | null = null, holdTimer = 0, held = false;
+/** The own marker nearest a screen point (within 30 px), or -1. */
+function markerAt(sx: number, sy: number, not = -1): number {
+  if (!snap) return -1; const at = markerLayout(snap); let hit = -1, hd = 30;
+  for (let i = 0; i < snap.count; i++) { if (i === not || snap.owner[i] !== 0) continue; const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
+  return hit;
+}
+canvas.addEventListener('pointerdown', (e) => { try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer that already ended */ } pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) {
+    panning = false; downAt = performance.now(); downX = e.clientX; downY = e.clientY; held = false; dragFrom = -1; dragPos = null; clearTimeout(holdTimer);
+    // a banner you already selected can be dragged onto another to merge; holding any grouped banner splits its formation
+    const hit = markerAt(e.clientX, e.clientY);
+    if (snap && hit >= 0 && snap.id[hit] === selUnit && isGround(snap.kind[hit] as number)) dragFrom = hit;
+    if (snap && hit >= 0 && smallFormOf(snap, snap.id[hit] as number)) holdTimer = window.setTimeout(() => { if (pts.size === 1 && !panning && dragPos === null && snap) { const f = topFormOf(snap, snap.id[hit] as number); if (f && f.left === 0) { held = true; post({ kind: 'command', command: { type: 'split', owner: 0, form: f.id } }); toast(`Split ${formName(f)}: ${f.ech === 2 ? 'its companies stand alone again' : 'its units are free again'}.`); } } }, 650);
+  } });
 canvas.addEventListener('pointermove', (e) => {
   const p = pts.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -286,13 +298,23 @@ canvas.addEventListener('pointermove', (e) => {
     const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d;
   } else {
     // the map stays put until the finger has clearly left the spot it touched, so a shaky tap does not nudge it
+    if (dragFrom >= 0 && startsPan(downX, downY, e.clientX, e.clientY)) { dragPos = [e.clientX, e.clientY]; clearTimeout(holdTimer); dirty = true; return; }
     if (!panning && !startsPan(downX, downY, e.clientX, e.clientY)) return;
-    if (!panning) { panning = true; return; }
+    if (!panning) { clearTimeout(holdTimer); panning = true; return; }
     cam.cx -= dx / cam.scale; cam.cy += dy / cam.scale; clampCam(); dirty = true;
   }
   lastTouch = performance.now();
 });
-const up = (e: PointerEvent): void => { const had = pts.has(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (had && pts.size === 0 && isTap(downX, downY, e.clientX, e.clientY, performance.now() - downAt)) tap(e.clientX, e.clientY); };
+const up = (e: PointerEvent): void => {
+  const had = pts.has(e.pointerId); pts.delete(e.pointerId); pinch = 0; clearTimeout(holdTimer);
+  if (had && pts.size === 0 && dragFrom >= 0 && dragPos && snap) {
+    const to = markerAt(e.clientX, e.clientY, dragFrom), from = snap.id[dragFrom] as number; dragFrom = -1; dragPos = null; dirty = true;
+    if (to >= 0) { post({ kind: 'command', command: { type: 'merge', owner: 0, a: from, b: snap.id[to] as number } }); toast('Merging: units at the same place and standing still join a company, a company and a unit make a bigger one, three or more companies make a battalion.'); }
+    return;
+  }
+  dragFrom = -1; dragPos = null;
+  if (had && held) { held = false; return; }
+  if (had && pts.size === 0 && isTap(downX, downY, e.clientX, e.clientY, performance.now() - downAt)) tap(e.clientX, e.clientY); };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = 0; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomAt(sx: number, sy: number, f: number): void {
@@ -363,6 +385,16 @@ $('card').addEventListener('click', (e) => {
     else { const p = placeInfo(snap, n), nation = Number(arg), cur = p ? (nation === 0 ? p.myRep : p.holderRep) : 50; post({ kind: 'command', command: { type: 'placeRep', nation, node: n, value: Math.max(0, Math.min(100, cur + (act === 'up' ? 10 : -10))) } }); }
     dirty = true; return;
   }
+  { const el = e.target as HTMLElement, gp = el.closest<HTMLElement>('[data-gpick]');
+    if (gp && snap) { const u = Number(gp.dataset['gpick']); if (groupPick.has(u)) groupPick.delete(u); else groupPick.add(u); const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
+    const gr = el.closest<HTMLElement>('[data-group]');
+    if (gr && snap) { const ech = Number(gr.dataset['group']), units = [...groupPick]; groupPick.clear(); post({ kind: 'command', command: { type: 'group', owner: 0, units, ech } }); toast(`Grouping ${units.length} units as a ${ECH_NAMES[ech]?.toLowerCase()}. If it is refused (different places, too few or too many), the card stays as it was.`); return; }
+    const fb = el.closest<HTMLElement>('[data-formbat]');
+    if (fb) { post({ kind: 'command', command: { type: 'formBattalion', owner: 0, node: Number(fb.dataset['formbat']) } }); toast('Forming a battalion from the idle units of one kind here, if there are 3 or more.'); return; }
+    const sp = el.closest<HTMLElement>('[data-split]');
+    if (sp) { post({ kind: 'command', command: { type: 'split', owner: 0, form: Number(sp.dataset['split']) } }); toast('Split up: the units are free to move on their own again.'); return; }
+    const rn = el.closest<HTMLElement>('[data-rename]');
+    if (rn && snap) { const f = snap.forms.find((x) => x.id === Number(rn.dataset['rename'])); const nm = f ? window.prompt('Name this formation (empty for the automatic name)', f.name || formName(f)) : null; if (f && nm !== null) post({ kind: 'command', command: { type: 'rename', owner: 0, form: f.id, name: nm === formName(f) ? '' : nm } }); return; } }
   const eq = (e.target as HTMLElement).closest<HTMLElement>('[data-equip]');
   if (eq && snap) { equipFor = eq.dataset['equip'] === 'back' ? -1 : selUnit; const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
   const ft = (e.target as HTMLElement).closest<HTMLElement>('[data-fit]');
@@ -418,12 +450,15 @@ $('card').addEventListener('click', (e) => {
   if (mk) { const [n, r, q] = (mk.dataset['trade'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'trade', owner: 0, node: n as number, res: r as number, qty: q as number } }); setTimeout(() => depotCard(n as number), 400); return; }
   const rs = (e.target as HTMLElement).closest<HTMLElement>('[data-restock]');
   if (rs) { const node = Number(rs.dataset['restock']); post({ kind: 'command', command: { type: 'restock', owner: 0, node, millions: 20 } }); setTimeout(() => depotCard(node), 400); return; }
+  const pr = (e.target as HTMLElement).closest<HTMLElement>('[data-promote]'); if (pr) { post({ kind: 'command', command: { type: 'promote', owner: 0, node: Number(pr.dataset['promote']) } }); toast('Promoted: it is now a compound you can enter and build in.'); return; }
+  const wkb =(e.target as HTMLElement).closest<HTMLElement>('[data-wk]'); if (wkb && snap) { const q = Number(wkb.dataset['wk']); workKind = workKind === q ? -1 : q; const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
   const bd = (e.target as HTMLElement).closest<HTMLElement>('[data-board]'); if (bd) { post({ kind: 'command', command: { type: 'board', unit: selUnit, carrier: Number(bd.dataset['board']) } }); toast('Boarding: the transport waits while units load.'); return; }
   if ((e.target as HTMLElement).closest('[data-unload]')) { post({ kind: 'command', command: { type: 'unload', unit: selUnit } }); toast('Unloading: the units step off when it is done.'); return; }
   if ((e.target as HTMLElement).closest('[data-xc]')) { xcMode = !xcMode; const i = snap ? snap.id.indexOf(selUnit) : -1; if (i >= 0) unitCard(i); return; }
   const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
   const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
   if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selUnit = -1; xcMode = false; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
+$('counties').addEventListener('click', () => { showCounties = !showCounties; $('counties').classList.toggle('on', showCounties); dirty = true; });
 $('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
   const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
@@ -530,9 +565,9 @@ function startSim(): void {
   };
   const copy = gbytes.slice(); // the worker decodes its own copy of the road network
   sim.postMessage({ kind: 'init', seed: 1 } satisfies ToWorker);
-  const hz = pack.horizon?.slice(), sb = pack.sea?.slice();
+  const hz = pack.horizon?.slice(), sb = pack.sea?.slice(), cb = pack.counties?.slice();
   const tg = elev.slice(), tm = man.terrain; // the worker gets its own copy of the elevation grid for terrain effects
-  sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb, terrain: { grid: tg, w: tm.w, h: tm.h, cell: tm.cell, x0: tm.x0, y1: tm.y1, offset: tm.offset } } satisfies ToWorker, [copy.buffer, tg.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : [])]);
+  sim.postMessage({ kind: 'graph', bytes: copy, horizon: hz, sea: sb, counties: cb, terrain: { grid: tg, w: tm.w, h: tm.h, cell: tm.cell, x0: tm.x0, y1: tm.y1, offset: tm.offset } } satisfies ToWorker, [copy.buffer, tg.buffer, ...(hz ? [hz.buffer] : []), ...(sb ? [sb.buffer] : []), ...(cb ? [cb.buffer] : [])]);
   post({ kind: 'speed', ratio: simRatio });
 }
 const CAT_LETTER = ['L', 'A', 'I', 'R', 'Y', 'S', 'N', 'M'], KIND_LETTER = ['T', 'A', 'F', 'R', 'D', 'E', 'H', 'J', 'B', 'S', 'P', 'X', 'U', 'M', 'G', 'W', 'C', 'K', 'N', 'Q', 'Y', 'Z'];
@@ -564,6 +599,43 @@ function drawFog(s: Snapshot): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(fogLayer, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // held states where the locals hide things are washed grey, hazy ones lightly
   if (img && sg && tintImg) { ctx.imageSmoothingEnabled = true; ctx.drawImage(tintImg, X(sg.x0), Y(sg.y0 + sg.h * sg.cell), sg.w * sg.cell * cam.scale, sg.h * sg.cell * cam.scale); }
+}
+// ---------- counties (design 16.7): shaded by who holds most of each county ----------
+const cgrid: CountyGrid | null = pack.counties ? decodeCounties(pack.counties) : null;
+let showCounties = true, cKey = '', cImg: HTMLCanvasElement | null = null;
+const hexRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+/** One pixel per county cell: the colour of the biggest holder, stronger the larger its share (under a quarter stays clear). */
+function countyImage(s: Snapshot): HTMLCanvasElement | null {
+  if (!cgrid || !s.counties.length) return null;
+  const key = s.counties.join(',');
+  if (key === cKey && cImg) return cImg;
+  cKey = key; cImg = cImg ?? document.createElement('canvas'); cImg.width = cgrid.w; cImg.height = cgrid.h;
+  const top = new Map<number, [number, number]>(); for (let k = 0; k + 4 < s.counties.length; k += 5) top.set(s.counties[k] as number, [s.counties[k + 1] as number, s.counties[k + 2] as number]);
+  const c = cImg.getContext('2d') as CanvasRenderingContext2D, d = c.createImageData(cgrid.w, cgrid.h);
+  for (let j = 0; j < cgrid.h; j++) for (let i = 0; i < cgrid.w; i++) {
+    const t = top.get(cgrid.ids[j * cgrid.w + i] as number); if (!t || t[1] < 25) continue;
+    const [r, gg, b] = hexRgb(OWNER_COL[t[0]] ?? '#888888'), p = (j * cgrid.w + i) * 4;
+    d.data[p] = r; d.data[p + 1] = gg; d.data[p + 2] = b; d.data[p + 3] = t[1] > 50 ? 70 + Math.round((t[1] - 50) * 0.8) : 38;
+  }
+  c.putImageData(d, 0, 0); return cImg;
+}
+function drawCounties(s: Snapshot): void {
+  const img = countyImage(s); if (!img || !cgrid) return;
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(img, X(cgrid.x0), Y(cgrid.y1), cgrid.w * cgrid.cell * cam.scale, cgrid.h * cgrid.cell * cam.scale);
+}
+/** The county card rows of a place: its name, how much of it you hold, what that shows you, and its mood. */
+function countyRows(n: number): string {
+  if (!cgrid || !snap) return '';
+  const c = countyAtNode(n); if (!c) return '';
+  let mine = 0, mood = -1, top = -1, topPct = 0;
+  for (let k = 0; k + 4 < snap.counties.length; k += 5) if (snap.counties[k] === c) { top = snap.counties[k + 1] as number; topPct = snap.counties[k + 2] as number; mine = snap.counties[k + 3] as number; mood = snap.counties[k + 4] as number; }
+  const sees = mine > 50 ? 'you see every unit in it' : mine >= 25 ? 'you see blips of units in it' : 'it shows you nothing';
+  return row('County', cgrid.names[c - 1] ?? '?') + row('You hold', `${mine} % of it: ${sees}`) + (top >= 0 && top !== 0 ? row('Biggest holder', `${top === 0 ? 'You' : 'The enemy'}, ${topPct} %`) : '') + (mood >= 0 ? row('County mood of you', `${mood} / 100 (average of its towns)`) : '');
+}
+function countyAtNode(n: number): number {
+  if (!cgrid) return 0;
+  const i = Math.floor(((g.nodeX[n] as number) - cgrid.x0) / cgrid.cell), j = Math.floor((cgrid.y1 - (g.nodeY[n] as number)) / cgrid.cell);
+  return i < 0 || j < 0 || i >= cgrid.w || j >= cgrid.h ? 0 : (cgrid.ids[j * cgrid.w + i] as number);
 }
 // ---------- territory borders (design 6.0e, Justin's pick C: front-aware) ----------
 /** Each state outline ring with its state and, per segment, the state across it (NO_STATE: sea, abroad or outside the region). */
@@ -653,12 +725,20 @@ function headingOf(id: number, x: number, y: number, goal?: [number, number]): n
 const ageText = (s: number): string => (s < 90 ? 'now' : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
 function drawUnits(): void {
   if (!snap) return;
+  if (showCounties) drawCounties(snap);
   if (!god) drawFog(snap);
   drawBorders(snap);
   if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
   if (showSupply) drawSupply(snap);
+  drawDrag();
   if (snap.closed.length) { ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 6; ctx.setLineDash([2, 5]); ctx.beginPath(); for (const e of snap.closed) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
   ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // field works: a small diamond (hollow while being built, dashed ring for radar and relay sites), red when it is an enemy's
+  for (let k = 0; k + 7 < snap.works.length; k += 8) {
+    const x = X(snap.works[k + 3] as number), y = Y(snap.works[k + 4] as number), mine = snap.works[k + 1] === sideSel, on = snap.works[k + 5] === 1, c = mine ? '#2e7bd6' : '#d64545';
+    ctx.strokeStyle = c; ctx.fillStyle = on ? c : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 8, y); ctx.lineTo(x, y + 8); ctx.lineTo(x - 8, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.fillText(['O', 'R', 'L'][snap.works[k + 2] as number] ?? 'F', x, y + 0.5);
+  }
   for (const n of snap.depots) { const x = X(g.nodeX[n] as number), y = Y(g.nodeY[n] as number); ctx.fillStyle = '#2e9e5b'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillRect(x - 9, y - 9, 18, 18); ctx.strokeRect(x - 9, y - 9, 18, 18); ctx.fillStyle = '#fff'; ctx.fillText('D', x, y + 0.5); }
   drawMarches(snap);
   // what the player's sensors know about the enemy: blips, categories, identified units, fading with age
@@ -689,6 +769,7 @@ function drawUnits(): void {
       drawFigures(ctx, x, y, snap.kind[i] as number, snap.str[i] as number, hd, own ? '#4aa3ff' : '#e0645c', own ? '#0d3b66' : '#7a1010');
     }
     drawBanner(ctx, x, y, { col: OWNER_COL[snap.owner[i] as number] ?? '#888', edge, letter: KIND_LETTER[snap.kind[i] as number] ?? '?', str: snap.str[i] as number, fuel: snap.fuel[i] as number, broken: (snap.mor[i] as number) <= BROKEN, moving: snap.state[i] === 1, known: true, ghost: false }, i === selIdx ? 12 : 11);
+    { const f = topFormOf(snap, snap.id[i] as number); if (f) { drawEchelon(ctx, x, y, f.ech); if (selIdx >= 0 && topFormOf(snap, selUnit)?.id === f.id && i !== selIdx) { ctx.strokeStyle = '#ffd24acc'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 17, 0, 7); ctx.stroke(); ctx.setLineDash([]); } } }
     ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if ((snap.disabled[i * 4] as number) + (snap.disabled[i * 4 + 1] as number) + (snap.disabled[i * 4 + 2] as number) + (snap.disabled[i * 4 + 3] as number) > 0) { ctx.fillStyle = '#ef4b3c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fillRect(x + 6, y + 6, 7, 7); ctx.strokeRect(x + 6, y + 6, 7, 7); }
     { const l = snap.link[i] as number; if (l >= LINK_CUT) { ctx.fillStyle = l === LINK_JAMMED ? '#ef4b3c' : '#6b7480'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x - 10, y - 10, 4, 0, 7); ctx.fill(); ctx.stroke(); } }
@@ -696,6 +777,13 @@ function drawUnits(): void {
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
     { const n = aboardOf(snap, snap.id[i] as number).length; if (n) { ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(`+${n}`, x + 13, y + 10); ctx.fillText(`+${n}`, x + 13, y + 10); } }
   }
+}
+function drawDrag(): void {
+  if (!snap || dragFrom < 0 || !dragPos) return; const at = markerLayout(snap), r = canvas.getBoundingClientRect();
+  const x = at[dragFrom * 2] as number, y = at[dragFrom * 2 + 1] as number, px = dragPos[0] - r.left, py = dragPos[1] - r.top;
+  const to = markerAt(dragPos[0], dragPos[1], dragFrom);
+  ctx.strokeStyle = to >= 0 ? '#3ccf6e' : '#ffd24a'; ctx.lineWidth = 3; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]);
+  if (to >= 0) { ctx.beginPath(); ctx.arc(at[to * 2] as number, at[to * 2 + 1] as number, 19, 0, 7); ctx.stroke(); }
 }
 const goalOf = (s: Snapshot, i: number): [number, number] | undefined => { const gx = s.goal[i * 2] as number; return Number.isNaN(gx) ? undefined : [gx, s.goal[i * 2 + 1] as number]; };
 const etaPill = (t: string, x: number, y: number): void => { pills.push([t, x, y]); };
@@ -830,7 +918,7 @@ function placeCard(n: number): void {
   const price = priceOf(t, pop, p ? p.integrity : 100, myRep);
   const why = saleWhy({ tier: t, owner, buyer: 0, buyerRep: myRep, holderRep: p ? p.holderRep : 100, funds: snap.funds, price, occ: p ? p.occ : 0 });
   const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? 'You' : 'The enemy';
-  const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
+  const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + countyRows(n) + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
     + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '')
     + row('Locals’ view of you', `${myRep} / 100`) + (p && owner !== 0 ? row('Their view of the holder', `${p.holderRep} / 100`) : '')
     + (owner !== 0 && t !== CORE ? row('Price', `$${price}M`) : '') + row('Your treasury', `$${Math.round(snap.funds).toLocaleString()}M`);
@@ -842,7 +930,8 @@ function placeCard(n: number): void {
     + (p ? `<br><span class="k">Demo:</span> <button class="blow" data-place="down:${n}:0">You -10</button> <button class="blow" data-place="up:${n}:0">You +10</button>` + (owner !== 0 ? ` <button class="blow" data-place="down:${n}:${owner}">Holder -10</button> <button class="blow" data-place="up:${n}:${owner}">Holder +10</button>` : ` <button class="blow" data-place="down:${n}:1">Enemy -10</button> <button class="blow" data-place="up:${n}:1">Enemy +10</button>`) : '');
   const ind = owner === 0 && hosts(t).length ? industryHtml(n, t) : null;
   const reloc = owner === 0 && snap.capLost >= 0 && t === CORE && snap.industry.some((x) => x.node === n && x.cmp === 1) ? `<button class="blow" data-reloc="${n}"${snap.funds < RELOCATE_COST ? ' disabled' : ''}>Move the national capital here: $${RELOCATE_COST}M</button> ` : '';
-  const enter = reloc + (owner === 0 && snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-enter="${n}">Enter compound</button> ` : '');
+  const promo = owner === 0 && PROMOTE_COST[t] !== undefined && !snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-promote="${n}"${snap.funds < (PROMOTE_COST[t] as number) ? ' disabled' : ''} title="A walled compound you can enter, build in and defend as a last stand. No cap on how many.">Promote to compound: $${PROMOTE_COST[t]}M</button> ` : '';
+  const enter = reloc + promo + (owner === 0 && snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-enter="${n}">Enter compound</button> ` : '');
   // the way into the compound sits right under the name, so a long card never pushes it off the screen
   showCard(placeCardBody(name, enter, rows + (ind ? ind.rows : ''), `${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}${ind ? ' ' + ind.note : ''}`), PLACE_CARD + n, (ind ? ind.acts : '') + acts);
 }
@@ -973,7 +1062,7 @@ function emitBtn(s: Snapshot, i: number): string {
 }
 
 // ---------- equipment and loadouts (design 8.0) ----------
-let equipFor = -1;
+let equipFor = -1, workKind = -1;
 const ATK_NAMES = ['Soft', 'Hard', 'Air', 'Naval'];
 const hasLoadouts = (k: number): boolean => !!LOADOUTS[k];
 function equipRows(s: Snapshot, i: number): string {
@@ -1118,6 +1207,35 @@ function drawSupply(s: Snapshot): void {
 const MONTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], MNAME = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dateText = (doy: number): string => { let d = doy, m = 0; while (m < 11 && d >= (MONTHS[m] as number)) { d -= MONTHS[m] as number; m++; } return `${MNAME[m]} ${d + 1}`; };
 const hmin = (s: number): string => hm(s / 3600);
+// ---------- companies and battalions (design 7.1) ----------
+type Form = Snapshot['forms'][number];
+const smallFormOf = (s: Snapshot, id: number): Form | undefined => { let best: Form | undefined; for (const f of s.forms) if (f.units.includes(id) && (!best || f.ech < best.ech)) best = f; return best; };
+const topFormOf = (s: Snapshot, id: number): Form | undefined => { let f = smallFormOf(s, id); while (f && f.parent) f = s.forms.find((x) => x.id === f?.parent); return f; };
+const formName = (f: Form): string => f.name || `${ordinal(f.ord)} ${ECH_NAMES[f.ech]}, ${placeName(f.at)}`;
+const groupPick = new Set<number>();
+/** Own ground units standing still at the same place as unit i. */
+function mates(s: Snapshot, i: number): number[] {
+  const n = s.node[i] as number, out: number[] = [];
+  if (n < 0) return out;
+  for (let j = 0; j < s.count; j++) if (s.owner[j] === 0 && s.node[j] === n && s.dest[j] === -1 && s.state[j] === 0 && (s.carrier[j] as number) < 0 && isGround(s.kind[j] as number)) out.push(j);
+  return out;
+}
+/** Group section of a unit card: its formation (rename, split) or the picker for making one. */
+function groupBits(s: Snapshot, i: number): { rows: string; why: string; acts: string } {
+  if (s.owner[i] !== 0 || !isGround(s.kind[i] as number)) return { rows: '', why: '', acts: '' };
+  const id = s.id[i] as number, f = topFormOf(s, id), small = smallFormOf(s, id);
+  if (f) {
+    const regroup = f.left > 0 ? `Regrouping: ${hm((f.left * TICK_SECONDS) / 3600)} left, no orders until then. ` : '';
+    const mix = f.mixed ? 'Mixed arms: it marches 10 % slower and fights 10 % weaker than a plain one. ' : f.ech === 2 ? 'A plain battalion fights 5 % better. ' : '';
+    const parts = f.ech === 2 ? `${f.subs.length} ${f.subs.length === 1 ? 'company' : 'companies'}${f.units.length - f.subs.reduce((a, c) => a + (s.forms.find((x) => x.id === c)?.units.length ?? 0), 0) ? ' and loose units' : ''}` : `${f.units.length} units`;
+    return { rows: row(ECH_NAMES[f.ech] as string, formName(f)) + row('Made of', `${parts} (${f.units.length} units)`), why: `${regroup}${mix}An order to one goes to all, at the pace of the slowest. `, acts: `<button class="blow" data-rename="${f.id}">Rename</button> <button class="blow" data-split="${f.id}"${f.left > 0 ? ' disabled' : ''}>${f.ech === 2 ? 'Split into companies' : 'Split up'}</button>` + (small && small.id !== f.id ? ` <button class="blow" data-split="${small.id}"${small.left > 0 ? ' disabled' : ''}>Split ${ECH_NAMES[small.ech]?.toLowerCase()} up</button>` : '') };
+  }
+  const near = mates(s, i); if (near.length < 2) return { rows: '', why: '', acts: '' };
+  if (!groupPick.size) groupPick.add(id);
+  const picks = near.map((j) => `<button class="blow${groupPick.has(s.id[j] as number) ? ' on' : ''}" data-gpick="${s.id[j]}">${KINDS[s.kind[j] as number]?.name}${smallFormOf(s, s.id[j] as number) ? ' ✓' : ''}</button>`).join(' ');
+  const n = [...groupPick].filter((u) => near.some((j) => s.id[j] === u)).length;
+  return { rows: row('Here', `${near.length} units standing still (tap to pick: ${n} picked)`) , why: `Group units at this place: a company takes ${(CAPS[1] as number[])[0]} to ${(CAPS[1] as number[])[1]} units, a battalion ${(CAPS[2] as number[])[0]} to ${(CAPS[2] as number[])[1]} companies or units. Regrouping takes 30 minutes for a company and 90 for a battalion. `, acts: `<div>${picks}</div><button class="blow" data-group="1">Group as company</button> <button class="blow" data-group="2">Group as battalion</button> <button class="blow" data-formbat="${s.node[i]}">Form battalion here</button>` };
+}
 /** The selected unit's card: kept up to date while it is open, so losses and morale show as they happen. */
 function unitCard(i: number): void {
   if (!snap) return;
@@ -1127,9 +1245,10 @@ function unitCard(i: number): void {
   const env = snap.env[i] as number, lift = snap.lift[i] as number, xcK = (k === 2 ? XC_FOOT : XC_VEHICLE)[env] ?? 1;
   const ground = !isAir(k) && !isShip(k);
   const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
-  const xcBtn = canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '';
-  const tb = transportBits(snap, i);
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + xcBtn + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
+  const wkBtns = k === 5 ? WORK_KINDS.map((d, q) => `<button class="blow${workKind === q ? ' on' : ''}" data-wk="${q}" title="${d.why}">${workKind === q ? 'Tap a spot on your land' : d.name}: $${d.cost + DISPATCH_FEE}M, ${d.hours} h</button> `).join('') : '';
+  const xcBtn = wkBtns + (canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '');
+  const tb = transportBits(snap, i), gb = groupBits(snap, i);
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + gb.acts + xcBtn + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
 }
 /** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
 function playTap(sx: number, sy: number, node: number): boolean {
@@ -1173,6 +1292,13 @@ function unitTap(sx: number, sy: number, node: number): void {
       const ground = g.nodeElev[node] as number, alt = kind === 6 ? Math.min(4500, ground + 300) : kind === 13 ? Math.min(3000, ground + 150) : 8000, tx = g.nodeX[node] as number, ty = g.nodeY[node] as number, dist = Math.hypot(tx - (snap.pos[si * 2] as number), ty - (snap.pos[si * 2 + 1] as number)), kmh = (KINDS[kind] as { kmh: number }).kmh;
       post({ kind: 'command', command: { type: 'fly', unit: selUnit, x: tx, y: ty, alt } });
       showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${(dist / 1000).toFixed(0)} km straight`)}${row('Flight time at 1:1', hmin(dist / (kmh / 3.6)))}${row('Altitude', `${alt} m`)}</table><span class="k">Aircraft fly straight over any terrain. A helicopter refuses to lift off or land above 2,800 m.</span>`);
+      dirty = true; return;
+    }
+    if (workKind >= 0 && kind === 5) {
+      const def = WORK_KINDS[workKind] as { name: string; cost: number }, st = g.nodeState[node] as number;
+      if (!snap.held.includes(st)) toast('Field works go up only on land you hold.');
+      else if (snap.funds < def.cost + DISPATCH_FEE) toast(`It costs $${def.cost + DISPATCH_FEE}M.`);
+      else { post({ kind: 'command', command: { type: 'fieldwork', owner: snap.owner[si] as number, unit: selUnit, kind: workKind, node } }); toast(`${def.name}: the engineers are on their way and can be caught on the road.`); workKind = -1; unitCard(si); }
       dirty = true; return;
     }
     post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node } });
