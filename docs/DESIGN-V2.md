@@ -366,6 +366,8 @@ How the game uses it:
 | A08 | Self-propelled howitzer | 18/7/0/0 | 80 | 40 | 35 | 3 | 4.0 | 45 | 2 | shoot and scoot |
 | A09 | Rocket artillery (MLRS) | 24/8/0/0 | 60 | 45 | 70 | 3 | 6.0 | 55 | 3 | large siege factor |
 
+**Built (build plan chunk 2, wave 1, `packages/sim/src/arms.ts`).** Five new kinds after index 21: Anti-tank team (22, about 6M, hits armour six times as hard and soft targets at 0.4), Mortar team (23, 5M, indirect 5 km), Towed howitzer (24, 15M, indirect 25 km), MANPADS team (25, 4M, shoots aircraft below 3,500 m within 4 km) and Mobile AA gun (26, 18M, below 4,500 m within 5 km; unlocked by Air defence). Indirect fire needs a fresh classified contact (a spotter) and does half damage against armour; direct fire between kinds uses a Soft/Hard multiplier table (`VS`). The Mobile radar waits for the sensors thread.
+
 ### 8.2 Air defence, radar and electronic warfare
 
 | ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
@@ -476,6 +478,8 @@ Morale falls with damage taken, supply loss, encirclement, enemy air superiority
 ### 9.3 Air combat
 
 Aircraft fly sorties from airfields with a sortie limit and refit time. Missions: patrol (CAP), escort, strike, close support, recon, interdiction, transport. Air superiority is contested per airspace cell using fighters' A-values, radar cover and SAM presence; the side with more cover gets the air modifier over that cell's nodes. Bomber losses come from fighters and SAMs along the route, so planning a route around known air defence is part of the game.
+
+- **Built (build plan chunk 1, `packages/sim/src/airwar.ts`).** Armed aircraft (fighter, bomber) read the attack numbers of their loadout against Soft, Hard, Air and Naval targets, once per combat sweep, while airborne. Air-to-air reaches 40 km; strikes need the aircraft within 4 km of a target the side holds a fresh contact on (a mere blip takes a fifth). Bombers also wear down the integrity of enemy places they overfly. Counters: fighters kill bombers, SAM batteries and anti-air sites in held places shoot aircraft, and helicopters take 1.5 times the damage from every anti-air source. Plan: `docs/BUILD-PLAN-VEHICLE-WAVES.md`.
 
 ### 9.4 Naval
 

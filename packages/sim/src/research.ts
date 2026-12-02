@@ -23,7 +23,7 @@ export const TECHS: Tech[] = [
   { name: 'Airborne early warning', branch: 1, tier: 4, cost: 300, req: 4, unlocks: [15], why: 'Unlocks AWACS.' },
   { name: 'Blue-water navy', branch: 2, tier: 2, cost: 60, unlocks: [11], why: 'Unlocks destroyers.' },
   { name: 'Silent service', branch: 2, tier: 3, cost: 150, req: 6, unlocks: [12], why: 'Unlocks submarines.' },
-  { name: 'Air defence', branch: 3, tier: 2, cost: 60, unlocks: [9, 14], why: 'Unlocks SAM batteries and ground radar.' },
+  { name: 'Air defence', branch: 3, tier: 2, cost: 60, unlocks: [9, 14, 26], why: 'Unlocks SAM batteries, ground radar and the mobile anti-air gun.' },
   { name: 'Guided missiles', branch: 3, tier: 3, cost: 150, req: 8, unlocks: [13], why: 'Unlocks cruise missiles.' },
   { name: 'Industrial efficiency', branch: 4, tier: 2, cost: 60, fx: { build: 0.85 }, why: 'Units build 15 % faster.' },
   { name: 'Leaner forces', branch: 4, tier: 3, cost: 150, req: 10, fx: { upkeep: 0.9 }, why: 'Unit upkeep 10 % lower.' },

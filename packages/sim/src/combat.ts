@@ -7,6 +7,8 @@ import { placesTick } from './places.js';
 import { ammoAttack, AMMO_PER_SWEEP, PARTS_PER_DAMAGE } from './supply.js';
 import { hit, isOut, WEAPONS } from './systems.js';
 import { formAttack } from './formations.js';
+import { airWar, airVuln } from './airwar.js';
+import { indirectFire, groundAA, vsMul } from './arms.js';
 import { defMul, moraleMul, blastMul } from './modules.js';
 import type { World } from './world.js';
 
@@ -21,8 +23,8 @@ export const BROKEN = 15;
 /** Ticks standing still to be fully dug in (2 hours) and the defence multiplier then. */
 export const ENTRENCH_TICKS = 1200, ENTRENCH_MAX = 1.8;
 /** Attack and defence by kind index (design 3.1; air and ships join in 3.3). */
-export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 0.8, 1.8, 2.2, 0, 0, 0, 0, 1.1, 0.1, 0.1, 0, 0];
-export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8, 1, 1, 1, 1, 0.9, 0.5, 0.6, 0.4, 0.5];
+export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 0.8, 1.8, 2.2, 0, 0, 0, 0, 1.1, 0.1, 0.1, 0, 0, 0.5, 0.2, 0.2, 0.1, 0.4];
+export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8, 1, 1, 1, 1, 0.9, 0.5, 0.6, 0.4, 0.5, 0.5, 0.4, 0.4, 0.5, 0.8];
 /** Ships fight ships within this range (design 3.3); ground units fight ground units within ENGAGE_M. */
 export const NAVAL_ENGAGE_M = 12000;
 const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAGE_M);
@@ -30,7 +32,7 @@ const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAG
 /** What the battle report shows (design 3.1 and the combat mockups): why a unit left the fight and what it cost. */
 export interface BattleEvent {
   tick: number; unit: number; owner: number; kind: number;
-  reason: 'destroyed' | 'morale' | 'flanked' | 'out of supply' | 'disabled' | 'captured';
+  reason: 'destroyed' | 'shot down' | 'morale' | 'flanked' | 'out of supply' | 'disabled' | 'captured';
   /** For 'disabled': which system was knocked out (SYSTEM_NAMES). */
   system?: number;
   /** Multipliers that applied to the unit when it fell: entrenchment, frontage (1 = one side only, up to 2.5 when surrounded), supply (1 supplied, 0.5 starved). */
@@ -47,6 +49,9 @@ export const dugIn = (w: World, i: number): number => 1 + (ENTRENCH_MAX - 1) * M
 
 export function engage(w: World): void {
   samFire(w);
+  airWar(w);
+  indirectFire(w);
+  groundAA(w);
   const n = w.count, grid = new Map<number, number[]>(), key = (cx: number, cy: number): number => cx * 100003 + cy;
   for (let i = 0; i < n; i++) {
     const idle = !w.routes[i] && w.x[i] === w.tx[i] && w.y[i] === w.ty[i];
@@ -70,7 +75,7 @@ export function engage(w: World): void {
     let dmg = 0, vx = 0, vy = 0;
     for (const u of foes) {
       if (broken(w, u) || isOut(w, u, WEAPONS)) continue;
-      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100) * formAttack(w, u) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
+      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100) * formAttack(w, u) * vsMul(w.kind[u] as number, k) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
       if ((ATK[w.kind[u] as number] as number) > 0) fired[u] = 1;
       const d = Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) || 1; vx += ((w.x[u] as number) - ex) / d; vy += ((w.y[u] as number) - ey) / d;
     }
@@ -115,7 +120,7 @@ export function samFire(w: World): void {
     for (const c of contactsOf(w, w.owner[s] as number).values()) {
       const u = c.unit;
       if (!alive(w, u) || !isAir(w.kind[u] as number) || w.tick - c.t > ENGAGE_EVERY + 1) continue;
-      if (Math.hypot((w.x[u] as number) - (w.x[s] as number), (w.y[u] as number) - (w.y[s] as number)) <= SAM_RANGE_M) w.str[u] = Math.max(0, (w.str[u] as number) - SAM_DAMAGE);
+      if (Math.hypot((w.x[u] as number) - (w.x[s] as number), (w.y[u] as number) - (w.y[s] as number)) <= SAM_RANGE_M) w.str[u] = Math.max(0, (w.str[u] as number) - SAM_DAMAGE * airVuln(w.kind[u] as number));
     }
   }
 }
