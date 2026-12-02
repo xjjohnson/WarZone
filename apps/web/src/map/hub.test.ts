@@ -85,3 +85,12 @@ describe('hub spies and forces', () => {
   });
   it('contacts carry a battle view button', () => { expect(hubHtml(ctx, 'intel')).toContain('data-h="battle:5:6:1"'); });
 });
+
+describe('chain of command', () => {
+  it('Organise lists corps, division, company and unit with the policy that reaches them', () => {
+    const s = { ...snap, divs: [{ id: 5, arm: 0, name: 'Armour Division', custom: false, units: [0] }], unitDiv: [5], policy: [{ key: 5, v: [-1, -1, -1, 0, 3] }],
+      forms: [{ id: 1, ech: 1, ord: 1, at: 3, name: '', units: [0], subs: [], parent: -1, left: 0, mixed: false, pend: 0 }] } as unknown as Snapshot;
+    const h = hubHtml({ ...ctx, s }, 'org');
+    expect(h).toContain('Chain of command'); expect(h).toContain('Land corps'); expect(h).toContain('Armour Division'); expect(h).toContain('Hold fire'); expect(h).toContain('supply high'); expect(h).toContain('Company 1');
+  });
+});

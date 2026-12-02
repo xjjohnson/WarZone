@@ -336,6 +336,43 @@ export function storyTab(c: HubCtx): string {
 }
 
 /**
+ * Chain of command (Justin 2026-12-02): corps by domain, then divisions, then battalions, then companies, then units, each with
+ * its unit count, average strength and the aggression and supply priority that reach it. Read only: moving units is done above.
+ */
+function orgTree(c: HubCtx): string {
+  const s = c.s, name = c.unitName ?? ((i: number) => `Unit ${s.id[i]}`), fname = c.formName ?? ((f) => f.name || `Company ${f.ord}`);
+  const rec = new Map<number, number[]>((s.policy ?? []).map((p) => [p.key, p.v]));
+  const strOf = (ids: number[]): string => { let t = 0, n = 0; for (const u of ids) { const i = s.id.indexOf(u); if (i >= 0) { t += s.str[i] as number; n++; } } return n ? `${Math.round(t / n)} %` : '-'; };
+  const badges = (key: number, corpsK: number): string => {
+    const g = (f: number, d: number): number => { const own = rec.get(key)?.[f] ?? -1; if (own >= 0) return own; const cv = rec.get(corpsK)?.[f] ?? -1; return cv >= 0 ? cv : d; };
+    return `<span class="k">${esc(ROE_NAMES[g(3, 2)] as string)} · supply ${esc((PRIO_NAMES[g(4, 2)] as string).toLowerCase())}</span>`;
+  };
+  const byDomain = new Map<number, typeof s.divs>();
+  for (const dv of s.divs ?? []) { const first = dv.units[0]; if (first === undefined) continue; const d = domainOf(s.kind[s.id.indexOf(first)] as number); const l = byDomain.get(d); if (l) l.push(dv); else byDomain.set(d, [dv]); }
+  if (!byDomain.size) return '';
+  let h = '<h3>Chain of command</h3><p class="k">Corps, then divisions, battalions and companies. Set a corps or division\'s aggression and supply priority in the Policy tab.</p><ul class="orgtree">';
+  for (const d of [0, 1, 2, 3]) {
+    const divs = byDomain.get(d); if (!divs) continue;
+    const all = divs.flatMap((x) => x.units), ck = corpsKey(0, d);
+    h += `<li><b>${esc(DOMAINS[d] as string)} corps</b> <span class="k">${all.length} units · strength ${strOf(all)}</span> ${badges(ck, ck)}<ul>`;
+    for (const dv of divs) {
+      h += `<li><b>${esc(dv.name)}</b> <span class="k">${dv.units.length} units · strength ${strOf(dv.units)}</span> ${badges(dv.id, ck)}<ul>`;
+      const comps = s.forms.filter((f) => f.ech === 1 && f.units.some((u) => dv.units.includes(u)));
+      const bats = s.forms.filter((f) => f.ech === 2 && f.subs.some((x) => comps.some((cf) => cf.id === x)));
+      const inBat = new Set(bats.flatMap((b) => b.subs)), shown = new Set<number>();
+      const compLine = (f: (typeof comps)[number]): string => { f.units.forEach((u) => shown.add(u)); return `<li>${esc(fname(f))} <span class="k">${f.units.length} units · strength ${strOf(f.units)}</span><div>${f.units.map((u) => { const i = s.id.indexOf(u); return i >= 0 ? `<span class="k">${esc(name(i))}</span>` : ''; }).join(', ')}</div></li>`; };
+      for (const b of bats) h += `<li>${esc(fname(b))} <span class="k">battalion · ${b.units.length} units · strength ${strOf(b.units)}</span><ul>${comps.filter((f) => b.subs.includes(f.id)).map(compLine).join('')}</ul></li>`;
+      for (const f of comps) if (!inBat.has(f.id)) h += compLine(f);
+      const loose = dv.units.filter((u) => !shown.has(u));
+      if (loose.length) h += `<li>Loose units <span class="k">${loose.length}</span><div>${loose.map((u) => { const i = s.id.indexOf(u); return i >= 0 ? `<span class="k">${esc(name(i))}</span>` : ''; }).join(', ')}</div></li>`;
+      h += '</ul></li>';
+    }
+    h += '</ul></li>';
+  }
+  return h + '</ul>';
+}
+
+/**
  * Organise (6.5b): every ground unit of yours grouped by the place it stands at. Tap a unit to pick it, then tap the company
  * it should join, or Take out to make it loose. A unit at another place walks there first.
  */
@@ -370,7 +407,7 @@ export function orgTab(c: HubCtx): string {
     const mine = pi >= 0 && s.unitDiv[pi] === d.id;
     divs += `<div class="orgf"><b>${esc(d.name)}</b> <span class="k">${d.units.length} unit${d.units.length === 1 ? '' : 's'}</span><div><button class="blow" data-h="divsel:${d.id}">Select all, to give one order</button> <button class="blow" data-h="divname:${d.id}">Rename</button>${pi >= 0 && !mine ? ` <button class="msel" data-h="divmove:${d.id}">Move ${esc(name(pi))}${pf ? ' and its company' : ''} here</button>` : ''}</div></div>`;
   }
-  return head + body + `<h3>Divisions</h3><p class="k">Every unit belongs to a division, set by arm. A division is a tag for giving one order to the whole group: it does not move units together. Moving a unit between divisions is instant and free, anywhere.</p>` + (divs || '<p class="k">No divisions yet.</p>');
+  return head + body + orgTree(c) + `<h3>Divisions</h3><p class="k">Every unit belongs to a division, set by arm. A division is a tag for giving one order to the whole group: it does not move units together. Moving a unit between divisions is instant and free, anywhere.</p>` + (divs || '<p class="k">No divisions yet.</p>');
 }
 
 const FALL_STEPS = [0, 10, 25, 50, 75, 90];
