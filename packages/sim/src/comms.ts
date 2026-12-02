@@ -1,7 +1,7 @@
 // Comms reach and emission posture (design 6.2 and 6.5, roadmap chunk 2.2b).
 // What a unit sees reaches its nation's picture only through a link: an owned town or city, an HQ unit, a radio relay
 // or an AWACS. A unit out of reach, jammed or keeping radio silence holds what it saw and reports it when it can.
-import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER } from './nav.js';
+import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER, MOBILE_RADAR, SURVEILLANCE } from './nav.js';
 import type { World } from './world.js';
 import type { Contact } from './sense.js';
 import { fxOf } from './research.js';
@@ -23,7 +23,11 @@ export const RELAY_DELAY = 30;
 /** A place keeps working as a link while its integrity is at least this. */
 export const PLACE_LINK_INTEGRITY = 25;
 /** Units with a radar: Silent turns it off (eyes only, EYE_M), Active runs it at full power (ACTIVE_RANGE times farther). */
-export const RADAR = new Set<number>([SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER]);
+export const RADAR = new Set<number>([SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER, MOBILE_RADAR, SURVEILLANCE]);
+/** A mobile radar must stand still this long (15 game minutes) before its radar is on; it goes blind the moment it moves. */
+export const DEPLOY_TICKS = 150;
+/** Game ticks left before a mobile radar is deployed (0 when it is, -1 for any other unit). */
+export const deployLeft = (w: World, i: number): number => (w.kind[i] === MOBILE_RADAR ? Math.max(0, DEPLOY_TICKS - (w.still[i] as number)) : -1);
 export const EYE_M = 5000, ACTIVE_RANGE = 1.3;
 /** How visible a unit is by posture: Silent hides, Active shows itself. */
 export const SILENT_SIGNATURE = 0.7, ACTIVE_SIGNATURE = 1.25;
@@ -44,16 +48,26 @@ const live = (w: World, i: number): boolean => (w.str[i] as number) > 0 && (w.ca
 export function sightOf(w: World, i: number): number {
   const k = w.kind[i] as number, s0 = (KINDS[k]?.sight ?? 0) * sightMul(w, i) * fxOf(w, w.owner[i] as number, 'sight') * (RADAR.has(k) ? fxOf(w, w.owner[i] as number, 'radar') : 1), s = isOut(w, i, SENSORS) ? Math.min(s0, BLIND_M) : s0;
   if (!RADAR.has(k)) return s;
+  if (k === MOBILE_RADAR && deployLeft(w, i) > 0) return Math.min(s, EYE_M);
+  const sj = radarJammed(w, i) ? s * JAM_RADAR_SHARE : s;
   const e = w.emit[i] as number;
-  return e === SILENT ? Math.min(s, EYE_M) : e === ACTIVE ? s * ACTIVE_RANGE : s;
+  return e === SILENT ? Math.min(sj, EYE_M) : e === ACTIVE ? sj * ACTIVE_RANGE : sj;
 }
 export const signatureOf = (w: World, i: number): number => (w.emit[i] === SILENT ? SILENT_SIGNATURE : w.emit[i] === ACTIVE ? ACTIVE_SIGNATURE : 1) * sigMul(w, i) * (READY_SIGNATURE[w.ready[i] as number] ?? 1);
+/** An enemy jammer (EW team or jammer module on Active) within its radius cuts a radar's range to this share; closer targets still burn through. */
+export const JAM_RADAR_SHARE = 0.5;
+export function radarJammed(w: World, i: number): boolean {
+  const ox = w.x[i] as number, oy = w.y[i] as number, owner = w.owner[i] as number;
+  for (let j = 0; j < w.count; j++) if (w.owner[j] !== owner && jamming(w, j) && Math.hypot((w.x[j] as number) - ox, (w.y[j] as number) - oy) <= jamRadius(w, j)) return true;
+  return false;
+}
 export const jamming = (w: World, i: number): boolean => (w.kind[i] === EW || has(w, i, JAMMER)) && w.emit[i] === ACTIVE && live(w, i);
 /** Jamming radius: an EW team reaches farther than a jammer module. */
 export const jamRadius = (w: World, i: number): number => (w.kind[i] === EW ? JAM_M : MODULE_JAM_M);
 /** How far a passive receiver can hear this unit (0 when it does not emit). */
 export function emitReach(w: World, i: number): number {
   if (!live(w, i) || w.emit[i] === SILENT) return 0;
+  if (deployLeft(w, i) > 0) return 0; // a packed radar is not radiating
   if (RADAR.has(w.kind[i] as number)) return sightOf(w, i) * (w.emit[i] === ACTIVE ? 2 : 1);
   if (jamming(w, i)) return 2 * jamRadius(w, i);
   return w.emit[i] === ACTIVE && has(w, i, DECOY_EMITTER) ? DECOY_EMIT_M : 0;

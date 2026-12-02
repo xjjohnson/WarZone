@@ -1084,7 +1084,10 @@ function commsWhy(s: Snapshot, i: number): string {
   if (k === HQ || k === RELAY) w.push(`Links your units within ${linkReach(k, 1) / 1000} km.`);
   if (k === AWACS) w.push(`Links your units within ${AWACS_LINK_M / 1000} km at once and hears enemy radars.`);
   if (k === EW) w.push(s.emit[i] === ACTIVE ? `Jamming enemy links within ${JAM_M / 1000} km; enemy EW can hear it from ${(2 * JAM_M) / 1000} km.` : 'Listening for enemy radars and jammers. Set it to Active to jam.');
-  if (RADAR.has(k) && s.emit[i] === SILENT) w.push(`Radar off: it sees only ${EYE_M / 1000} km by eye.`);
+  const dep = s.deploy[i] as number;
+  if (dep > 0) w.push(`Setting up: its radar comes on in ${Math.ceil(dep)} min if it stays put. Until then it sees only ${EYE_M / 1000} km by eye. Moving it packs it up at once.`);
+  else if (dep === 0) w.push('Deployed: radar on. Any move order packs it up and it goes blind until it has stood still for 15 minutes again.');
+  if (RADAR.has(k) && dep <= 0 && s.emit[i] === SILENT) w.push(`Radar off: it sees only ${EYE_M / 1000} km by eye.`);
   return w.length ? w.join(' ') + ' ' : '';
 }
 const money = (v: number): string => (v < 0 ? '-' : '') + '$' + (Math.abs(v) < 10 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v)).toLocaleString()) + 'M';
@@ -1747,7 +1750,7 @@ const setSpeed = (b: HTMLElement): void => {
 };
 document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => setSpeed(b)));
 moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
-$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Anti-tank', 'Mortar', 'Howitzer', 'MANPADS', 'AA gun', 'Depot'][kindSel] as string; });
+$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Anti-tank', 'Mortar', 'Howitzer', 'MANPADS', 'AA gun', 'Mobile radar', 'Drone', 'Surveil', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard(budgetHtml() + missionsHtml() + neighboursHtml() + '<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>', -1, taxBtn() + missionActs()); else $('card').hidden = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });

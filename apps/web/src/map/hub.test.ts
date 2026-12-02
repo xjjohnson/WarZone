@@ -75,10 +75,10 @@ describe('hub spies and forces', () => {
     const g = hubHtml({ ...ctx, ui: { ...u, spyNode: 3 } }, 'spies');
     expect(g).toContain('data-h="spygo"'); expect(g).toContain('Medium risk'); expect(g).toContain('High risk');
   });
-  it('forces roster covers all 27 kinds, shows unit detail and a locked nuclear note', () => {
+  it('forces roster covers all 30 kinds, shows unit detail and a locked nuclear note', () => {
     const base = { spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster' as const, rosterCat: 0, rosterKind: -1 };
     let n = 0; for (let c = 0; c < 5; c++) n += (hubHtml({ ...ctx, ui: { ...base, rosterCat: c } }, 'forces').match(/data-h="rkind:/g) ?? []).length;
-    expect(n).toBe(27);
+    expect(n).toBe(30);
     expect(hubHtml({ ...ctx, ui: { ...base, rosterCat: 3 } }, 'forces')).toContain('Strategic nuclear');
     const d = hubHtml({ ...ctx, ui: { ...base, rosterKind: 1 } }, 'forces'); expect(d).toContain('Armoured column'); expect(d).toContain('Needs <b>'); expect(d).toContain('Upkeep at Ready');
     expect(hubHtml({ ...ctx, ui: { ...base, forcesSub: 'armies' } }, 'forces')).toContain('Armoured column × 1');
