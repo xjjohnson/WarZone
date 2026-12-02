@@ -16,7 +16,7 @@
 #cmd button, #cmd a { flex: 1; text-align: center; text-decoration: none; display: grid; place-items: center; min-height: 44px; font-weight: 600; }
 #cmd #all { background: #2a6fb0; color: #fff; border-color: #2a6fb0; }
 #cmd button:disabled { opacity: .45; }
-#hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom)); background: var(--hud); color: var(--hudfg); border-radius: 16px; padding: 5px 12px; font-size: .8rem; white-space: nowrap; pointer-events: none; }
+#hint { position: absolute; top: auto; right: auto; border: 0; box-shadow: none; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom)); background: var(--hud); color: var(--hudfg); border-radius: 16px; padding: 5px 12px; font-size: .8rem; white-space: nowrap; pointer-events: none; }
 #hint[hidden] { display: none; }
 #sel { position: absolute; left: 8px; right: 8px; bottom: calc(60px + env(safe-area-inset-bottom)); background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: .86rem; box-shadow: 0 4px 18px #0006; max-height: 32dvh; overflow: auto; }
 #sel[hidden], #report[hidden] { display: none; }
