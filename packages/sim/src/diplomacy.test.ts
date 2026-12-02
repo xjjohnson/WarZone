@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
-import { createWorld, enqueue, step, attachNav, snapshot, hashWorld, toSave, fromSave, encodeSave, decodeSave, atWar, declareWar, REASONS, treatyOf, NAP, ALLIANCE, PEACE, evalProposal, opinion } from './index.js';
+import { createWorld, enqueue, step, attachNav, snapshot, hashWorld, toSave, fromSave, encodeSave, decodeSave, atWar, declareWar, REASONS, treatyOf, NAP, ALLIANCE, PEACE, evalProposal, opinion, influenceOf, UNION_AT } from './index.js';
 import { makePersonality } from './ai/personality.js';
 import type { Diplo } from './ai/diplomacy.js';
 import type { World } from './world.js';
@@ -68,5 +68,47 @@ describe('diplomacy', () => {
     const old = JSON.parse(JSON.stringify(toSave(a))); old.v = 22; delete old.treaties; delete old.proposals; delete old.breakers; delete old.deals;
     expect(() => fromSave(decodeSave(encodeSave(old)), a.nav)).not.toThrow();
     expect(snapshot(a, 0).treaties).toBeDefined();
+  });
+  it('aid buys influence, which warms the nation and fades; no union without an alliance', () => {
+    const w = duel(9, 3);
+    w.funds.set(0, 500); w.funds.set(1, 100);
+    const before = influenceOf(w, 0, 1).total;
+    enqueue(w, { type: 'aid', owner: 0, to: 1, amount: 50 }); step(w);
+    expect(influenceOf(w, 0, 1).total).toBeGreaterThan(before);
+    expect(w.funds.get(0)).toBeLessThan(500);
+    enqueue(w, { type: 'aid', owner: 0, to: 1, amount: 7 }); step(w); // not a listed amount
+    expect(w.funds.get(0)).toBeCloseTo(450, 0);
+    w.held.get(1)?.add(3);
+    enqueue(w, { type: 'unite', owner: 0, nation: 1, state: 2 }); step(w);
+    expect(w.held.get(1)?.has(2)).toBe(true); // refused: no alliance
+    expect(UNION_AT).toBeGreaterThan(0);
+  });
+  it('a state joins an allied nation with high influence, and keeps its places', () => {
+    const w = duel(9, 3);
+    w.held.get(1)?.add(3);
+    w.treaties.set(0 * 65536 + 1, { kind: ALLIANCE, since: w.tick - 14400 * 12 });
+    w.aid.set(0 * 65536 + 1, 60);
+    expect(influenceOf(w, 0, 1).total).toBeGreaterThanOrEqual(UNION_AT);
+    enqueue(w, { type: 'unite', owner: 0, nation: 1, state: 2 }); step(w);
+    expect(w.held.get(0)?.has(2)).toBe(true);
+    expect(w.places.get(25)?.owner).toBe(0);
+  });
+  it('a runaway power draws allies: nations with a common cause in the hegemon accept alliances', () => {
+    const t = makePersonality(1, 1, 3), d = empty(10 * 14400);
+    d.treaties.push([0, 1, NAP, d.tick - 4 * 14400]); d.pull = new Map([[0, 80]]);
+    const without = evalProposal(d, t, 1, 0, ALLIANCE)[0];
+    d.hegemon = 2;
+    const withHeg = evalProposal(d, t, 1, 0, ALLIANCE)[0];
+    expect(withHeg).toBe(true);
+    expect(without).toBe(false);
+    d.hegemon = 0; // the proposer itself is the great power: it is disliked
+    expect(opinion(d, t, 1, 0).terms.map((x) => x[0])).toContain(9);
+  });
+  it('aid survives a save and a v23 save migrates', () => {
+    const w = duel(4, 3); w.funds.set(0, 300); enqueue(w, { type: 'aid', owner: 0, to: 1, amount: 25 }); step(w);
+    const back = fromSave(decodeSave(encodeSave(toSave(w))), w.nav);
+    expect(hashWorld(back)).toBe(hashWorld(w));
+    const old = JSON.parse(JSON.stringify(toSave(w))); old.v = 23; delete old.aid;
+    expect(() => fromSave(decodeSave(encodeSave(old)), w.nav)).not.toThrow();
   });
 });

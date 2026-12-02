@@ -82,11 +82,13 @@ const diplo: Diplo = {
     treaties: [...w.treaties].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v.kind, v.since] as [number, number, number, number]),
     wars: [...w.wars].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v] as [number, number, number]),
     grudge: new Map(), breakers: new Map(w.breakers), step: new Map(), tick: w.tick,
-    lastDeal: new Map(), gap: new Map(), ratio: new Map(),
+    lastDeal: new Map(), gap: new Map(), ratio: new Map(), pull: new Map(), hegemon: -1,
   };
+  { const tot = new Map<number, number>(); let all = 0; for (const a of places) if (a.owner >= 0) { tot.set(a.owner, (tot.get(a.owner) ?? 0) + a.worth); all += a.worth; } for (const [o, v] of [...tot].sort((x, y) => x[0] - y[0])) if (all > 0 && v / all > 0.4) diplo.hegemon = o; }
   for (const o of nations) {
     if (o === me) continue;
     const pr = w.ladder.get(pairKey(me, o)); diplo.grudge.set(o, pr?.grudge ?? 0); diplo.step.set(o, pr?.step ?? 0);
+    const pu = w.aid.get(pairKey(o, me)); if (pu) diplo.pull?.set(o, pu);
     const d = w.deals.get(warKey(me, o)); if (d !== undefined) diplo.lastDeal.set(o, d);
     let gap = Infinity; for (const a of places) if (a.owner === me) for (const b of places) if (b.owner === o) gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
     diplo.gap.set(o, gap);

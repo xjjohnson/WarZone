@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -287,7 +287,7 @@ $('card').addEventListener('click', (e) => {
   const dl = (e.target as HTMLElement).closest<HTMLElement>('[data-deal]');
   if (dl) {
     const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]);
-    post({ kind: 'command', command: f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n } });
+    post({ kind: 'command', command: f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n } });
     setTimeout(() => { if (intelMode) showCard(budgetHtml() + missionsHtml() + neighboursHtml(), -1, taxBtn() + missionActs()); }, 500); return;
   }
   const ul = (e.target as HTMLElement).closest<HTMLElement>('[data-ult]');
@@ -666,7 +666,7 @@ const nationName = (s: Snapshot, n: number): string => {
 const hrs = (ticks: number): string => (ticks / 600).toFixed(1) + ' h';
 const NEWS_TXT = (n: { kind: number; a: number; b: number; x: number }, s: Snapshot): string => {
   const a = nationName(s, n.a), b = n.b === 0 ? 'you' : nationName(s, n.b);
-  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`][n.kind] ?? '';
+  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`][n.kind] ?? '';
 };
 /** Diplomacy rows for one nation (design 13): treaty, what it thinks of you and why, proposals, the last answer, and the offers you can make. */
 function dealRows(s: Snapshot, n: number): string {
@@ -677,10 +677,16 @@ function dealRows(s: Snapshot, n: number): string {
   if (ans) out.push(row('Last answer', `${TREATY_NAMES[ans[2] as number] ?? ''}: ${ans[3] ? 'accepted' : 'refused'} (${REASONS[ans[4] as number]})`));
   const at = s.wars.includes(n);
   for (const p of s.proposals.filter((x) => x[0] === n)) out.push(row('Offer', `${TREATY_NAMES[p[1] as number]}, ${hrs(p[2] as number)} left`) + `<tr><td colspan="2"><button class="blow" data-deal="r:${n}:${p[1]}:1">Accept</button> <button class="blow" data-deal="r:${n}:${p[1]}:0">Decline</button></td></tr>`);
+  const inf = s.influence.find((x) => x[0] === n);
+  if (inf) { const terms: string[] = []; for (let i = 2; i < inf.length; i += 2) terms.push(`${INFLUENCE_NAMES[inf[i] as number]} +${inf[i + 1]}`); out.push(row('Your influence', `${inf[1]} / 100${terms.length ? ': ' + terms.join(', ') : ''}`)); }
+  const aidBtns = [10, 25, 50].map((m) => `<button class="blow" data-deal="a:${n}:${m}">Aid $${m}M</button> `).join('');
+  const joinable = inf && (inf[1] as number) >= UNION_AT && (tr?.[1] as number) === 3 ? s.holders.filter((h) => h[1] === n).map((h) => h[0]) : [];
+  const uni = joinable.length > 1 ? joinable.map((st) => `<button class="blow" data-deal="u:${n}:${st}">Unite ${g.header.states[st] ?? st}</button> `).join('') : '';
   const btn = (k: number, label: string): string => `<button class="blow" data-deal="p:${n}:${k}">${label}</button> `;
   let b = '';
   if (at) b = btn(4, 'Ask for ceasefire');
   else { const have = (tr?.[1] as number) ?? 0; for (const k of [1, 2, 3]) if (k > have) b += btn(k, 'Propose ' + (TREATY_NAMES[k] as string).toLowerCase()); if (have) b += `<button class="blow" data-deal="b:${n}">Break treaty</button>`; }
+  if (!at) b += aidBtns + uni;
   out.push(`<tr><td colspan="2">${b}</td></tr>`);
   return out.join('');
 }

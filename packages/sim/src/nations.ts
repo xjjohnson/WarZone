@@ -11,6 +11,7 @@ import { advance, newPair, intentOf, STEP_METER, COLD, MOBILIZATION, ULTIMATUM, 
 import { setReadiness as setUnitReadiness, readinessWhy } from './economy.js';
 import { opinion, evalProposal, treatyOf, atWarWith, alliesOf, PEACE, NAP, TRADE, ALLIANCE, DAY, CEASEFIRE_AFTER, WEARY_AFTER } from './ai/diplomacy.js';
 import { pairKey, warKey } from './pairs.js';
+import { influenceOf, UNION_AT, AID_CAP, AID_PER_M, AID_STEPS } from './influence.js';
 import type { World } from './world.js';
 
 /** A computer-run nation: archetype index, its six weights now, and the weights it started with (drift stays near them). */
@@ -24,7 +25,7 @@ export const OPENING_PEACE = 7 * 14400;
 export interface Assessment extends Perceived { ratio: number }
 
 /** News and ledger kinds. News is what the feed shows: a, b are nations, x a number (the demand in millions). */
-export const N_TENSION = 0, N_MOBILIZE = 1, N_ULTIMATUM = 2, N_INCIDENT = 3, N_WAR = 4, N_STANDDOWN = 5, N_PAID = 6, N_REFUSED = 7, N_TREATY = 8, N_PEACE = 9, N_BREAK = 10;
+export const N_TENSION = 0, N_MOBILIZE = 1, N_ULTIMATUM = 2, N_INCIDENT = 3, N_WAR = 4, N_STANDDOWN = 5, N_PAID = 6, N_REFUSED = 7, N_TREATY = 8, N_PEACE = 9, N_BREAK = 10, N_UNION = 11;
 export interface NewsItem { tick: number; kind: number; a: number; b: number; x: number }
 /** A call-off that deterred: `by` considered attacking `target` and held back for `blocker` (utility.ts), after reaching ladder step `step`. */
 export interface LedgerItem { tick: number; by: number; target: number; blocker: number; step: number }
@@ -180,6 +181,22 @@ export function proposeTo(w: World, from: number, to: number, kind: number): voi
   answer(w, from, to, kind, ok, reason);
   if (ok) sign(w, from, to, kind);
 }
+/** Aid to a computer nation buys influence over it (design 13.4); the money goes to its treasury. */
+export function aidTo(w: World, owner: number, to: number, amount: number): void {
+  if (owner === to || !w.nations.has(to) || !(AID_STEPS as readonly number[]).includes(amount) || atWar(w, owner, to)) return;
+  const have = w.funds.get(owner) ?? 0; if (have < amount) return;
+  w.funds.set(owner, have - amount); w.funds.set(to, (w.funds.get(to) ?? 0) + amount);
+  const k = pairKey(owner, to); w.aid.set(k, Math.min(AID_CAP, (w.aid.get(k) ?? 0) + amount * AID_PER_M));
+}
+/** Peaceful union: a state of an allied computer nation joins `owner`, with its places, if influence is high enough. */
+export function unite(w: World, owner: number, nation: number, state: number): void {
+  const nav = w.nav, theirs = w.held.get(nation);
+  if (!nav?.nodeState || !w.nations.has(nation) || !theirs?.has(state) || theirs.size < 2) return;
+  if (treatyOf(plainDiplo(w), owner, nation) !== ALLIANCE || influenceOf(w, owner, nation).total < UNION_AT) return;
+  theirs.delete(state); const mine = w.held.get(owner) ?? new Set<number>(); mine.add(state); w.held.set(owner, mine);
+  for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) if (nav.nodeState[n] === state && p.owner === nation) { p.owner = owner; p.first = owner; p.occ = 0; p.empty = 0; }
+  w.aid.delete(pairKey(owner, nation)); post(w, N_UNION, owner, nation, state);
+}
 /** The human answers a computer nation's proposal. */
 export function replyTo(w: World, owner: number, from: number, kind: number, accept: boolean): void {
   const i = w.proposals.findIndex((p) => p.from === from && p.to === owner && p.kind === kind);
@@ -195,6 +212,7 @@ function plainWars(w: World): import('./ai/diplomacy.js').Diplo {
 function diplomacy(w: World, a: number): void {
   const n = w.nations.get(a); if (!n) return;
   w.proposals = w.proposals.filter((p) => w.tick - p.tick < PROPOSAL_TICKS);
+  for (const [k, v] of [...w.aid]) if (k % 65536 === a) { if (v * 0.995 < 0.1) w.aid.delete(k); else w.aid.set(k, v * 0.995); }
   const k = knowledgeOf(w, a), d = k.diplo;
   for (const t of k.nations) {
     if (t === a) continue;
@@ -267,7 +285,7 @@ export function intentView(w: World, viewer: number, seenOf: (n: number) => numb
 export const ULT_CODES = { none: U_NONE, wait: U_WAIT, paid: U_PAID, refused: U_REFUSED } as const;
 
 /** What the viewer may see of diplomacy: its treaties, proposals waiting for it, answers to its proposals, and what nations it has intelligence on think of it. */
-export function diploView(w: World, me: number): { treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][] } {
+export function diploView(w: World, me: number): { treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][]; influence: number[][] } {
   const treaties = [...w.treaties].filter(([k]) => Math.floor(k / 65536) === me || k % 65536 === me).sort((x, y) => x[0] - y[0]).map(([k, v]) => [Math.floor(k / 65536) === me ? k % 65536 : Math.floor(k / 65536), v.kind, v.since]);
   const proposals = w.proposals.filter((p) => p.to === me).map((p) => [p.from, p.kind, Math.max(0, PROPOSAL_TICKS - (w.tick - p.tick))]);
   const answers = w.answers.filter((x) => x.by === me).slice(-10).map((x) => [x.tick, x.with, x.kind, x.ok ? 1 : 0, x.reason]);
@@ -278,5 +296,6 @@ export function diploView(w: World, me: number): { treaties: number[][]; proposa
     const o = opinion(knowledgeOf(w, nation).diplo, (w.nations.get(nation) as AiNation).t, nation, me);
     opinions.push([nation, o.total, ...o.terms.flat()]);
   }
-  return { treaties, proposals, answers, opinions };
+  const influence = [...w.nations.keys()].sort((x, y) => x - y).filter((n) => n !== me).map((n) => { const i = influenceOf(w, me, n); return [n, i.total, ...i.terms.flat()]; });
+  return { treaties, proposals, answers, opinions, influence };
 }
