@@ -72,7 +72,7 @@ export class CityScene {
   }
   private fitScale(): number { const b = this.bounds(); return Math.min(this.W / (b.x1 - b.x0), this.H * 0.8 / (b.y1 - b.y0)); }
   /** Open closer than the whole picture: the diamond is wide and flat, so on a portrait phone the full fit leaves it a third of the screen. A bigger compound opens a little closer still, and panning shows the rest. */
-  fit(): void { const b = this.bounds(); this.scale = this.fitScale() * Math.min(2, 1 + Math.max(0, this.view.size - 6) / 20); this.cx = (b.x0 + b.x1) / 2; this.cy = (b.y0 + b.y1) / 2; }
+  fit(): void { const b = this.bounds(); this.scale = this.fitScale() * Math.min(1.6, 1 + Math.max(0, this.view.size - 6) / 40); this.cx = (b.x0 + b.x1) / 2; this.cy = (b.y0 + b.y1) / 2; }
   private clamp(): void {
     const b = this.bounds(), f = this.fitScale();
     this.scale = Math.max(f * 0.8, Math.min(f * 3.6, this.scale));
