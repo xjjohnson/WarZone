@@ -1,0 +1,7 @@
+{
+  "note": "Every asset in the art pack and where it comes from. No outside art is used.",
+  "entries": [
+    { "path": "structures/*.svg", "author": "Frontline USA project", "source": "tools/art/structures.ts (drawn in code)", "licence": "original work, CC0-1.0" },
+    { "path": "manifest.json", "author": "Frontline USA project", "source": "tools/art/pack.ts", "licence": "original work, CC0-1.0" }
+  ]
+}
