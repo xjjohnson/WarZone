@@ -129,7 +129,7 @@ export class CityScene {
   /** Start placing structure s (index -1) or moving the placed item `index` of structure s. */
   beginGhost(s: number, index = -1, at?: [number, number]): void {
     this.endGhost();
-    const f = this.art.of(s), sp = new Sprite(f.texture); sp.anchor.set(f.anchor[0], f.anchor[1]); sp.alpha = 0.8;
+    const f = this.art.of(s), sp = new Sprite(f.texture); sp.anchor.set(f.anchor[0], f.anchor[1]); sp.scale.set(f.scale ?? 1); sp.alpha = 0.8;
     this.layer.addChild(sp);
     const item = index >= 0 ? this.view.items[index] : undefined;
     this.ghost = { s, index, x: item?.x ?? at?.[0] ?? 0, y: item?.y ?? at?.[1] ?? 0, sprite: sp, valid: false };
@@ -190,7 +190,7 @@ export class CityScene {
     items.forEach((it, i) => {
       let sp = this.sprites[i]; const f = this.art.of(it.s);
       if (!sp) { sp = new Sprite(f.texture); this.sprites[i] = sp; this.layer.addChild(sp); }
-      sp.texture = f.texture; sp.anchor.set(f.anchor[0], f.anchor[1]);
+      sp.texture = f.texture; sp.anchor.set(f.anchor[0], f.anchor[1]); sp.scale.set(f.scale ?? 1);
       const [w, h] = footOf(it.s), [sx, sy] = iso(it.x + w, it.y + h);
       sp.position.set(sx, sy); sp.zIndex = (it.x + w + it.y + h) * 10; sp.alpha = 0.55 + 0.45 * Math.max(0, Math.min(1, it.hp / 100));
       sp.tint = it.hp < 40 ? 0x9a8a80 : 0xffffff; sp.visible = !(this.ghost && this.ghost.index === i);

@@ -25,7 +25,7 @@ const mix = (hex: string, k: number): string => {
   return `rgb(${f(r)},${f(g)},${f(b)})`;
 };
 /** A structure's sprite: the footprint as an extruded diamond block with a small accent. Anchor is the south corner of the footprint. */
-export interface Sprite2 { texture: Texture; anchor: [number, number] }
+export interface Sprite2 { texture: Texture; anchor: [number, number]; /** Display scale: 1 for placeholders, 1/res for images drawn at res times the tile size. */ scale?: number }
 export function blockSprite(s: number): Sprite2 {
   const look = LOOKS[s] ?? { color: '#777777', height: 20 }, [w, h] = footOf(s), H = look.height;
   const pw = (w + h) * (TW / 2), ph = (w + h) * (TH / 2) + H + 6;
@@ -54,13 +54,13 @@ export function blockSprite(s: number): Sprite2 {
 }
 
 /** An optional art manifest: images per structure, replacing the placeholder blocks without a code change. */
-export interface Manifest { version: number; structures?: Record<string, { image: string; anchor?: [number, number] }> }
+export interface Manifest { version: number; hash?: string; structures?: Record<string, { image: string; anchor?: [number, number]; res?: number }> }
 export const parseManifest = (j: unknown): Manifest | null => {
   if (!j || typeof j !== 'object') return null;
   const m = j as Partial<Manifest>; if (typeof m.version !== 'number') return null;
   const st: NonNullable<Manifest['structures']> = {};
-  for (const [k, v] of Object.entries(m.structures ?? {})) if (v && typeof v.image === 'string' && /^\d+$/.test(k)) st[k] = { image: v.image, ...(Array.isArray(v.anchor) && v.anchor.length === 2 ? { anchor: [Number(v.anchor[0]), Number(v.anchor[1])] as [number, number] } : {}) };
-  return { version: m.version, structures: st };
+  for (const [k, v] of Object.entries(m.structures ?? {})) if (v && typeof v.image === 'string' && /^\d+$/.test(k)) st[k] = { image: v.image, ...(typeof v.res === 'number' && v.res >= 1 && v.res <= 8 ? { res: v.res } : {}), ...(Array.isArray(v.anchor) && v.anchor.length === 2 ? { anchor: [Number(v.anchor[0]), Number(v.anchor[1])] as [number, number] } : {}) };
+  return { version: m.version, ...(typeof m.hash === 'string' ? { hash: m.hash } : {}), structures: st };
 };
 /** The art in use: image from the manifest when it names one, else the placeholder block. */
 export class Art {
@@ -70,12 +70,14 @@ export class Art {
   /** Load `<base>/manifest.json` if it exists and fetch the images it names; any failure keeps the placeholders. */
   async load(base: string): Promise<void> {
     try {
-      const r = await fetch(`${base}/manifest.json`); if (!r.ok) return;
+      const r = await fetch(`${base}/manifest.json`, { cache: 'no-cache' }); if (!r.ok) return;
       const m = parseManifest(await r.json()); if (!m) return;
       this.version = m.version;
       for (const [k, v] of Object.entries(m.structures ?? {})) {
-        const img = new Image(); img.src = `${base}/${v.image}`; await img.decode();
-        this.images.set(Number(k), { texture: Texture.from(img), anchor: v.anchor ?? [0.5, 1] });
+        try {
+          const img = new Image(); img.src = `${base}/${v.image}?v=${m.hash ?? m.version}`; await img.decode();
+          this.images.set(Number(k), { texture: Texture.from(img), anchor: v.anchor ?? [0.5, 1], scale: 1 / (v.res ?? 1) });
+        } catch { /* this one stays a placeholder block */ }
       }
     } catch { /* no art pack: placeholders */ }
   }

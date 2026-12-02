@@ -1,0 +1,204 @@
+{
+ "version": 1,
+ "hash": "4053613706860a6b",
+ "structures": {
+  "0": {
+   "image": "structures/0.svg",
+   "anchor": [
+    0.5952,
+    0.9744
+   ],
+   "res": 2,
+   "name": "Barracks"
+  },
+  "1": {
+   "image": "structures/1.svg",
+   "anchor": [
+    0.5,
+    0.9773
+   ],
+   "res": 2,
+   "name": "Motor pool"
+  },
+  "2": {
+   "image": "structures/2.svg",
+   "anchor": [
+    0.569,
+    0.9789
+   ],
+   "res": 2,
+   "name": "Air base"
+  },
+  "3": {
+   "image": "structures/3.svg",
+   "anchor": [
+    0.569,
+    0.9787
+   ],
+   "res": 2,
+   "name": "Shipyard"
+  },
+  "4": {
+   "image": "structures/4.svg",
+   "anchor": [
+    0.5,
+    0.9775
+   ],
+   "res": 2,
+   "name": "Missile works"
+  },
+  "5": {
+   "image": "structures/5.svg",
+   "anchor": [
+    0.5952,
+    0.9747
+   ],
+   "res": 2,
+   "name": "Factory"
+  },
+  "6": {
+   "image": "structures/6.svg",
+   "anchor": [
+    0.5,
+    0.9747
+   ],
+   "res": 2,
+   "name": "Finance centre"
+  },
+  "7": {
+   "image": "structures/7.svg",
+   "anchor": [
+    0.5,
+    0.9718
+   ],
+   "res": 2,
+   "name": "Research lab"
+  },
+  "8": {
+   "image": "structures/8.svg",
+   "anchor": [
+    0.5,
+    0.9783
+   ],
+   "res": 2,
+   "name": "Command post"
+  },
+  "9": {
+   "image": "structures/9.svg",
+   "anchor": [
+    0.5,
+    0.9692
+   ],
+   "res": 2,
+   "name": "Guard tower"
+  },
+  "10": {
+   "image": "structures/10.svg",
+   "anchor": [
+    0.6538,
+    0.9643
+   ],
+   "res": 2,
+   "name": "Bunker"
+  },
+  "11": {
+   "image": "structures/11.svg",
+   "anchor": [
+    0.5,
+    0.9683
+   ],
+   "res": 2,
+   "name": "Anti-air site"
+  },
+  "12": {
+   "image": "structures/12.svg",
+   "anchor": [
+    0.5,
+    0.9583
+   ],
+   "res": 2,
+   "name": "Radar post"
+  },
+  "13": {
+   "image": "structures/13.svg",
+   "anchor": [
+    0.5952,
+    0.9718
+   ],
+   "res": 2,
+   "name": "Depot"
+  },
+  "14": {
+   "image": "structures/14.svg",
+   "anchor": [
+    0.5,
+    0.9701
+   ],
+   "res": 2,
+   "name": "Recruiting office"
+  },
+  "15": {
+   "image": "structures/15.svg",
+   "anchor": [
+    0.5,
+    0.971
+   ],
+   "res": 2,
+   "name": "Reconstruction yard"
+  },
+  "16": {
+   "image": "structures/16.svg",
+   "anchor": [
+    0.5,
+    0.9778
+   ],
+   "res": 2,
+   "name": "Strategic command"
+  },
+  "17": {
+   "image": "structures/17.svg",
+   "anchor": [
+    0.5,
+    0.978
+   ],
+   "res": 2,
+   "name": "National university"
+  },
+  "18": {
+   "image": "structures/18.svg",
+   "anchor": [
+    0.5,
+    0.9714
+   ],
+   "res": 2,
+   "name": "Embassy"
+  },
+  "19": {
+   "image": "structures/19.svg",
+   "anchor": [
+    0.5,
+    0.9722
+   ],
+   "res": 2,
+   "name": "Intelligence agency"
+  },
+  "20": {
+   "image": "structures/20.svg",
+   "anchor": [
+    0.5,
+    0.9672
+   ],
+   "res": 2,
+   "name": "Strategic silo"
+  },
+  "21": {
+   "image": "structures/21.svg",
+   "anchor": [
+    0.5,
+    0.9672
+   ],
+   "res": 2,
+   "name": "Oil well"
+  }
+ }
+}
