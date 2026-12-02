@@ -17,6 +17,8 @@ export interface Diplo {
   step: Map<number, number>; lastDeal: Map<number, number>; tick: number;
   /** How near the two nations' lands are (metres between their closest places), and this nation's power over the other's perceived power. */
   gap: Map<number, number>; ratio: Map<number, number>;
+  /** Aid each other nation has sent this one, and the nation that holds more than two fifths of the world's places (or -1). */
+  pull?: Map<number, number>; hegemon?: number;
 }
 export const treatyOf = (d: Diplo, a: number, b: number): number => d.treaties.find((t) => (t[0] === a && t[1] === b) || (t[0] === b && t[1] === a))?.[2] ?? 0;
 export const sinceOf = (d: Diplo, a: number, b: number): number => d.treaties.find((t) => (t[0] === a && t[1] === b) || (t[0] === b && t[1] === a))?.[3] ?? d.tick;
@@ -25,7 +27,7 @@ const enemiesOf = (d: Diplo, a: number): number[] => d.wars.flatMap((w) => (w[0]
 export const alliesOf = (d: Diplo, a: number): number[] => d.treaties.filter((t) => t[2] === ALLIANCE && (t[0] === a || t[1] === a)).map((t) => (t[0] === a ? t[1] : t[0]));
 
 /** Opinion terms (design 13.2), as [code, value]: what `me` thinks of `other`. */
-export const OPINION_NAMES = ['Treaty', 'Fought a common enemy', 'Old grudge', 'At war', 'Broke a treaty', 'Neighbour friction', 'Temperament', 'Pressure'] as const;
+export const OPINION_NAMES = ['Treaty', 'Fought a common enemy', 'Old grudge', 'At war', 'Broke a treaty', 'Neighbour friction', 'Temperament', 'Pressure', 'Their aid', 'Great power'] as const;
 export const DAY = 14400;
 export function opinion(d: Diplo, t: readonly number[], me: number, other: number): { total: number; terms: [number, number][] } {
   const terms: [number, number][] = [];
@@ -42,6 +44,9 @@ export function opinion(d: Diplo, t: readonly number[], me: number, other: numbe
   terms.push([6, Math.round(10 * ((t[HONOR] as number) - (t[AGGRESSION] as number)))]);
   const st = d.step.get(other) ?? 0;
   if (st >= 1 && st < 5) terms.push([7, -4 * st]);
+  const pull = d.pull?.get(other) ?? 0;
+  if (pull >= 4) terms.push([8, Math.round(pull / 4)]);
+  if (d.hegemon !== undefined && d.hegemon >= 0 && d.hegemon === other && other !== me) terms.push([9, -12]);
   return { total: terms.reduce((a, x) => a + x[1], 0), terms };
 }
 
@@ -75,7 +80,7 @@ export function evalProposal(d: Diplo, t: readonly number[], me: number, from: n
   if (kind === ALLIANCE) {
     if (!have || d.tick - sinceOf(d, me, from) < ALLIANCE_AFTER) return [false, R_SOON];
     if (op < 25) return [false, R_OPINION];
-    const common = enemiesOf(d, me).some((e) => enemiesOf(d, from).includes(e)) || [...d.step].some(([n, s]) => n !== from && s >= 1 && s < 5);
+    const common = enemiesOf(d, me).some((e) => enemiesOf(d, from).includes(e)) || (d.hegemon !== undefined && d.hegemon >= 0 && d.hegemon !== me && d.hegemon !== from) || [...d.step].some(([n, s]) => n !== from && s >= 1 && s < 5);
     return common ? [true, R_OK] : [false, R_NOCAUSE];
   }
   return [false, R_OPINION];

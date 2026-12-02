@@ -42,6 +42,10 @@ export type Command =
   | { type: 'propose'; owner: number; to: number; kind: number }
   /** Answer a proposal a computer nation made to you. */
   | { type: 'reply'; owner: number; from: number; kind: number; accept: boolean }
+  /** Send aid worth $10M, $25M or $50M to a computer nation: influence over it (design 13.4). */
+  | { type: 'aid'; owner: number; to: number; amount: number }
+  /** At influence 80 and an alliance, a computer nation's state joins you peacefully (it keeps at least one state). */
+  | { type: 'unite'; owner: number; nation: number; state: number }
   /** Cancel a treaty you hold with a nation (it costs trust: a pact broken in order to attack is remembered). */
   | { type: 'breakTreaty'; owner: number; with: number }
   | { type: 'hold'; owner: number; state: number; held: boolean }
@@ -138,6 +142,8 @@ export interface Snapshot {
   news: { tick: number; kind: number; a: number; b: number; x: number }[];
   /** Diplomacy: your treaties as [nation, kind, since tick], proposals waiting for your answer as [from, kind, ticks left], answers to what you proposed as [tick, nation, kind, accepted, reason], and what each nation thinks of you as [nation, total, ...[term, value]] where you have intelligence on it. */
   treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][];
+  /** Your influence over each computer nation as [nation, total, ...[term, value]]. */
+  influence: number[][];
   /** Nations at war with you. */
   wars: number[];
   missions: { kind: number; have: number; need: number; reward: number }[];
