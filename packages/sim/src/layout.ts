@@ -12,7 +12,7 @@ export const FOOT: [number, number][] = [
   [3, 3], [3, 3], [2, 2], [2, 2], [2, 2], [2, 2], // strategic command, university, embassy, intelligence, silo, oil well
 ];
 /** Structures that exist as several placed instances (the level counts instances). Must match `multi` in production.ts (tested). */
-export const MULTI = new Set([9, 10, 11, 12, 20, 21]);
+export const MULTI = new Set([9, 10, 11, 20, 21]);
 export const COMMAND_I = 8, DEPOT_I = 13, RECRUIT_I = 14, YARD_I = 15, BARRACKS_I = 0, OIL_I = 21;
 /** Money a working oil well adds to its store each game hour, and the most a well holds (design 16.7: tap to collect). */
 export const OIL_PER_H = 1.2, OIL_STORE = 30;

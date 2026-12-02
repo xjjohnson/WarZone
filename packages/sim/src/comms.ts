@@ -41,7 +41,7 @@ const live = (w: World, i: number): boolean => (w.str[i] as number) > 0 && (w.ca
 
 /** Sight radius after posture: a radar off on Silent sees only with eyes, on Active it reaches farther. */
 export function sightOf(w: World, i: number): number {
-  const k = w.kind[i] as number, s0 = (KINDS[k]?.sight ?? 0) * sightMul(w, i) * fxOf(w, w.owner[i] as number, 'sight'), s = isOut(w, i, SENSORS) ? Math.min(s0, BLIND_M) : s0;
+  const k = w.kind[i] as number, s0 = (KINDS[k]?.sight ?? 0) * sightMul(w, i) * fxOf(w, w.owner[i] as number, 'sight') * (RADAR.has(k) ? fxOf(w, w.owner[i] as number, 'radar') : 1), s = isOut(w, i, SENSORS) ? Math.min(s0, BLIND_M) : s0;
   if (!RADAR.has(k)) return s;
   const e = w.emit[i] as number;
   return e === SILENT ? Math.min(s, EYE_M) : e === ACTIVE ? s * ACTIVE_RANGE : s;

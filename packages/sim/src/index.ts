@@ -54,3 +54,4 @@ export { NAP, TRADE, ALLIANCE, PEACE, TREATY_NAMES, OPINION_NAMES, REASONS, opin
 export { proposeTo, replyTo, breakTreaty, makePeace, N_TREATY, N_PEACE, N_BREAK } from './nations.js';
 
 export { POSTS, PHASES, DEFAULT_POSTS, garrisonMax, garrisonOf, postsOf, defenceAt, attackPower, normalisePosts, RESERVE_COST, RESERVE_POINTS, RELOCATE_COST, reserveWhy, relocateWhy, type AssaultView, type Assault } from './assault.js';
+export { BUBBLE_M, RADAR_M, SURFACE_SHARE, EYE_AIR_SHARE, FADE_TICKS, eyesOf, placeFactor, radarRange, heardPosts } from './vision.js';
