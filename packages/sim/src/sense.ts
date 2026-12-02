@@ -1,4 +1,4 @@
-import { KINDS, CATS, AIR_RADAR, AWACS, GROUND_RADAR, MOBILE_RADAR, isAir } from './nav.js';
+import { KINDS, CATS, AIR_RADAR, AWACS, GROUND_RADAR, MOBILE_RADAR, SURVEILLANCE, RECON_DRONE, isAir } from './nav.js';
 import type { World } from './world.js';
 import { envAt } from './env.js';
 import { STEALTH, SIZE, stealthReach, awarenessTick } from './awareness.js';
@@ -41,7 +41,8 @@ export const RES_EYES: Resolution = { cls: 0.8, id: 0.5 }, RES_RECON: Resolution
 export const RES_RADAR: readonly Resolution[] = [{ cls: 0.5, id: 0.2 }, { cls: 0.5, id: 0.2 }, { cls: 0.6, id: 0.3 }, { cls: 0.7, id: 0.4 }];
 /** A unit's own sensor family: radar kinds use the radar table (an AWACS its airborne one), recon units look harder, the rest see by eye. */
 export function resolutionOf(kind: number): Resolution {
-  if (kind === AWACS) return RES_AIRBORNE;
+  if (kind === AWACS || kind === SURVEILLANCE) return RES_AIRBORNE;
+  if (kind === RECON_DRONE) return RES_RECON;
   if (RADAR.has(kind)) return RES_RADAR[2] as Resolution;
   return KINDS[kind]?.cat === 'recon' ? RES_RECON : RES_EYES;
 }
@@ -93,7 +94,7 @@ export function sense(w: World): void {
     if (!ok || ok.sight <= 0 || (w.str[o] as number) <= 0 || (w.carrier[o] as number) >= 0) continue;
     const ox = w.x[o] as number, oy = w.y[o] as number, owner = w.owner[o] as number;
     const cx = Math.floor(ox / CELL), cy = Math.floor(oy / CELL);
-    const lift = envAt(w, o).lift, sight = sightOf(w, o), reach = Math.ceil((sight * lift) / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number) && w.kind[o] !== AWACS && w.kind[o] !== GROUND_RADAR, movers = w.kind[o] === AWACS, res = resolutionOf(w.kind[o] as number), surface = w.kind[o] === GROUND_RADAR || w.kind[o] === MOBILE_RADAR;
+    const lift = envAt(w, o).lift, sight = sightOf(w, o), reach = Math.ceil((sight * lift) / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number) && w.kind[o] !== AWACS && w.kind[o] !== SURVEILLANCE && w.kind[o] !== GROUND_RADAR, movers = w.kind[o] === AWACS || w.kind[o] === SURVEILLANCE, res = resolutionOf(w.kind[o] as number), surface = w.kind[o] === GROUND_RADAR || w.kind[o] === MOBILE_RADAR;
     for (let gx = -reach; gx <= reach; gx++) for (let gy = -reach; gy <= reach; gy++) for (const t of grid.get(key(cx + gx, cy + gy)) ?? []) {
       const to = w.owner[t] as number;
       if (to === owner || (w.str[t] as number) <= 0 || (w.carrier[t] as number) >= 0) continue; // units aboard a transport are hidden inside it
@@ -116,7 +117,7 @@ export function sense(w: World): void {
       // an airborne radar never identifies what it sees on the ground; stealth is found only close, so by the old rule
       const level = stealth ? (d <= 0.5 * range ? IDENTIFIED : d <= 0.8 * range ? CLASSIFIED : DETECTED) : gmti ? Math.min(CLASSIFIED, levelAt(d, range, res)) : levelAt(d, range, res);
       // a decoy passes for the real thing until a recon unit gets close; only then does Identified tell the truth
-      const exposed = tk.decoy && level === IDENTIFIED && ok.cat === 'recon' && d <= 0.35 * range;
+      const exposed = tk.decoy && level === IDENTIFIED && (ok.cat === 'recon' || w.kind[o] === RECON_DRONE) && d <= 0.35 * range;
       const shownKind = tk.decoy && !exposed ? 1 : (w.kind[t] as number);
       const shownCat = CATS.indexOf((KINDS[shownKind] as { cat: (typeof CATS)[number] }).cat);
       report(o, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level, cat: shownCat, kind: shownKind, owner: to, by: w.kind[o] as number });

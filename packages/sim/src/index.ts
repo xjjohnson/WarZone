@@ -8,7 +8,7 @@ export type { Contact } from './sense.js';
 export { trackOf, compassOf, MOVING_KMH, DEST_CONE_DEG, DEST_MAX_M, CAT_MAX_MS } from './track.js';
 export type { Track } from './track.js';
 export { TRACK_MIN_TICKS, TRACK_MAX_TICKS, TRACK_STILL_M } from './comms.js';
-export { KINDS, CATS, AIR, isAir, groundNear, MISSILE, GROUND_RADAR, MOBILE_RADAR, AWACS, TRANSPORT_HELI, TRANSPORT_AIR, SPECIAL_FORCES, SENSOR_TEAM, FIGHTER, BOMBER, SAM, PATROL_BOAT, DESTROYER, SUBMARINE, isShip, isFoot, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
+export { KINDS, CATS, AIR, isAir, groundNear, MISSILE, GROUND_RADAR, MOBILE_RADAR, RECON_DRONE, SURVEILLANCE, AWACS, TRANSPORT_HELI, TRANSPORT_AIR, SPECIAL_FORCES, SENSOR_TEAM, FIGHTER, BOMBER, SAM, PATROL_BOAT, DESTROYER, SUBMARINE, isShip, isFoot, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
 export type { Nav, SeaNav } from './nav.js';
 export type { World } from './world.js';
 export { ENV_NAMES, ENV_RELIEF, envClass, envAt, XC_VEHICLE, XC_FOOT, LIFT_PER_M, LIFT_MAX } from './env.js';

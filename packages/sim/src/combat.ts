@@ -23,8 +23,8 @@ export const BROKEN = 15;
 /** Ticks standing still to be fully dug in (2 hours) and the defence multiplier then. */
 export const ENTRENCH_TICKS = 1200, ENTRENCH_MAX = 1.8;
 /** Attack and defence by kind index (design 3.1; air and ships join in 3.3). */
-export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 0.8, 1.8, 2.2, 0, 0, 0, 0, 1.1, 0.1, 0.1, 0, 0, 0.5, 0.2, 0.2, 0.1, 0.4, 0];
-export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8, 1, 1, 1, 1, 0.9, 0.5, 0.6, 0.4, 0.5, 0.5, 0.4, 0.4, 0.5, 0.8, 0.5];
+export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 0.8, 1.8, 2.2, 0, 0, 0, 0, 1.1, 0.1, 0.1, 0, 0, 0.5, 0.2, 0.2, 0.1, 0.4, 0, 0, 0];
+export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8, 1, 1, 1, 1, 0.9, 0.5, 0.6, 0.4, 0.5, 0.5, 0.4, 0.4, 0.5, 0.8, 0.5, 0.4, 0.8];
 /** Ships fight ships within this range (design 3.3); ground units fight ground units within ENGAGE_M. */
 export const NAVAL_ENGAGE_M = 12000;
 const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAGE_M);

@@ -1,7 +1,7 @@
 // Comms reach and emission posture (design 6.2 and 6.5, roadmap chunk 2.2b).
 // What a unit sees reaches its nation's picture only through a link: an owned town or city, an HQ unit, a radio relay
 // or an AWACS. A unit out of reach, jammed or keeping radio silence holds what it saw and reports it when it can.
-import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER, MOBILE_RADAR } from './nav.js';
+import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER, MOBILE_RADAR, SURVEILLANCE } from './nav.js';
 import type { World } from './world.js';
 import type { Contact } from './sense.js';
 import { fxOf } from './research.js';
@@ -23,7 +23,7 @@ export const RELAY_DELAY = 30;
 /** A place keeps working as a link while its integrity is at least this. */
 export const PLACE_LINK_INTEGRITY = 25;
 /** Units with a radar: Silent turns it off (eyes only, EYE_M), Active runs it at full power (ACTIVE_RANGE times farther). */
-export const RADAR = new Set<number>([SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER, MOBILE_RADAR]);
+export const RADAR = new Set<number>([SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER, MOBILE_RADAR, SURVEILLANCE]);
 /** A mobile radar must stand still this long (15 game minutes) before its radar is on; it goes blind the moment it moves. */
 export const DEPLOY_TICKS = 150;
 /** Game ticks left before a mobile radar is deployed (0 when it is, -1 for any other unit). */
