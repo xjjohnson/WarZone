@@ -6,7 +6,7 @@ import type { Place } from './places.js';
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
 import { claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
-import { setPosts, commitReserve, relocate, relocateWhy, assaultsView } from './assault.js';
+import { setPosts, commitReserve, relocate, relocateWhy, assaultsView, garrisonOf, garrisonMax } from './assault.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
@@ -433,7 +433,7 @@ function industryView(w: World, me: number): Industry[] {
   const out: Industry[] = [];
   for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) {
     if (p.owner !== me || !(p.b || p.bq || p.q || p.cmp)) continue;
-    out.push({ node: n, cmp: p.cmp ?? 0, cap: p.cap === me + 1 ? 1 : 0, levels: Array.from({ length: STRUCTURES.length }, (_, k) => p.b?.[k] ?? 0), size: sizeOf(p), lay: (p.lay ?? []).map((i: Item) => [i.s, i.x, i.y, Math.round(i.hp), Math.round((i.st ?? 0) * 10) / 10] as [number, number, number, number, number]), site: p.bq?.x !== undefined ? [p.bq.s, p.bq.x, p.bq.y as number] : null, building: p.bq ? [p.bq.s, (p.bq.left * TICK_SECONDS) / 3600] : null,
+    out.push({ node: n, gar: Math.round(garrisonOf(p) * 10) / 10, garMax: garrisonMax(p), integrity: Math.round(p.integrity), cmp: p.cmp ?? 0, cap: p.cap === me + 1 ? 1 : 0, levels: Array.from({ length: STRUCTURES.length }, (_, k) => p.b?.[k] ?? 0), size: sizeOf(p), lay: (p.lay ?? []).map((i: Item) => [i.s, i.x, i.y, Math.round(i.hp), Math.round((i.st ?? 0) * 10) / 10] as [number, number, number, number, number]), site: p.bq?.x !== undefined ? [p.bq.s, p.bq.x, p.bq.y as number] : null, building: p.bq ? [p.bq.s, (p.bq.left * TICK_SECONDS) / 3600] : null,
       queues: Object.keys(p.q ?? {}).map(Number).sort((a, b) => a - b).map((k) => [k, ((p.q as Record<number, { kind: number; left: number }[]>)[k] as { kind: number; left: number }[]).map((j) => [j.kind, (j.left * TICK_SECONDS) / 3600] as [number, number])] as [number, [number, number][]]) });
   }
   return out;

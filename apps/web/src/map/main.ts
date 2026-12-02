@@ -455,7 +455,7 @@ async function openCity(node: number): Promise<void> {
   $('card').hidden = true; cardFor = -1;
   const { CityView } = await import('../city/view.js');
   const host: import('../city/view.js').CityHost = {
-    state: () => ({ funds: (snap as Snapshot).funds, industry: (snap as Snapshot).industry, assaults: (snap as Snapshot).assaults, done: (snap as Snapshot).research.done, occupied: (n) => placeInfo(snap as Snapshot, n)?.occ === 1 }),
+    state: () => ({ funds: (snap as Snapshot).funds, industry: (snap as Snapshot).industry, seconds: (snap as Snapshot).seconds, assaults: (snap as Snapshot).assaults, done: (snap as Snapshot).research.done, occupied: (n) => placeInfo(snap as Snapshot, n)?.occ === 1 }),
     tier: placeTierOf, name: placeName, cmd: (command) => post({ kind: 'command', command }),
     unitsAt: (n) => { const s = snap as Snapshot; let t = 0; for (let i = 0; i < s.count; i++) if (s.node[i] === n && s.owner[i] === 0) t++; return t; },
     deploy: (n) => { cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 40); clampCam(); selNode = n; dirty = true; },

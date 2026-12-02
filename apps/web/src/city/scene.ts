@@ -1,5 +1,6 @@
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
 import { Art, TW, TH, footOf, LOOKS } from './art.js';
+import { actorsAt, nightOf, type LifeInput } from './life.js';
 
 // The compound scene (design 16.7, 17.5a, chunk 4B.2): a tilted tile world drawn with PixiJS. It shows what the sim's
 // snapshot says (grid size, placed items, build site) and reports what the player does (place, move, tap). It never
@@ -30,6 +31,9 @@ export class CityScene {
   private front = new Graphics();
   private layer = new Container();
   private overlay = new Graphics();
+  private lifeG = new Graphics();
+  private nightG = new Graphics();
+  private life: LifeInput | null = null; private t0 = performance.now(); private lastLife = 0; private raf = 0; private still = false;
   private ghost: { s: number; index: number; x: number; y: number; sprite: Sprite; valid: boolean } | null = null;
   private sprites: Sprite[] = [];
   private view: CompoundView = { size: 0, items: [], site: null };
@@ -50,8 +54,10 @@ export class CityScene {
     await this.app.init({ canvas, width: w, height: h, resolution: dpr, autoDensity: false, antialias: true, background: dark ? '#141b22' : '#8fa07a', autoStart: false, preference: 'webgl' });
     this.app.ticker.stop();
     this.layer.sortableChildren = true;
-    this.world.addChild(this.ground, this.back, this.layer, this.front, this.overlay);
-    this.app.stage.addChild(this.world);
+    this.world.addChild(this.ground, this.back, this.layer, this.lifeG, this.front, this.overlay);
+    this.app.stage.addChild(this.world, this.nightG);
+    this.still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!this.still) this.loop();
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', (e) => this.down(e)); canvas.addEventListener('pointermove', (e) => this.move(e));
     canvas.addEventListener('pointerup', (e) => this.up(e)); canvas.addEventListener('pointercancel', (e) => { this.pointers.delete(e.pointerId); this.pinch = 0; });
@@ -218,5 +224,30 @@ export class CityScene {
   /** Test and host helpers. */
   get camera(): { scale: number; fit: number } { return { scale: this.scale, fit: this.fitScale() }; }
   screenOfTile(x: number, y: number): [number, number] { return this.toScreen(...iso(x, y)); }
-  destroy(): void { this.app.destroy(false, { children: true }); }
+  /** The living city (4B.4): the sim state the actors follow. Pure presentation. */
+  setLife(l: LifeInput): void { this.life = l; if (this.still) this.paintLife(0); }
+  /** Actors and the day and night tint, at about 20 frames a second while the scene is on screen. */
+  private loop = (): void => {
+    this.raf = requestAnimationFrame(this.loop);
+    const now = performance.now(); if (now - this.lastLife < 50 || !this.life || !this.life.size) return;
+    this.lastLife = now; this.paintLife((now - this.t0) / 1000); this.app.render();
+  };
+  private paintLife(t: number): void {
+    const g = this.lifeG, l = this.life; g.clear();
+    this.nightG.clear();
+    if (!l || !l.size) return;
+    const night = nightOf(l.clock); if (night > 0.01) { this.nightG.rect(0, 0, this.W, this.H).fill({ color: 0x0a1530, alpha: night }); }
+    for (const a of actorsAt(l, t)) {
+      const [px, py] = iso(a.x, a.y);
+      if (a.kind === 'soldier') { g.circle(px, py - 4, 3).fill(0x4a6b32); g.circle(px, py - 8.5, 2).fill(0xd9b38c); }
+      else if (a.kind === 'guard') { g.circle(px, py - 4, 3).fill(0x2b4a7a); g.circle(px, py - 8.5, 2).fill(0xd9b38c); g.rect(px + 2, py - 9, 1.5, 7).fill(0x222222); }
+      else if (a.kind === 'worker') { g.circle(px, py - 4, 3).fill(0xf0b020); g.circle(px, py - 8.5, 2).fill(0xe8c6a0); g.rect(px - 3, py - 11.5, 6, 1.6).fill(0xf0f0f0); }
+      else if (a.kind === 'vehicle') { g.roundRect(px - 7, py - 7, 14, 7, 2).fill(0x6f7d5a); g.rect(px - 7, py - 3, 14, 1.4).fill(0x2a3320); }
+      else if (a.kind === 'smoke') { for (let k = 0; k < 3; k++) { const f = ((t * 0.35 + a.ph * 0.3 + k / 3) % 1); g.circle(px + Math.sin(f * 6 + a.ph) * 3, py - 14 - f * 26, 4 + f * 7).fill({ color: 0x3a3a3a, alpha: 0.5 * (1 - f) }); } }
+      else if (a.kind === 'fire') { const f = 0.7 + 0.3 * Math.sin(t * 14 + a.ph * 2); g.ellipse(px, py - 8, 6 * f, 9 * f).fill({ color: 0xe8561a, alpha: 0.85 }); g.ellipse(px, py - 7, 3 * f, 5 * f).fill({ color: 0xffd24a, alpha: 0.9 }); }
+      else if (a.kind === 'flash') { g.star(px, py - 8, 5, 5, 1.8, t * 3).fill({ color: 0xffe36b, alpha: 0.95 }); }
+      else if (a.kind === 'radar') { g.moveTo(px, py - 28).lineTo(px + Math.cos(a.hd) * 13, py - 28 + Math.sin(a.hd) * 6).stroke({ width: 2, color: 0x7fe0ff, alpha: 0.85 }); }
+    }
+  }
+  destroy(): void { cancelAnimationFrame(this.raf); this.app.destroy(false, { children: true }); }
 }
