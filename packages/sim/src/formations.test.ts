@@ -70,19 +70,36 @@ describe('formations', () => {
     enqueue(w, { type: 'merge', owner: 0, a: u[2]!, b: u[0]! }); step(w); expect(formOf(w, u[0]!)!.units.length).toBe(3);
     run(w, 310);
     enqueue(w, { type: 'merge', owner: 0, a: u[3]!, b: u[4]! }); step(w); run(w, 310);
-    enqueue(w, { type: 'merge', owner: 0, a: u[0]!, b: u[3]! }); step(w); // two companies: a battalion needs 3 elements
-    expect(topOf(w, u[0]!)!.ech).toBe(1);
-    enqueue(w, { type: 'merge', owner: 0, a: u[5]!, b: u[0]! }); step(w); // a company takes 4
-    expect(formOf(w, u[0]!)!.units.length).toBe(4);
+    enqueue(w, { type: 'merge', owner: 0, a: u[0]!, b: u[3]! }); step(w); // two companies make a battalion (minimum 2 elements)
+    expect(topOf(w, u[0]!)!.ech).toBe(2); expect(topOf(w, u[0]!)!.subs.length).toBe(2);
+    run(w, 910);
+    const id = topOf(w, u[0]!)!.id; enqueue(w, { type: 'split', owner: 0, form: id }); step(w); expect(topOf(w, u[0]!)!.ech).toBe(1);
+  });
+  it('two battalions link into a brigade from different places, and it splits again', () => {
+    const w = world(); const u = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => spawn(w, INF, k < 4 ? 0 : 2));
+    for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7]] as [number, number][]) { enqueue(w, { type: 'merge', owner: 0, a: u[a]!, b: u[b]! }); step(w); }
     run(w, 310);
-    const id = formOf(w, u[0]!)!.id; enqueue(w, { type: 'split', owner: 0, form: id }); step(w); expect(formOf(w, u[0]!)).toBeUndefined();
+    enqueue(w, { type: 'merge', owner: 0, a: u[0]!, b: u[2]! }); step(w); enqueue(w, { type: 'merge', owner: 0, a: u[4]!, b: u[6]! }); step(w); run(w, 910);
+    const b1 = topOf(w, u[0]!)!, b2 = topOf(w, u[4]!)!; expect([b1.ech, b2.ech]).toEqual([2, 2]);
+    enqueue(w, { type: 'merge', owner: 0, a: u[0]!, b: u[4]! }); step(w); // apart: a brigade is only a command link
+    const br = topOf(w, u[0]!)!; expect(br.ech).toBe(3); expect(br.units.length).toBe(8); expect(br.subs.sort()).toEqual([b1.id, b2.id].sort());
+    expect(topOf(w, u[6]!)!.id).toBe(br.id); expect(formOf(w, u[0]!)!.ech).toBe(1);
+    expect(snapshot(w, 0).forms.find((f) => f.ech === 3)!.left).toBe(0);
+    // an order to one unit goes to all eight, at the pace of the slowest
+    enqueue(w, { type: 'moveTo', unit: u[0]!, node: 1 }); step(w); expect([0, 1, 2, 3, 4, 5, 6, 7].every((k) => (w.dest[u[k]!] as number) === 1 || (w.routes[u[k]!] !== undefined && w.routes[u[k]!] !== null))).toBe(true);
+    enqueue(w, { type: 'split', owner: 0, form: br.id }); step(w); expect(topOf(w, u[0]!)!.ech).toBe(2); expect(w.forms.get(b1.id)!.parent).toBe(0);
+  });
+  it('a company cannot join a brigade, and a refusal is shown', () => {
+    const w = world(); const u = [0, 1, 2, 3].map(() => spawn(w, INF));
+    enqueue(w, { type: 'group', owner: 0, units: [u[0]!, u[1]!], ech: 3 }); step(w);
+    expect(w.forms.size).toBe(0); expect(snapshot(w, 0).refused.length).toBeGreaterThan(0);
   });
   it('forms a battalion at a place from idle units of one kind and counts the companies', () => {
     const w = world(); [0, 1, 2, 3].forEach(() => spawn(w, INF)); spawn(w, ARM);
     enqueue(w, { type: 'formBattalion', owner: 0, node: 0 }); step(w);
     const b = [...w.forms.values()].find((f) => f.ech === 2)!; expect(b.units.length).toBe(4); expect(b.mixed).toBe(false);
     expect(snapshot(w, 0).forms.some((f) => f.ech === 2 && f.left > 0)).toBe(true);
-    expect(CAPS[2]![0]).toBe(3);
+    expect(CAPS[2]![0]).toBe(2);
   });
   it('renames, and dissolves when members die, and saves and loads', () => {
     const w = world(); const a = spawn(w, INF), b = spawn(w, INF), c = spawn(w, INF);
