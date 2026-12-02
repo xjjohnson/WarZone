@@ -55,6 +55,11 @@ export const KINDS = [
   { name: 'HQ unit', kmh: 60, sight: 3000, cat: 'logistics', decoy: false, rangeKm: 500 },
   { name: 'Radio relay', kmh: 60, sight: 2000, cat: 'logistics', decoy: false, rangeKm: 500 },
   { name: 'EW team', kmh: 60, sight: 4000, cat: 'recon', decoy: false, rangeKm: 500 },
+  { name: 'Anti-tank team', kmh: 5, sight: 2000, cat: 'infantry', decoy: false, rangeKm: Infinity },
+  { name: 'Mortar team', kmh: 5, sight: 2000, cat: 'infantry', decoy: false, rangeKm: Infinity },
+  { name: 'Towed howitzer', kmh: 25, sight: 2000, cat: 'armour', decoy: false, rangeKm: 300 },
+  { name: 'MANPADS team', kmh: 5, sight: 3000, cat: 'infantry', decoy: false, rangeKm: Infinity },
+  { name: 'Mobile AA gun', kmh: 45, sight: 5000, cat: 'defence', decoy: false, rangeKm: 300 },
 ] as const;
 export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence', 'naval', 'missile'] as const;
 
@@ -67,6 +72,8 @@ export interface SeaNav {
   route(x0: number, y0: number, x1: number, y1: number): [number, number][] | null;
 }
 export const PATROL_BOAT = 10, DESTROYER = 11, SUBMARINE = 12, SPECIAL_FORCES = 17, SENSOR_TEAM = 18;
+/** Troops on foot (they cross open ground at foot speed and board transports as one slot). */
+export const isFoot = (kind: number): boolean => kind === 2 || kind === SPECIAL_FORCES || kind === 22 || kind === 23 || kind === 25;
 export const isShip = (kind: number): boolean => kind >= PATROL_BOAT && kind <= SUBMARINE;
 /** Ports reach water from up to this far inland. */
 export const PORT_REACH_M = 20000;

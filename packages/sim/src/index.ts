@@ -5,7 +5,7 @@ export type { Rng } from './rng.js';
 export { immobile, TICK_SECONDS, OFFROAD_K, canManeuver, createWorld, enqueue, step, applyCommands, hashWorld, snapshot, attachNav, unitPos } from './world.js';
 export { sense, contactsOf, DETECTED, CLASSIFIED, IDENTIFIED, SENSE_EVERY, FORGET_TICKS, STILL_SIGNATURE } from './sense.js';
 export type { Contact } from './sense.js';
-export { KINDS, CATS, AIR, isAir, groundNear, MISSILE, GROUND_RADAR, AWACS, TRANSPORT_HELI, TRANSPORT_AIR, SPECIAL_FORCES, SENSOR_TEAM, FIGHTER, BOMBER, SAM, PATROL_BOAT, DESTROYER, SUBMARINE, isShip, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
+export { KINDS, CATS, AIR, isAir, groundNear, MISSILE, GROUND_RADAR, AWACS, TRANSPORT_HELI, TRANSPORT_AIR, SPECIAL_FORCES, SENSOR_TEAM, FIGHTER, BOMBER, SAM, PATROL_BOAT, DESTROYER, SUBMARINE, isShip, isFoot, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
 export type { Nav, SeaNav } from './nav.js';
 export type { World } from './world.js';
 export { ENV_NAMES, ENV_RELIEF, envClass, envAt, XC_VEHICLE, XC_FOOT, LIFT_PER_M, LIFT_MAX } from './env.js';
@@ -65,4 +65,5 @@ export { AWAY_CAPS_H, AWAY_CAP_DEFAULT_H, TICKS_PER_HOUR, awayTicks, catchUp, al
 
 export { GAME_MODES, CHAPTERS, TUNED, GUIDED, GREAT_STATES, planNations, startScenario, scenarioTick, scnView, progressOf, streakDays, provokedNow, chronicleLine, chronicleText, hasMilestone } from './scenario.js';
 export type { ModeDef, Chapter, Milestone, Scn, ScnView, ScenarioCfg } from './scenario.js';
+export { AT_TEAM, MORTAR, HOWITZER, MANPADS, AA_GUN, VS, vsMul, INDIRECT, SHORT_AA, HARD_SHARE, indirectFire, groundAA } from './arms.js';
 export { AIR_K, AIR_REACH_M, STRIKE_M, BLIND_SHARE, HELI_VULN, SITE_AA_DAMAGE, SITE_AA_M, targetClass, airWar } from './airwar.js';

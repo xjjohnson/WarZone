@@ -1,0 +1,60 @@
+// Wave 1 ground arms (build plan chunk 2): the anti-tank team, mortar, towed howitzer, short-range anti-air teams and
+// the mobile anti-air gun. Numbers are rough on purpose and live in these tables so they are easy to tune.
+//  - VS multiplies a unit's direct-fire attack against Soft and Hard targets (the Soft/Hard class table).
+//  - INDIRECT units fire from beyond sight, but only at targets their side holds a fresh, classified contact on (a spotter).
+//  - SHORT_AA units shoot aircraft that are low and close, on a fresh contact (a radar, a recon unit, a nearby friend).
+import { RATE, ENGAGE_EVERY, DEF, dugIn, alive, broken } from './combat.js';
+import { contactsOf, CLASSIFIED } from './sense.js';
+import { isAir } from './nav.js';
+import { isOut, WEAPONS } from './systems.js';
+import { ammoAttack, AMMO_PER_SWEEP } from './supply.js';
+import { defMul } from './modules.js';
+import { lose, targetClass, airVuln } from './airwar.js';
+import type { World } from './world.js';
+
+export const AT_TEAM = 22, MORTAR = 23, HOWITZER = 24, MANPADS = 25, AA_GUN = 26;
+
+/** Direct-fire multipliers [vs Soft, vs Hard] by attacker kind; kinds not listed use [1, 1]. */
+export const VS: Record<number, [number, number]> = { [AT_TEAM]: [0.4, 6] };
+export const vsMul = (attacker: number, target: number): number => (VS[attacker]?.[targetClass(target) === 1 ? 1 : 0] ?? 1);
+
+/** Indirect fire: reach in metres and attack points; an armoured target takes only HARD_SHARE of it. */
+export const INDIRECT: Record<number, { range: number; atk: number }> = { [MORTAR]: { range: 5000, atk: 0.9 }, [HOWITZER]: { range: 25000, atk: 1.4 } };
+export const HARD_SHARE = 0.5;
+/** Short-range anti-air: reach and the highest altitude (metres above sea level) it can hit, and strength taken off per sweep. */
+export const SHORT_AA: Record<number, { range: number; ceiling: number; dmg: number }> = { [MANPADS]: { range: 4000, ceiling: 3500, dmg: 4 }, [AA_GUN]: { range: 5000, ceiling: 4500, dmg: 7 } };
+
+const ready = (w: World, u: number): boolean => alive(w, u) && !broken(w, u) && (w.carrier[u] as number) < 0 && !isOut(w, u, WEAPONS) && (w.ammo[u] as number) > 0;
+
+export function indirectFire(w: World): void {
+  for (let a = 0; a < w.count; a++) {
+    const spec = INDIRECT[w.kind[a] as number]; if (!spec || !ready(w, a)) continue;
+    const ax = w.x[a] as number, ay = w.y[a] as number, owner = w.owner[a] as number;
+    let best = -1, bestDmg = 0;
+    for (const c of contactsOf(w, owner).values()) {
+      const u = c.unit, k = w.kind[u] as number;
+      if (!alive(w, u) || w.owner[u] === owner || c.level < CLASSIFIED || w.tick - c.t > ENGAGE_EVERY + 1 || isAir(k) || (w.carrier[u] as number) >= 0) continue;
+      if (Math.hypot((w.x[u] as number) - ax, (w.y[u] as number) - ay) > spec.range) continue;
+      const dmg = (targetClass(k) === 1 ? HARD_SHARE : 1) / ((DEF[k] as number) * dugIn(w, u) * defMul(w, u));
+      if (dmg > bestDmg) { best = u; bestDmg = dmg; }
+    }
+    if (best < 0) continue;
+    lose(w, best, RATE * ENGAGE_EVERY * spec.atk * bestDmg * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number), 'destroyed');
+    w.ammo[a] = Math.max(0, (w.ammo[a] as number) - AMMO_PER_SWEEP * 2);
+  }
+}
+
+export function groundAA(w: World): void {
+  for (let a = 0; a < w.count; a++) {
+    const spec = SHORT_AA[w.kind[a] as number]; if (!spec || !ready(w, a)) continue;
+    const ax = w.x[a] as number, ay = w.y[a] as number;
+    for (const c of contactsOf(w, w.owner[a] as number).values()) {
+      const u = c.unit;
+      if (!alive(w, u) || !isAir(w.kind[u] as number) || (w.alt[u] as number) <= 0 || (w.alt[u] as number) > spec.ceiling || w.tick - c.t > ENGAGE_EVERY + 1) continue;
+      if (Math.hypot((w.x[u] as number) - ax, (w.y[u] as number) - ay) > spec.range) continue;
+      lose(w, u, spec.dmg * airVuln(w.kind[u] as number) * ((w.str[a] as number) / 100), 'shot down');
+      w.ammo[a] = Math.max(0, (w.ammo[a] as number) - AMMO_PER_SWEEP);
+      break; // one target a sweep
+    }
+  }
+}

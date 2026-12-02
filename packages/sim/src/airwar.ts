@@ -33,7 +33,7 @@ export const airVuln = (kind: number): number => (kind === TRANSPORT_HELI ? HELI
 
 const armed = (kind: number): boolean => kind === FIGHTER || kind === BOMBER;
 
-function lose(w: World, u: number, by: number, reason: 'destroyed' | 'shot down'): void {
+export function lose(w: World, u: number, by: number, reason: 'destroyed' | 'shot down'): void {
   const was = alive(w, u);
   w.str[u] = Math.max(0, (w.str[u] as number) - by);
   if (!isAir(w.kind[u] as number)) w.mor[u] = Math.max(0, (w.mor[u] as number) - by * 0.9);

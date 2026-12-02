@@ -366,6 +366,8 @@ How the game uses it:
 | A08 | Self-propelled howitzer | 18/7/0/0 | 80 | 40 | 35 | 3 | 4.0 | 45 | 2 | shoot and scoot |
 | A09 | Rocket artillery (MLRS) | 24/8/0/0 | 60 | 45 | 70 | 3 | 6.0 | 55 | 3 | large siege factor |
 
+**Built (build plan chunk 2, wave 1, `packages/sim/src/arms.ts`).** Five new kinds after index 21: Anti-tank team (22, about 6M, hits armour six times as hard and soft targets at 0.4), Mortar team (23, 5M, indirect 5 km), Towed howitzer (24, 15M, indirect 25 km), MANPADS team (25, 4M, shoots aircraft below 3,500 m within 4 km) and Mobile AA gun (26, 18M, below 4,500 m within 5 km; unlocked by Air defence). Indirect fire needs a fresh classified contact (a spotter) and does half damage against armour; direct fire between kinds uses a Soft/Hard multiplier table (`VS`). The Mobile radar waits for the sensors thread.
+
 ### 8.2 Air defence, radar and electronic warfare
 
 | ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
