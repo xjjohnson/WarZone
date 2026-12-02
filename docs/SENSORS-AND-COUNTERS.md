@@ -1,6 +1,6 @@
 # Sensors, detection and counters (design, 2026-12-02)
 
-Status: **proposal for Justin's review.** Design only, no game code yet. It extends DESIGN-V2 sections 6.1 to 6.5, 8.0 and 8.2. Everything marked *Built* was checked against the code on `main` (commit 43efec0). Numbers are Claude's defaults, easy to change before build.
+Status: **decided 2026-12-02 (Justin answered the five questions, see section 12) and being built chunk by chunk.** Section 12 lists what changed from the first draft; where it conflicts with earlier sections, section 12 wins. It extends DESIGN-V2 sections 6.1 to 6.5, 8.0 and 8.2. Everything marked *Built* was checked against the code on `main` (commit 43efec0). Numbers are Claude's defaults, easy to change before build.
 
 Justin's asks (2026-12-02): tap a visible enemy to see details and where it is headed; different sensors reveal different things (a basic radar says "something is there", an upgraded one says what); ground radar stations, a few aircraft radars, and a radar you can drive around; the AWACS should see aircraft and people; every unit should have a counter. He also could not fit equipment on a unit (a bug, handled in the bugs thread).
 
@@ -246,3 +246,13 @@ Coordination: the vehicle and building reference list thread should list the Mob
 - Jammer inside a radar's range halves its reach; leaving the radius restores it.
 - Track: two sightings give heading within 10 degrees; destination named only when it lines up with a place; AI snapshot never contains ground truth.
 - Silent radar cannot be targeted by anti-radar strike; Normal can.
+
+## 12. Justin's answers (2026-12-02) and what they change
+
+1. **AWACS** sees aircraft, ships and the heavier ground units (trucks, armour, SAM and radar sites when moving; group size 3 or more in the awareness table), and not foot patrols, special forces, recon teams or other people. Those are left to vehicles and other platforms. Replaces the foot-patrol rule in sections 2, 4 and 11.
+2. **Both radars stay.** The fixed Ground radar (kind 14) stays as it is, and the **Mobile radar is a new unit** alongside it, not a replacement.
+3. **Radar can identify ground units at close range.** Detail comes in at about 30 percent of the detection range. Upgrades grow both the detection range and the identification range. Justin's example numbers: detect out to 100, identify at about 30, range upgradable to 250 or 500 (the numbers are examples). Built as: Identified share of range 20 / 30 / 40 percent for radar levels 1 / 2 / 3 (30 at the base), Classified share 50 / 60 / 70 percent; research and antenna raise range, so identification grows with it; two new upgrade steps push radar posts past 80 km toward 250 km (later 500 for airborne). A decoy column shows as the thing it copies even to a radar that identifies it; only recon, a drone or a spy exposes it. This replaces "radar never identifies ground units" in sections 3 and 8.
+4. **Anti-radar strike: yes, and it has counters.** The radar's answers: switch it off (Silent) when jets approach, a Decoy emitter beside it draws the strike, SAM and point-defence cover shoots the weapon down, the Mobile radar can pack up and move (shoot and scoot), and a hardened radar site (bunker structure) takes half damage.
+5. **Night and weather:** later.
+
+Vehicle answers that touch this doc: ships may strike land in range; the vehicle chart is being reviewed by Justin.
