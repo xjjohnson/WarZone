@@ -3,7 +3,7 @@ import type { Command, Snapshot, Industry } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
 import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
 import type { Place } from './places.js';
-import { type Formation, group, groupWhy, merge, rename, split, formBattalion, expandOrders, formTick } from './formations.js';
+import { type Formation, group, groupWhy, merge, assign, rename, split, formBattalion, expandOrders, formTick } from './formations.js';
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
 import { promote, claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE, requiredOf, presenceOf, NEAR_M } from './places.js';
@@ -262,7 +262,8 @@ export function applyCommands(w: World): void {
     if (c.type === 'group') { if (!groupWhy(w, c.owner, c.units, c.ech)) group(w, c.owner, c.units, c.ech, c.name ?? ''); continue; }
     if (c.type === 'rename') { rename(w, c.owner, c.form, c.name); continue; }
     if (c.type === 'split') { split(w, c.owner, c.form); continue; }
-    if (c.type === 'merge') { merge(w, c.owner, c.a, c.b); continue; }
+    if (c.type === 'merge') { const why = merge(w, c.owner, c.a, c.b); if (why) refuse(w, c.owner, why); continue; }
+    if (c.type === 'assign') { const why = assign(w, c.owner, c.unit, c.to); if (why) refuse(w, c.owner, why); continue; }
     if (c.type === 'formBattalion') { formBattalion(w, c.owner, c.node); continue; }
     if (c.type === 'peace') { w.peaceUntil = Math.max(0, Math.round(c.hours * 600)); continue; }
     if (c.type === 'propose') { proposeTo(w, c.owner, c.to, c.kind); continue; }

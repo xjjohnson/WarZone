@@ -1460,19 +1460,19 @@ function addTargets(s: Snapshot, i: number): { f: Form; km: number; unit: number
   return out.sort((a, b) => a.km - b.km).slice(0, 8);
 }
 /** A loose unit joining a company: now if they share a spot, else it walks there and joins on arrival (checked on each snapshot). */
-const joins: { unit: number; target: number; node: number; t: number }[] = [];
-function joinCompany(a: number, b: number): void {
+const joins: { unit: number; target: number; node: number; t: number; assign: boolean }[] = [];
+function joinCompany(a: number, b: number, assign = false): void {
   const s = snap; if (!s) return; const ia = s.id.indexOf(a), ib = s.id.indexOf(b); if (ia < 0 || ib < 0) return;
   const nb = s.node[ib] as number;
-  if (s.node[ia] === nb && nb >= 0 && s.state[ia] === 0) { post({ kind: 'command', command: { type: 'merge', owner: 0, a, b } }); toast('Joining the company; it regroups for a while.'); return; }
+  if (s.node[ia] === nb && nb >= 0 && s.state[ia] === 0) { post({ kind: 'command', command: assign ? { type: 'assign', owner: 0, unit: a, to: b } : { type: 'merge', owner: 0, a, b } }); toast('Joining the company; it regroups for a while.'); return; }
   if (nb < 0 || s.state[ib] === 1) { toast('That company is on the move. Wait until it stops, then add the unit.'); return; }
-  post({ kind: 'command', command: { type: 'moveTo', unit: a, node: nb } }); joins.push({ unit: a, target: b, node: nb, t: s.tick }); toast(`It heads to ${placeName(nb) || 'the company'} and joins on arrival.`);
+  post({ kind: 'command', command: { type: 'moveTo', unit: a, node: nb } }); joins.push({ unit: a, target: b, node: nb, t: s.tick, assign }); toast(`It heads to ${placeName(nb) || 'the company'} and joins on arrival.`);
 }
 function joinTick(s: Snapshot): void {
   for (let k = joins.length - 1; k >= 0; k--) {
-    const j = joins[k] as { unit: number; target: number; node: number; t: number }, ia = s.id.indexOf(j.unit), ib = s.id.indexOf(j.target);
+    const j = joins[k] as { unit: number; target: number; node: number; t: number; assign: boolean }, ia = s.id.indexOf(j.unit), ib = s.id.indexOf(j.target);
     if (ia < 0 || ib < 0) { joins.splice(k, 1); continue; }
-    if (s.node[ia] === s.node[ib] && (s.node[ia] as number) >= 0 && s.state[ia] === 0) { joins.splice(k, 1); post({ kind: 'command', command: { type: 'merge', owner: 0, a: j.unit, b: j.target } }); toast('Arrived: joining the company.'); }
+    if (s.node[ia] === s.node[ib] && (s.node[ia] as number) >= 0 && s.state[ia] === 0) { joins.splice(k, 1); post({ kind: 'command', command: j.assign ? { type: 'assign', owner: 0, unit: j.unit, to: j.target } : { type: 'merge', owner: 0, a: j.unit, b: j.target } }); toast('Arrived: joining the company.'); }
     else if (s.tick - j.t > 6000) joins.splice(k, 1);
   }
 }
@@ -1825,7 +1825,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { di
 // ---------- the Hub (Phase 6.2): Nations, Intel, Money, Build, Market ----------
 let hubOpen = false, hubTab: HubTab = 'nations', hubNation = -1, hubPlace = -1, hubDepot = 0, hubHtmlLast = '', hubTouch = 0;
 const hubUi = hubUi0();
-const hubCtx = (): HubCtx => ({ s: snap as Snapshot, states: stateNames(), placeName, tier: placeTierOf, hour: 600, depot: hubDepot, ui: hubUi });
+const hubCtx = (): HubCtx => ({ unitName: (i) => unitLabel(snap as Snapshot, i), formName, s: snap as Snapshot, states: stateNames(), placeName, tier: placeTierOf, hour: 600, depot: hubDepot, ui: hubUi });
 function renderHub(force = false): void {
   if (!snap) return;
   const el = $('hub');
@@ -1857,6 +1857,9 @@ $('hub').addEventListener('click', (e) => {
   const [kind, a, b] = (h.dataset['h'] as string).split(':') as [string, string | undefined, string | undefined];
   if (kind === 'close') closeHub();
   else if (kind === 'chron') chronicleOut(a === 'save');
+  else if (kind === 'orgpick') { hubUi.orgPick = Number(a); renderHub(true); }
+  else if (kind === 'orgout') { if (hubUi.orgPick >= 0) { send({ type: 'assign', owner: 0, unit: hubUi.orgPick, to: -1 }); hubUi.orgPick = -1; again(); } }
+  else if (kind === 'orgto') { if (hubUi.orgPick >= 0) { joinCompany(hubUi.orgPick, Number(a), true); hubUi.orgPick = -1; again(); } }
   else if (kind === 'nation') { hubNation = Number(a); renderHub(true); }
   else if (kind === 'back') { hubNation = -1; hubPlace = -1; renderHub(true); }
   else if (kind === 'tax') { const r = TAX_RATES[Number(a)]; if (r !== undefined) { send({ type: 'taxRate', owner: 0, rate: r }); again(); } }

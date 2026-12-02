@@ -92,4 +92,20 @@ describe('formations', () => {
     const w2 = fromSave(decodeSave(encodeSave(toSave(w)))); expect(w2.forms.get(id)!.name).toBe('Alpha bCo'); expect(w2.formNext).toBe(w.formNext);
     w.str[b] = 0; w.str[c] = 0; run(w, 12); expect(w.forms.size).toBe(0);
   });
+  it('Organise moves a unit between companies, keeps the rules and undoes a refused move', () => {
+    const w = world(); const u = [0, 1, 2, 3, 4].map(() => spawn(w, INF));
+    enqueue(w, { type: 'group', owner: 0, units: [u[0]!, u[1]!, u[2]!], ech: 1 }); step(w);
+    enqueue(w, { type: 'group', owner: 0, units: [u[3]!, u[4]!], ech: 1 }); step(w); run(w, 310);
+    enqueue(w, { type: 'assign', owner: 0, unit: u[2]!, to: u[3]! }); step(w);
+    expect(formOf(w, u[3]!)!.units.length).toBe(3); expect(formOf(w, u[0]!)!.units.length).toBe(2);
+    run(w, 310);
+    enqueue(w, { type: 'assign', owner: 0, unit: u[1]!, to: -1 }); step(w); // company of 2 loses one: dissolved
+    expect(formOf(w, u[0]!)).toBeUndefined(); expect(formOf(w, u[1]!)).toBeUndefined();
+    const before = w.forms.size;
+    enqueue(w, { type: 'assign', owner: 0, unit: u[0]!, to: u[3]! }); step(w); // joins the 3rd: 4 units, allowed
+    expect(formOf(w, u[3]!)!.units.length).toBe(4); run(w, 310);
+    enqueue(w, { type: 'assign', owner: 0, unit: u[1]!, to: u[3]! }); step(w); // full: refused, nothing changes
+    expect(formOf(w, u[3]!)!.units.length).toBe(4); expect(w.forms.size).toBe(before);
+    expect(snapshot(w, 0).refused.length).toBeGreaterThan(0);
+  });
 });
