@@ -49,6 +49,7 @@
 #where i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 1.5px solid #fff; }
 #card .hqrow { padding: 8px 0; border-top: 1px solid var(--line); }
 #card .hqpick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#card .blow:disabled, #card .msel:disabled { opacity: .4; border-style: dashed; }
 #card .pri { margin: 2px 0 6px; } #card .pri .blow { margin-top: 0; padding: 10px 14px; background: #b0302a; color: #fff; font-weight: 600; }
 
 #selall { position: absolute; right: 8px; bottom: calc(44px + env(safe-area-inset-bottom)); min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 1px solid #3a5272; background: #0b1424e6; color: #fff; font: inherit; font-size: .85rem; box-shadow: 0 2px 10px #0006; }
