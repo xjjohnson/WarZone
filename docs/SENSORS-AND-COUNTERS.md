@@ -144,18 +144,18 @@ Rows are what you may field against you; columns the answer. *Built* = actually 
 
 | Threat | Countered by | Status | Gap or fix |
 |---|---|---|---|
-| Infantry (foot patrol) | armour, artillery, any armed unit; anything at 500 m finds it | Partial | single attack number means no "infantry strong in towns, weak vs artillery". Fix with the class matrix (section 7) |
-| Armoured column | air strike, tank destroyers, anti-tank teams, artillery | **Gap** | no anti-tank, no air-to-ground damage in the sim. Needs S/H/A/N matrix, AT teams and tank destroyers (roster A04, A05) |
+| Infantry (foot patrol) | armour, artillery, any armed unit; anything at 500 m finds it | Built (wave 1) | single attack number means no "infantry strong in towns, weak vs artillery". Fix with the class matrix (section 7) |
+| Armoured column | air strike, tank destroyers, anti-tank teams, artillery | Built (wave 1 and air war: AT team x6 vs Hard, bombers on Strike, howitzer, `arms.test.ts`, `airwar.test.ts`) | no anti-tank, no air-to-ground damage in the sim. Needs S/H/A/N matrix, AT teams and tank destroyers (roster A04, A05) |
 | Truck column, supply | air interdiction, raids, blown bridges, engineers capturing it | Partial | roads and bridges can be blown; no strike on a convoy by aircraft yet |
-| Artillery (roster) | counter-battery radar, air strike, fast raid | **Gap** | add a counter-battery radar (a mobile radar mode that locates shooters) when artillery lands |
+| Artillery (roster) | counter-battery radar, air strike, fast raid | Partial (howitzer and mortar exist, strike and raid work; counter-battery radar still to do) | add a counter-battery radar (a mobile radar mode that locates shooters) when artillery lands |
 | Recon vehicle, scout | fighters, any armour, MANPADS | Partial | same matrix issue |
 | Decoy column | recon within 35 %, drone, spy | Built | add drone and spy |
 | Special forces (stealth) | Sensor team 8 km, recon 3 km, bump at 500 m | Built | |
 | Engineers (field works) | hostile ground unit within 1.5 km wrecks the work and captures the team | Built | |
 | HQ, radio relay, EW team | jam, kill, capture; cuts links | Built | HQ chain is a good target; fine |
-| Transport helicopter | fighters, SAM, MANPADS (roster D01) | Partial | SAM built, MANPADS and fighters-vs-helicopter not |
-| Fighter jet | SAM, other fighters | Partial | no air-to-air in the sim (`LOADOUTS.atk` unused) |
-| Bomber | SAM, fighters, fighter screens | Partial | same |
+| Transport helicopter | fighters, SAM, MANPADS (roster D01) | Built (helicopters take 1.5x from every anti-air source) | SAM built, MANPADS and fighters-vs-helicopter not |
+| Fighter jet | SAM, other fighters | Built (loadout attacks used by the air war) | no air-to-air in the sim (`LOADOUTS.atk` unused) |
+| Bomber | SAM, fighters, fighter screens | Built | same |
 | Cruise missile | SAM (a sweep or two kills it), Anti-drone kit (blast -50 %), Point defence (-60 %), fighters, anti-missile battery (roster D05) | Built (partial) | fighter intercept missing |
 | Drone (roster) | Anti-drone kit, SAM, MANPADS, jamming | Gap | no drone unit yet; jammer module should cut a drone's control link |
 | SAM battery | stand-off strike, anti-radar strike, EW then bomb, saturate with decoys | **Gap** | SAMs are unanswerable except by ground troops. Add the anti-radar strike (6.1) and let decoy emitters draw fire |
@@ -262,3 +262,4 @@ Vehicle answers that touch this doc: ships may strike land in range; the vehicle
 
 - **S1 (built)**: contact tracks, tap-for-details card. **S2 (built)**: resolution shares per sensor family, AWACS rules.
 - **S3 (built, 2026-12-02)**: Mobile radar is kind 27 beside the fixed Ground radar. Deployed state comes from standing still (`still` ticks): 15 game minutes (`DEPLOY_TICKS` 150) before the radar is on; any move order packs it at once (simpler than the 10 minute pack in section 6; a timed pack can follow). Packed or deploying it sees only by eye (5 km) and radiates nothing. Deployed: 50 km for aircraft, 40 percent of that (20 km) on the ground. Unlocked by Air defence research, builds at a Motor pool level 2, takes the Long-range antenna slot. Unit card says Setting up or Deployed.
+- **S4 (checked 2026-12-02)**: most of the class matrix already landed with the air war and wave 1 (`airwar.ts` Soft/Hard/Air/Naval loadout attacks, `arms.ts` VS table, short-range AA, indirect fire), so the table in 6.2 above was out of date and is corrected. What is still a real gap: anti-radar strike and SAM answers (S5), drones (S6), counter-battery radar, mines.
