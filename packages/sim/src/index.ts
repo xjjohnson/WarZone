@@ -52,3 +52,5 @@ export { PARADE_TICKS, PARADE_COST, PARADE_BOOST, PARADE_SEE_M, ALERT_NAMES } fr
 export { influenceOf, INFLUENCE_NAMES, UNION_AT, AID_STEPS } from './influence.js';
 export { NAP, TRADE, ALLIANCE, PEACE, TREATY_NAMES, OPINION_NAMES, REASONS, opinion, evalProposal, treatyOf, ALLIANCE_AFTER } from './ai/diplomacy.js';
 export { proposeTo, replyTo, breakTreaty, makePeace, N_TREATY, N_PEACE, N_BREAK } from './nations.js';
+
+export { POSTS, PHASES, DEFAULT_POSTS, garrisonMax, garrisonOf, postsOf, defenceAt, attackPower, normalisePosts, RESERVE_COST, RESERVE_POINTS, RELOCATE_COST, reserveWhy, relocateWhy, type AssaultView, type Assault } from './assault.js';

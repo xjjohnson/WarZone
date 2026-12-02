@@ -1,5 +1,5 @@
 import './city.css';
-import { STRUCTURES, NEEDS, KINDS, QUEUE_MAX, MOVE_COST, hosts, maxLevel, buildCost, buildHours, unitCost, buildWhyView, trainWhyView, trainHoursView, fitsView, type Industry, type Command } from '@frontline/sim';
+import { STRUCTURES, NEEDS, KINDS, QUEUE_MAX, MOVE_COST, hosts, maxLevel, buildCost, buildHours, unitCost, buildWhyView, trainWhyView, trainHoursView, fitsView, type Industry, type Command, type AssaultView, POSTS, PHASES, RESERVE_COST, RESERVE_POINTS } from '@frontline/sim';
 import { Art, footOf } from './art.js';
 import { CityScene, type CompoundView } from './scene.js';
 
@@ -7,7 +7,7 @@ import { CityScene, type CompoundView } from './scene.js';
 // around it: name banner, city switcher, build catalogue, radial menu on a tapped structure, collect bubbles, scaffold
 // timer, training sheet and Deploy. It reads only a snapshot-shaped state from its host and sends commands back, so the
 // same view runs on the map page (worker snapshots) and on the practice page (an in-page world).
-export interface CityState { funds: number; industry: Industry[]; done: readonly number[]; occupied(node: number): boolean }
+export interface CityState { funds: number; industry: Industry[]; done: readonly number[]; occupied(node: number): boolean; /** Assaults on your compounds (4B.7); missing on pages without a fight. */ assaults?: AssaultView[] }
 export interface CityHost {
   state(): CityState;
   tier(node: number): number;
@@ -21,7 +21,7 @@ export interface CityHost {
   onExit(): void;
   dark: boolean;
 }
-type Sheet = { kind: 'build' } | { kind: 'train'; s: number } | { kind: 'info'; s: number; n: number };
+type Sheet = { kind: 'build' } | { kind: 'defend' } | { kind: 'train'; s: number } | { kind: 'info'; s: number; n: number };
 const hm = (h: number): string => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${h < 10 ? h.toFixed(1) : Math.round(h)} h`);
 const defOf = (s: number): { name: string; cost: number; hours: number; why: string; produces: boolean; multi?: boolean; national?: boolean; soon?: boolean } => STRUCTURES[s] as never;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
@@ -36,7 +36,7 @@ export class CityView {
   private scene: CityScene;
   private canvas = el('canvas');
   private ui = el('div', 'cv-ui');
-  private nameEl = el('div', 'cv-name'); private fundsEl = el('button', 'cv-funds');
+  private alarm = el('div', 'cv-alarm'); private nameEl = el('div', 'cv-name'); private fundsEl = el('button', 'cv-funds');
   private sw = el('div', 'cv-sw'); private hintEl = el('div', 'cv-hint');
   private dock = el('div', 'cv-dock'); private sheetEl = el('div', 'cv-sheet'); private sheetTitle = el('b'); private body = el('div', 'cv-body');
   private rad = el('div', 'cv-rad'); private bubs = el('div'); private chip = el('div', 'cv-chip'); private pair = el('div', 'cv-pair');
@@ -69,7 +69,7 @@ export class CityView {
     this.ok.setAttribute('aria-label', 'Confirm'); this.no.setAttribute('aria-label', 'Cancel');
     this.ok.onclick = () => { this.scene.confirmGhost(); this.pair.hidden = true; this.refresh(); };
     this.no.onclick = () => { this.scene.endGhost(); this.pair.hidden = true; this.say('Cancelled.'); };
-    this.ui.append(top, this.sw, this.hintEl, this.bubs, this.chip, this.rad, this.pair, this.devBar, this.sheetEl, this.dock);
+    this.alarm.hidden = true; this.ui.append(top, this.alarm, this.sw, this.hintEl, this.bubs, this.chip, this.rad, this.pair, this.devBar, this.sheetEl, this.dock);
     this.root.append(this.canvas, this.ui);
     this.sheetEl.addEventListener('pointerdown', () => { this.touchUntil = performance.now() + 700; });
     this.sheetEl.addEventListener('click', (e) => this.sheetClick(e));
@@ -123,7 +123,9 @@ export class CityView {
     if (swHtml !== this.lastSw) { this.lastSw = swHtml; this.sw.innerHTML = swHtml; this.sw.onclick = (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-n]'); if (b) this.show(Number(b.dataset['n'])); }; }
     // dock
     const bank = i.lay.reduce((t, l) => t + (l[4] || 0), 0), units = this.host.unitsAt(this.node), q = i.queues.reduce((t, x) => t + x[1].length, 0);
-    const dock = `<button data-d="build"${this.sheet?.kind === 'build' ? ' class="on"' : ''}>Build<small>${i.building ? hm(i.building[1]) + ' left' : 'structures'}</small></button>`
+    const as = st.assaults?.find((a) => a.node === this.node);
+    if (as) { this.alarm.hidden = false; this.alarm.innerHTML = `<b>Base under assault</b> · ${PHASES[as.phase] ?? ''} · ${hm(as.hours)} to the phase end<small>Attack ${as.att} against ${as.def} at the ${POSTS[as.front]?.toLowerCase()}. Garrison ${as.gar} of ${as.garMax}.</small>`; } else this.alarm.hidden = true;
+    const dock = (as ? `<button data-d="defend" class="warn${this.sheet?.kind === 'defend' ? ' on' : ''}">Defend<small>emergency orders</small></button>` : '') + `<button data-d="build"${this.sheet?.kind === 'build' ? ' class="on"' : ''}>Build<small>${i.building ? hm(i.building[1]) + ' left' : 'structures'}</small></button>`
       + `<button data-d="train"${this.sheet?.kind === 'train' ? ' class="on"' : ''}>Units<small>${q ? q + ' in queue' : 'train'}</small></button>`
       + (bank >= 1 ? `<button data-d="collect">Collect<small>$${Math.floor(bank)}M</small></button>` : '')
       + `<button data-d="deploy" class="go">Deploy<small>${units ? units + ' at the gate' : 'to the map'}</small></button>`;
@@ -134,10 +136,24 @@ export class CityView {
   // ---------- dock and sheets ----------
   private dockClick(e: Event): void {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-d]'); if (!b) return; const d = b.dataset['d'];
-    if (d === 'build') this.openSheet(this.sheet?.kind === 'build' ? null : { kind: 'build' });
+    if (d === 'defend') this.openSheet(this.sheet?.kind === 'defend' ? null : { kind: 'defend' });
+    else if (d === 'build') this.openSheet(this.sheet?.kind === 'build' ? null : { kind: 'build' });
     else if (d === 'train') this.openSheet(this.sheet?.kind === 'train' ? null : { kind: 'train', s: -1 });
     else if (d === 'collect') { this.host.cmd({ type: 'collect', owner: 0, node: this.node }); this.say('Collected into the treasury.'); }
     else if (d === 'deploy') { const n = this.host.unitsAt(this.node); this.host.deploy(this.node); this.say(n ? `${n} unit${n === 1 ? '' : 's'} leave through the gate.` : 'The gate opens. Train units first to have something to send.'); this.exit(); }
+  }
+  /** Emergency orders (4B.7): garrison posts in steps of 10 %, two presets, and the reserve. */
+  private defendClick(dp: HTMLElement | null, dpre: HTMLElement | null, dres: HTMLElement | null): void {
+    const as = this.host.state().assaults?.find((a) => a.node === this.node); if (!as) return;
+    let s = [...as.posts];
+    if (dres) { this.host.cmd({ type: 'reserve', owner: 0, node: this.node }); this.say('The reserve is committed.'); this.lastSheet = ''; return; }
+    if (dpre) s = dpre.dataset['dpre'] === 'front' ? (as.front <= 1 ? [35, 35, 10, 10, 10] : s.map((_, k) => (k === as.front ? 60 : 10))) : [20, 20, 20, 20, 20];
+    else if (dp) {
+      const [ks, sign] = (dp.dataset['dp'] as string).split(':'), k = Number(ks), step = 10;
+      if (sign === '+') { let j = -1; s.forEach((v, q) => { if (q !== k && v > 0 && (j < 0 || v > (s[j] as number))) j = q; }); if (j >= 0) { const m = Math.min(step, s[j] as number); s[j] = (s[j] as number) - m; s[k] = (s[k] as number) + m; } }
+      else { const to = k === as.front ? s.findIndex((_, q) => q !== k) : as.front, m = Math.min(step, s[k] as number); s[k] = (s[k] as number) - m; s[to] = (s[to] as number) + m; }
+    }
+    this.host.cmd({ type: 'posts', owner: 0, node: this.node, shares: s }); this.lastSheet = '';
   }
   private openSheet(s: Sheet | null): void { this.sheet = s; this.sel = null; this.armed = ''; this.lastSheet = ''; this.scene.endGhost(); this.pair.hidden = true; this.refresh(); }
   private closeSheet(): void { if (this.sheet) { this.sheet = null; this.armed = ''; this.lastSheet = ''; this.refresh(); } }
@@ -145,7 +161,18 @@ export class CityView {
     const sh = this.sheet; this.sheetEl.classList.toggle('on', !!sh); if (!sh) return;
     if (performance.now() < this.touchUntil) return; // keep the buttons still under a finger
     const st = this.host.state(), tier = this.host.tier(this.node); let title = '', html = '';
-    if (sh.kind === 'build') {
+    if (sh.kind === 'defend') {
+      title = 'Emergency orders';
+      const as = st.assaults?.find((a) => a.node === this.node);
+      if (!as) html = '<p class="cv-note">The compound is not under assault. When it is, you can stand the garrison at the posts below and commit the reserve.</p>';
+      else {
+        const rows = POSTS.map((name, k) => `<div class="cv-row"><div><b>${name}${k === as.front ? ' <span class="cv-tag">under attack</span>' : ''}</b><small>${as.posts[k]} % · about ${(as.gar * (as.posts[k] as number) / 100).toFixed(1)} men</small></div><div class="cv-step"><button data-dp="${k}:-" aria-label="Fewer at ${name}">&minus;</button><button data-dp="${k}:+" aria-label="More at ${name}">+</button></div></div>`).join('');
+        const why = st.funds < RESERVE_COST ? `Needs $${RESERVE_COST}M` : '';
+        html = `<p class="cv-note">${PHASES[as.phase]} phase: the enemy attacks the <b>${POSTS[as.front]?.toLowerCase()}</b> with ${as.att}; the defence there is ${as.def}. It breaks through if its attack is still higher when the phase ends in ${hm(as.hours)}. ${as.fails ? `Thrown back ${as.fails} time${as.fails === 1 ? '' : 's'} so far.` : ''}</p>`
+          + `<h4>Garrison posts</h4>${rows}<div class="cv-acts"><button class="cv-act" data-dpre="front">Mass at the point of attack</button><button class="cv-act" data-dpre="even">Spread evenly</button><button class="cv-act" data-dres="1"${why ? ' disabled' : ''}>Commit the reserve: $${RESERVE_COST}M, +${RESERVE_POINTS} men${why ? ' (' + why + ')' : ''}</button></div>`
+          + '<p class="cv-note">The + button takes 10 % from the biggest other post; the minus button sends 10 % to the point of attack. Towers and bunkers near the gate add to the gate, others to the walls or defences, so where you built them matters.</p>';
+      }
+    } else if (sh.kind === 'build') {
       title = 'Build';
       const cards = hosts(tier).filter((s) => !defOf(s).national || i.cap).map((s) => {
         const d = defOf(s), lvl = i.levels[s] ?? 0, cap = maxLevel(tier, s), next = lvl + 1, why = this.why(i, s);
@@ -182,6 +209,8 @@ export class CityView {
   }
   private sheetClick(e: Event): void {
     const t = e.target as HTMLElement, i = this.ind(); if (!i) return;
+    const dp = t.closest<HTMLElement>('[data-dp]'), dpre = t.closest<HTMLElement>('[data-dpre]'), dres = t.closest<HTMLElement>('[data-dres]');
+    if (dp || dpre || dres) { this.defendClick(dp, dpre, dres); return; }
     const b = t.closest<HTMLElement>('[data-b]'), tr = t.closest<HTMLElement>('[data-t]'), c = t.closest<HTMLElement>('[data-c]'), u = t.closest<HTMLElement>('[data-u]'), go = t.closest<HTMLElement>('[data-go]'), mv = t.closest<HTMLElement>('[data-mv]'), dm = t.closest<HTMLElement>('[data-dm]');
     if (b) this.pickStructure(Number(b.dataset['b']));
     else if (tr) { this.host.cmd({ type: 'train', owner: 0, node: this.node, kind: Number(tr.dataset['t']) }); this.lastSheet = ''; this.say(`${KINDS[Number(tr.dataset['t'])]?.name} queued.`); }
