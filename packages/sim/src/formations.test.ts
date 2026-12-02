@@ -37,6 +37,24 @@ describe('formations', () => {
     enqueue(w, { type: 'moveTo', unit: a, node: 2 }); step(w);
     expect(w.dest[a]).toBe(2); expect(w.dest[b]).toBe(2);
   });
+  it('an order given while regrouping is kept and goes out by itself when the regroup ends (6.4)', () => {
+    const w = world(); const a = spawn(w, INF), b = spawn(w, INF);
+    enqueue(w, { type: 'group', owner: 0, units: [a, b], ech: 1 }); step(w);
+    enqueue(w, { type: 'moveTo', unit: a, node: 2 }); step(w);
+    expect(snapshot(w, 0).forms[0]!.pend).toBe(1); expect(w.dest[a]).toBe(-1);
+    run(w, 330); // 300 ticks regroup, then the next formation check sends it
+    expect(w.dest[a]).toBe(2); expect(w.dest[b]).toBe(2); expect(snapshot(w, 0).forms[0]!.pend).toBe(0);
+  });
+  it('a newer order replaces the waiting one and Stop cancels it (6.4)', () => {
+    const w = world(); const a = spawn(w, INF), b = spawn(w, INF);
+    enqueue(w, { type: 'group', owner: 0, units: [a, b], ech: 1 }); step(w);
+    enqueue(w, { type: 'moveTo', unit: a, node: 1 }); step(w); enqueue(w, { type: 'moveTo', unit: a, node: 2 }); step(w);
+    run(w, 330); expect(w.dest[a]).toBe(2);
+    const w2 = world(); const c = spawn(w2, INF), d = spawn(w2, INF);
+    enqueue(w2, { type: 'group', owner: 0, units: [c, d], ech: 1 }); step(w2);
+    enqueue(w2, { type: 'moveTo', unit: c, node: 2 }); step(w2); enqueue(w2, { type: 'stop', unit: c }); step(w2);
+    expect(snapshot(w2, 0).forms[0]!.pend).toBe(0); run(w2, 330); expect(w2.dest[c]).toBe(-1);
+  });
   it('marches at the slowest member’s pace and a mixed formation is slower and flagged', () => {
     const w = world(); const a = spawn(w, INF), b = spawn(w, ARM), c = spawn(w, TRUCK);
     enqueue(w, { type: 'group', owner: 0, units: [a, b], ech: 1 }); step(w);

@@ -198,7 +198,7 @@ export interface Snapshot {
   /** Counties (design 16.7): flat groups of [county id, top holder, its share in percent, your share in percent, mood toward you or -1]. */
   counties: number[];
   /** Your formations (design 7.1): companies and battalions with the ticks of regroup left. */
-  forms: { id: number; ech: number; ord: number; at: number; name: string; units: number[]; subs: number[]; parent: number; left: number; mixed: boolean }[];
+  forms: { id: number; ech: number; ord: number; at: number; name: string; units: number[]; subs: number[]; parent: number; left: number; mixed: boolean; pend: number }[];
   /** Field works you can see, flat groups of [id, owner, kind, x, y, state (0 building, 1 active), health, hours left x10]: all of yours, and enemy ones your eyes or radar reach. */
   works: number[];
   /** 4B.7: assaults on your own compounds, and the tick your capital fell (-1 when you have one). */

@@ -385,7 +385,7 @@ function tap(sx: number, sy: number): void {
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-let cardFor = -1, xcMode = false, moreOpen = false;
+let cardFor = -1, xcMode = false, moreOpen = false, detOpen = false, actsOpen = false;
 const picker = newPicker();
 function showCard(html: string, unit = -1, acts = ''): void {
   const c = $('card'); delete c.dataset['contact'];
@@ -399,7 +399,7 @@ function showCard(html: string, unit = -1, acts = ''): void {
   cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div><div class="acts">${acts}</div>`; c.hidden = false;
 }
 $('card').addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'); if (d) moreOpen = d.open; }, 0); return; }
+  if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'), t = $('card').querySelector<HTMLDetailsElement>('details.det'), m = $('card').querySelector<HTMLDetailsElement>('details.moreacts'); if (d) moreOpen = d.open; if (t) detOpen = t.open; if (m) actsOpen = m.open; }, 0); return; }
   { const nt = (e.target as HTMLElement).closest<HTMLElement>('[data-note]'); if (nt) { const n = inbox.notes.find((x) => x.id === Number(nt.dataset['note'])); if (n && n.x !== undefined && n.y !== undefined) { cam.cx = n.x; cam.cy = n.y; cam.scale = Math.max(cam.scale, coverScale * 6); clampCam(); dirty = true; } return; } }
   { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const loose = mates(snap, q).map((j) => snap!.id[j] as number).filter((id) => !smallFormOf(snap!, id)), ch = companyChunks(loose); if (!ch.length) { toast('Nothing loose to merge here: the others already belong to a company. Split one first, or drag a banner onto it.'); return; } for (const units of ch) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech: 1 } }); toast(ch.length > 1 ? `Merging ${loose.length} units into ${ch.length} companies.` : `Merging ${loose.length} units into a company.`); } return; } }
   { const ms = (e.target as HTMLElement).closest<HTMLElement>('[data-msel]'); if (ms) { multiAct(ms.dataset['msel'] as string); return; } }
@@ -426,6 +426,7 @@ $('card').addEventListener('click', (e) => {
   { const cr = (e.target as HTMLElement).closest<HTMLElement>('[data-crecon]'); if (cr && snap) { const [uid, cid] = (cr.dataset['crecon'] as string).split(':').map(Number) as [number, number], c = snap.contacts.find((x) => x.unit === cid), i = snap.id.indexOf(uid); if (c && i >= 0 && canManeuver(snap.kind[i] as number)) { post({ kind: 'command', command: { type: 'maneuver', unit: uid, x: c.x, y: c.y } }); toast(`${KINDS[snap.kind[i] as number]?.name ?? 'Your recon unit'} is heading for the contact. It sees about ${Math.round((KINDS[snap.kind[i] as number]?.sight ?? 0) / 1000)} km, so it has to get close to tell what it is.`); } else toast('That unit cannot leave the road.'); return; } }
   const eq = (e.target as HTMLElement).closest<HTMLElement>('[data-equip]');
   if (eq && snap) { equipFor = eq.dataset['equip'] === 'back' ? -1 : selUnit; const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
+  if ((e.target as HTMLElement).closest('[data-stop1]') && snap && selUnit >= 0) { post({ kind: 'command', command: { type: 'stop', unit: selUnit } }); toast('Stopped where it stands. A formation that is waiting to leave drops that order too.'); return; }
   const gt = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
   if (gt && snap) { const n = Number(gt.dataset['goto']); post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node: n } }); toast(`Heading for ${placeName(n) || 'the place'}. Open Equipment again when it arrives.`); return; }
   const ft = (e.target as HTMLElement).closest<HTMLElement>('[data-fit]');
@@ -1405,6 +1406,8 @@ const hmin = (s: number): string => hm(s / 3600);
 type Form = Snapshot['forms'][number];
 const smallFormOf = (s: Snapshot, id: number): Form | undefined => { let best: Form | undefined; for (const f of s.forms) if (f.units.includes(id) && (!best || f.ech < best.ech)) best = f; return best; };
 const topFormOf = (s: Snapshot, id: number): Form | undefined => { let f = smallFormOf(s, id); while (f && f.parent) f = s.forms.find((x) => x.id === f?.parent); return f; };
+/** A distinct name for one of your units, counting the units of its kind in order: "3rd Armoured column" (design 6.4). */
+function unitLabel(s: Snapshot, i: number): string { const k = s.kind[i] as number, o = s.owner[i] as number; let n = 1; for (let j = 0; j < i; j++) if (s.kind[j] === k && s.owner[j] === o) n++; return o === 0 ? `${ordinal(n)} ${KINDS[k]?.name ?? 'Unit'}` : (KINDS[k]?.name ?? 'Unit'); }
 const formName = (f: Form): string => f.name || `${ordinal(f.ord)} ${ECH_NAMES[f.ech]}, ${placeName(f.at)}`;
 const groupPick = new Set<number>();
 /** Split loose units into companies of 2 to 4 (balanced), so eight units make two companies of four and five make three and two. */
@@ -1422,18 +1425,18 @@ function mates(s: Snapshot, i: number): number[] {
   return out;
 }
 /** Group section of a unit card: its formation (rename, split) or the picker for making one. */
-function groupBits(s: Snapshot, i: number): { rows: string; why: string; acts: string } {
+function groupBits(s: Snapshot, i: number): { lead?: string; rows: string; why: string; acts: string } {
   if (s.owner[i] !== 0 || !isGround(s.kind[i] as number)) return { rows: '', why: '', acts: '' };
   const id = s.id[i] as number, f = topFormOf(s, id), small = smallFormOf(s, id);
   if (f) {
-    const regroup = f.left > 0 ? `Regrouping: ${hm((f.left * TICK_SECONDS) / 3600)} left, no orders until then. ` : '';
+    const regroup = f.left > 0 ? `Regrouping: ${hm((f.left * TICK_SECONDS) / 3600)} left.${f.pend ? ' The move you gave it leaves when that is over.' : ' An order you give now is kept and leaves when that is over.'} ` : '';
     const mix = f.mixed ? 'Mixed arms: it marches 10 % slower and fights 10 % weaker than a plain one. ' : f.ech === 2 ? 'A plain battalion fights 5 % better. ' : '';
     const parts = f.ech === 2 ? `${f.subs.length} ${f.subs.length === 1 ? 'company' : 'companies'}${f.units.length - f.subs.reduce((a, c) => a + (s.forms.find((x) => x.id === c)?.units.length ?? 0), 0) ? ' and loose units' : ''}` : `${f.units.length} units`;
-    return { rows: row(ECH_NAMES[f.ech] as string, formName(f)) + row('Made of', `${parts} (${f.units.length} units)`), why: `${regroup}${mix}An order to one goes to all, at the pace of the slowest. `, acts: `<button class="blow" data-rename="${f.id}">Rename</button> <button class="blow" data-split="${f.id}"${f.left > 0 ? ' disabled' : ''}>${f.ech === 2 ? 'Split into companies' : 'Split up'}</button>` + (small && small.id !== f.id ? ` <button class="blow" data-split="${small.id}"${small.left > 0 ? ' disabled' : ''}>Split ${ECH_NAMES[small.ech]?.toLowerCase()} up</button>` : '') };
+    return { lead: f.left > 0 ? (f.pend ? `Leaves in ${hm((f.left * TICK_SECONDS) / 3600)}` : `Regrouping, ${hm((f.left * TICK_SECONDS) / 3600)} left`) : '', rows: row(ECH_NAMES[f.ech] as string, formName(f)) + row('Made of', `${parts} (${f.units.length} units)`), why: `${regroup}${mix}An order to one goes to all, at the pace of the slowest. `, acts: `<button class="blow" data-rename="${f.id}">Rename</button> <button class="blow" data-split="${f.id}"${f.left > 0 ? ' disabled' : ''}>${f.ech === 2 ? 'Split into companies' : 'Split up'}</button>` + (small && small.id !== f.id ? ` <button class="blow" data-split="${small.id}"${small.left > 0 ? ' disabled' : ''}>Split ${ECH_NAMES[small.ech]?.toLowerCase()} up</button>` : '') };
   }
   const near = mates(s, i); if (near.length < 2) return { rows: '', why: 'To merge: hold on empty ground and drag a box around units, then tap Merge; they gather and join. ', acts: '' };
   if (!groupPick.size) groupPick.add(id);
-  const picks = near.map((j) => `<button class="blow${groupPick.has(s.id[j] as number) ? ' on' : ''}" data-gpick="${s.id[j]}">${KINDS[s.kind[j] as number]?.name}${smallFormOf(s, s.id[j] as number) ? ' ✓' : ''}</button>`).join(' ');
+  const picks = near.map((j) => `<button class="blow${groupPick.has(s.id[j] as number) ? ' on' : ''}" data-gpick="${s.id[j]}">${unitLabel(s, j)}${smallFormOf(s, s.id[j] as number) ? ' ✓' : ''}</button>`).join(' ');
   const n = [...groupPick].filter((u) => near.some((j) => s.id[j] === u)).length;
   return { rows: row('Here', `${near.length} units standing still (tap to pick: ${n} picked)`) , why: `To merge: tap Merge all, or pick units and Group. A company takes ${(CAPS[1] as number[])[0]} to ${(CAPS[1] as number[])[1]} units, a battalion ${(CAPS[2] as number[])[0]} to ${(CAPS[2] as number[])[1]} companies or units. Regrouping takes 30 minutes for a company and 90 for a battalion. `, acts: `<button class="msel" data-mergeall="1">Merge all ${near.length} here into a company</button><div>${picks}</div><button class="blow" data-group="1">Group as company</button> <button class="blow" data-group="2">Group as battalion</button> <button class="blow" data-formbat="${s.node[i]}">Form battalion here</button>` };
 }
@@ -1566,7 +1569,9 @@ function unitCard(i: number): void {
   const wkBtns = k === 5 ? WORK_KINDS.map((d, q) => `<button class="blow${workKind === q ? ' on' : ''}" data-wk="${q}" title="${d.why}">${workKind === q ? 'Tap a spot on your land' : d.name}: $${d.cost + DISPATCH_FEE}M, ${d.hours ? d.hours + ' h' : 'by damage'}</button> `).join('') : '';
   const xcBtn = wkBtns + (canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '');
   const tb = transportBits(snap, i), gb = groupBits(snap, i);
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><span class="k">${tb.status}${status} ${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + gb.acts + xcBtn + standBtn(snap, i) + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
+  const lead = snap.owner[i] === 0 && gb.lead ? `<span class="k"><b>${gb.lead}</b></span>` : '';
+  const more = tb.acts + gb.acts + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i);
+  showCard(`<h3>${unitLabel(snap, i)}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : `<button class="blow" data-stop1="1">Stop</button> ` + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
 }
 /** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
 // ---------- the enemy detail card (sensors S1) ----------
@@ -1648,6 +1653,7 @@ function unitTap(sx: number, sy: number, node: number): void {
       dirty = true; return;
     }
     post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node } });
+    { const fm = topFormOf(snap, snap.id[si] as number); if (fm && fm.left > 0) { showCard(`<h3>Order kept</h3><span class="k">${formName(fm)} is regrouping, ${hm((fm.left * TICK_SECONDS) / 3600)} left. It leaves for ${placeName(node) || 'that spot'} the moment that is over. Press Stop to cancel.</span>`); dirty = true; return; } }
     const r = from >= 0 ? findRoute(g, adj, from, node, new Set([...snap.blown, ...snap.closed])) : null;
     if (!r) showCard('<h3>No route</h3><span class="k">There is no open road to that place: a bridge may be blown, a pass closed by snow, or the place is on an island. The unit waits where it is (red ! on its marker).</span>');
     else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row(kind === 2 ? 'Marching time at 1:1' : 'Drive time at 1:1', hmin(secs))}</table><span class="k">${kind === 2 ? 'On foot at about 5 km/h without rest; a truck or helicopter carries foot troops much faster (Board on the unit card). ' : ''}Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
