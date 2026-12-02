@@ -40,6 +40,8 @@ export const TECHS: Tech[] = [
   { name: 'Multirole aircraft', branch: 1, tier: 3, cost: 150, req: 21, unlocks: [31], why: 'Unlocks multirole fighters.' },
   { name: 'Heavy armour', branch: 0, tier: 3, cost: 150, req: 1, unlocks: [34], why: 'Unlocks heavy tanks.' },
   { name: 'Long-range fires', branch: 0, tier: 3, cost: 150, unlocks: [35, 36], why: 'Unlocks self-propelled howitzers and rocket artillery.' },
+  { name: 'Surface escorts', branch: 2, tier: 3, cost: 150, req: 6, unlocks: [38], why: 'Unlocks frigates.' },
+  { name: 'Heavy surface ships', branch: 2, tier: 4, cost: 300, req: 25, unlocks: [39], why: 'Unlocks cruisers.' },
 ];
 /** Tech index that lets a radar post reach level 3. */
 export const PHASED_ARRAY = 15;
