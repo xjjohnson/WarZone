@@ -12,6 +12,19 @@ function seen(obsKind: number, tgtKind: number, d: number): ReturnType<typeof co
   return contactsOf(w, 0).get(1);
 }
 
+describe('AWACS', () => {
+  const AWACS = 15, FIGHTER = 7;
+  it('sees aircraft far off, moving ground units at a third of its range, never ones standing still', () => {
+    expect(seen(AWACS, FIGHTER, 200000)).toBeDefined();
+    expect(seen(AWACS, ARMOUR, 50000)).toBeUndefined(); // standing still
+    const w = createWorld(1);
+    enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: AWACS });
+    enqueue(w, { type: 'spawn', owner: 1, x: 40000, y: 0, kind: ARMOUR });
+    step(w);
+    expect(contactsOf(w, 0).get(1)).toBeUndefined();
+  });
+});
+
 describe('sensors and contacts', () => {
   // a recon vehicle sees 10 km; a unit standing still shows 60% of itself, so 6 km
   it('detects, classifies and identifies at the expected ranges', () => {

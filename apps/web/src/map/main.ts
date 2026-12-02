@@ -344,12 +344,14 @@ function zoomAt(sx: number, sy: number, f: number): void {
 
 // ---------- selection ----------
 function tap(sx: number, sy: number): void {
-  let bestN = -1, bd = 32;
+  let bestN = -1, bd = 44;
   // only what was drawn can be hit: below 4x every place shown last frame, above it also plain junctions (to place units)
+  // priority: a place within a generous reach (44 px) always beats a junction, however close the junction is
   const z = zoomF();
   if (dirty) draw();
   for (const p of drawnPlaces) { const d = Math.hypot(p.x - sx, p.y - sy); if (d < bd) { bd = d; bestN = p.i; } }
-  if (z >= 4) for (let i = 0; i < g.header.nodes; i++) {
+  if (bestN < 0) bd = 28;
+  if (bestN < 0 && z >= 4) for (let i = 0; i < g.header.nodes; i++) {
     if (g.nodeKind[i] !== NODE_KIND.junction) continue;
     const d = Math.hypot(X(g.nodeX[i] as number) - sx, Y(g.nodeY[i] as number) - sy);
     if (d < bd) { bd = d; bestN = i; }
@@ -398,7 +400,7 @@ function showCard(html: string, unit = -1, acts = ''): void {
 $('card').addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'); if (d) moreOpen = d.open; }, 0); return; }
   { const nt = (e.target as HTMLElement).closest<HTMLElement>('[data-note]'); if (nt) { const n = inbox.notes.find((x) => x.id === Number(nt.dataset['note'])); if (n && n.x !== undefined && n.y !== undefined) { cam.cx = n.x; cam.cy = n.y; cam.scale = Math.max(cam.scale, coverScale * 6); clampCam(); dirty = true; } return; } }
-  { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const ids = mates(snap, q).map((j) => snap!.id[j] as number).slice(0, (CAPS[1] as number[])[1]); post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech: 1 } }); toast(`Merging ${ids.length} units into a company.`); } return; } }
+  { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const loose = mates(snap, q).map((j) => snap!.id[j] as number).filter((id) => !smallFormOf(snap!, id)), ch = companyChunks(loose); if (!ch.length) { toast('Nothing loose to merge here: the others already belong to a company. Split one first, or drag a banner onto it.'); return; } for (const units of ch) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech: 1 } }); toast(ch.length > 1 ? `Merging ${loose.length} units into ${ch.length} companies.` : `Merging ${loose.length} units into a company.`); } return; } }
   { const ms = (e.target as HTMLElement).closest<HTMLElement>('[data-msel]'); if (ms) { multiAct(ms.dataset['msel'] as string); return; } }
   const rp = (e.target as HTMLElement).closest<HTMLElement>('[data-rep]');
   if (rp && snap) { const [st, dv] = (rp.dataset['rep'] as string).split(':').map(Number) as [number, number]; post({ kind: 'command', command: { type: 'reputation', nation: 0, state: st, value: Math.max(0, Math.min(100, repFor(snap, st) + dv)) } }); setTimeout(() => intelCard(st), 400); dirty = true; return; }
@@ -422,6 +424,8 @@ $('card').addEventListener('click', (e) => {
     if (rn && snap) { const f = snap.forms.find((x) => x.id === Number(rn.dataset['rename'])); const nm = f ? window.prompt('Name this formation (empty for the automatic name)', f.name || formName(f)) : null; if (f && nm !== null) post({ kind: 'command', command: { type: 'rename', owner: 0, form: f.id, name: nm === formName(f) ? '' : nm } }); return; } }
   const eq = (e.target as HTMLElement).closest<HTMLElement>('[data-equip]');
   if (eq && snap) { equipFor = eq.dataset['equip'] === 'back' ? -1 : selUnit; const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
+  const gt = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
+  if (gt && snap) { const n = Number(gt.dataset['goto']); post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node: n } }); toast(`Heading for ${placeName(n) || 'the place'}. Open Equipment again when it arrives.`); return; }
   const ft = (e.target as HTMLElement).closest<HTMLElement>('[data-fit]');
   if (ft && snap) { const [slot, mod] = (ft.dataset['fit'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'fit', unit: selUnit, slot: slot as number, module: mod as number } }); toast(mod ? `Fitting ${MODULES[mod as number]?.name.toLowerCase()}: ${MODULES[mod as number]?.hours} h. It stays put until done.` : `Removing it: ${REMOVE_HOURS} h, half the price back.`); equipFor = -1; return; }
   const ld = (e.target as HTMLElement).closest<HTMLElement>('[data-load]');
@@ -733,7 +737,7 @@ function countyRows(n: number): string {
   let mine = 0, mood = -1, top = -1, topPct = 0;
   for (let k = 0; k + 4 < snap.counties.length; k += 5) if (snap.counties[k] === c) { top = snap.counties[k + 1] as number; topPct = snap.counties[k + 2] as number; mine = snap.counties[k + 3] as number; mood = snap.counties[k + 4] as number; }
   const sees = mine > 50 ? 'you see every unit in it' : mine >= 25 ? 'you see blips of units in it' : 'it shows you nothing';
-  return row('County', cgrid.names[c - 1] ?? '?') + row('You hold', `${mine} % of it: ${sees}`) + (top >= 0 && top !== 0 ? row('Biggest holder', `${top === 0 ? 'You' : 'The enemy'}, ${topPct} %`) : '') + (mood >= 0 ? row('County mood of you', `${mood} / 100 (average of its towns)`) : '');
+  return row('County', cgrid.names[c - 1] ?? '?') + row('You hold', `${mine} % of it: ${sees}`) + (top >= 0 && top !== 0 ? row('Biggest holder', `${top === 0 ? 'You' : 'The enemy'}, ${topPct} %`) : '') + (mood >= 0 ? row('County mood of you', `${mood} / 100 (average of the towns here; it sets how locals treat you)`) : '');
 }
 function countyAtNode(n: number): number {
   if (!cgrid) return 0;
@@ -1020,7 +1024,8 @@ function placeCard(n: number): void {
   const name = placeName(n), owner = p ? p.owner : -1, myRep = p ? p.myRep : repFor(snap, st);
   const price = priceOf(t, pop, p ? p.integrity : 100, myRep);
   const why = saleWhy({ tier: t, owner, buyer: 0, buyerRep: myRep, holderRep: p ? p.holderRep : 100, funds: snap.funds, price, occ: p ? p.occ : 0 });
-  const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? 'You' : 'The enemy';
+  const sh = snap.holders.find((h) => h[0] === st), outpost = owner === 0 && sh !== undefined && sh[1] !== 0;
+  const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? (outpost ? `You (an outpost: the rest of ${g.header.states[st] as string} is held by the enemy)` : 'You') : 'The enemy';
   const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + countyRows(n) + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
     + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '')
     + row('Locals’ view of you', `${myRep} / 100`) + (p && owner !== 0 ? row('Their view of the holder', `${p.holderRep} / 100`) : '')
@@ -1190,6 +1195,17 @@ function fitSite(s: Snapshot, i: number): number {
   }
   return -1;
 }
+/** The nearest place of the right tier your nation holds, by straight line, to offer as a destination when a unit is too far to refit. */
+function nearestFitSite(s: Snapshot, i: number): number {
+  const x = s.pos[i * 2] as number, y = s.pos[i * 2 + 1] as number, o = s.owner[i] as number, ship = isShip(s.kind[i] as number);
+  let best = -1, bd = Infinity;
+  for (let k = 0; k + 5 < s.places.length; k += 6) {
+    const n = s.places[k] as number; if (s.places[k + 1] !== o) continue;
+    const t = placeTierOf(n); if (ship ? t !== PORT : t !== CORE && t !== MID && t !== BASE) continue;
+    const d = Math.hypot((g.nodeX[n] as number) - x, (g.nodeY[n] as number) - y); if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
 function atAirfield(s: Snapshot, i: number): boolean {
   const x = s.pos[i * 2] as number, y = s.pos[i * 2 + 1] as number;
   for (let n = 0; n < g.nodeKind.length; n++) if (g.nodeKind[n] === NODE_KIND.airfield && Math.abs((g.nodeX[n] as number) - x) <= AIRFIELD_M && Math.hypot((g.nodeX[n] as number) - x, (g.nodeY[n] as number) - y) <= AIRFIELD_M) return true;
@@ -1213,9 +1229,11 @@ function equipCard(i: number): void {
   const rows = fitted.map((id, q) => row(`Slot ${q + 1}`, id ? `${MODULES[id]?.name}, $${MODULES[id]?.upkeep}M a day` : 'Empty')).join('') + avail.map(({ m }) => row(m.name, `$${m.cost}M, ${m.hours} h, $${m.upkeep}M a day`)).join('');
   const whys = [...fitted.filter(Boolean).map((id) => `<b>${MODULES[id]?.name}</b> (fitted): ${MODULES[id]?.why}`), ...avail.map(({ m }) => `<b>${m.name}</b>: ${m.why}`)].join(' ');
   const can = !busy && site >= 0;
-  const acts = fitted.map((id, q) => (id ? ` <button class="blow" data-fit="${q}:0"${can ? '' : ' disabled'}>Remove ${MODULES[id]?.name} (+$${(MODULES[id]?.cost ?? 0) * REMOVE_REFUND}M)</button>` : '')).join('') +
+  const near = !busy && site < 0 ? nearestFitSite(s, i) : -1;
+  const lead = busy ? '' : site < 0 ? `<b>Cannot fit here.</b> ${isShip(k) ? 'Ships' : 'Units'} must be within ${FIT_M / 1000} km of a ${isShip(k) ? 'port' : 'city or military base'} you hold.${near >= 0 ? ` The nearest is ${placeName(near) || 'a place of yours'}, ${(Math.hypot((g.nodeX[near] as number) - (s.pos[i * 2] as number), (g.nodeY[near] as number) - (s.pos[i * 2 + 1] as number)) / 1000).toFixed(0)} km away.` : ' You hold none yet.'} ` : free < 0 ? '<b>Every slot is full.</b> Remove a module first. ' : '';
+  const acts = (near >= 0 && isGround(k) ? `<button class="blow" data-goto="${near}">Send to ${placeName(near) || 'the nearest place'} to fit</button> ` : '') + fitted.map((id, q) => (id ? ` <button class="blow" data-fit="${q}:0"${can ? '' : ' disabled'}>Remove ${MODULES[id]?.name} (+$${(MODULES[id]?.cost ?? 0) * REMOVE_REFUND}M)</button>` : '')).join('') +
     avail.map(({ m, id }) => ` <button class="blow" data-fit="${free}:${id}"${can && free >= 0 && funds >= m.cost ? '' : ' disabled'}>Fit ${m.name}</button>`).join('') + ' <button class="blow" data-equip="back">Back</button>';
-  showCard(`<h3>${name}: equipment</h3><table>${rows}${row('Treasury', `$${Math.round(funds).toLocaleString()}M`)}</table><span class="k">${n} slot${n > 1 ? 's' : ''}. ${where}${free < 0 ? ' Every slot is full: remove a module first.' : ''} ${whys}</span>`, s.id[i] as number, acts);
+  showCard(`<h3>${name}: equipment</h3><table>${rows}${row('Treasury', `$${Math.round(funds).toLocaleString()}M`)}</table><span class="k">${lead}${n} slot${n > 1 ? 's' : ''}. ${where}${free < 0 ? ' Every slot is full: remove a module first.' : ''} ${whys}</span>`, s.id[i] as number, acts);
 }
 
 // ---------- disabled systems (design 9.1) ----------
@@ -1383,6 +1401,13 @@ const smallFormOf = (s: Snapshot, id: number): Form | undefined => { let best: F
 const topFormOf = (s: Snapshot, id: number): Form | undefined => { let f = smallFormOf(s, id); while (f && f.parent) f = s.forms.find((x) => x.id === f?.parent); return f; };
 const formName = (f: Form): string => f.name || `${ordinal(f.ord)} ${ECH_NAMES[f.ech]}, ${placeName(f.at)}`;
 const groupPick = new Set<number>();
+/** Split loose units into companies of 2 to 4 (balanced), so eight units make two companies of four and five make three and two. */
+function companyChunks(ids: number[]): number[][] {
+  const max = (CAPS[1] as number[])[1] as number, n = ids.length; if (n < 2) return [];
+  const k = Math.ceil(n / max), out: number[][] = []; let at = 0;
+  for (let c = 0; c < k; c++) { const take = Math.floor(n / k) + (c < n % k ? 1 : 0); out.push(ids.slice(at, at + take)); at += take; }
+  return out;
+}
 /** Own ground units standing still at the same place as unit i. */
 function mates(s: Snapshot, i: number): number[] {
   const n = s.node[i] as number, out: number[] = [];
@@ -1450,11 +1475,12 @@ function dragMerge(a: number, b: number): void {
   const tn = s.node[ib] as number; post({ kind: 'command', command: { type: 'moveTo', unit: a, node: tn } }); gather = { ids: [a, b], ech: 1, node: tn }; toast(`${c.why} It heads to ${placeName(tn) || 'the other unit'} and merges on arrival.`);
 }
 /** Why the picked units cannot be grouped right now, in plain words (null when they can; a spread-out group is handled by gathering first). */
-function groupCheck(s: Snapshot, ids: number[], ech: number): { why: string | null; apart: boolean } {
+function groupCheck(s: Snapshot, ids: number[], ech: number, many = false): { why: string | null; apart: boolean } {
   const idx = ids.map((id) => s.id.indexOf(id)).filter((i) => i >= 0), caps = CAPS[ech] as number[];
   if (idx.some((i) => !isGround(s.kind[i] as number))) return { why: 'Only ground units form companies and battalions: pick foot, armour and trucks.', apart: false };
   if (ech === 1 && idx.length < (caps[0] as number)) return { why: `A company needs at least ${caps[0]} units; ${idx.length} picked.`, apart: false };
-  if (ech === 1 && idx.length > (caps[1] as number)) return { why: `A company takes at most ${caps[1]} units; ${idx.length} picked.`, apart: false };
+  if (ech === 1 && idx.some((i) => smallFormOf(s, s.id[i] as number))) return { why: 'Some of them already belong to a company. Split it first, or drag a banner onto it to add a unit.', apart: false };
+  if (ech === 1 && !many && idx.length > (caps[1] as number)) return { why: `A company takes at most ${caps[1]} units; ${idx.length} picked.`, apart: false };
   if (idx.some((i) => s.state[i] === 1)) return { why: 'Some of them are still on the move. Stop them, or wait until they arrive.', apart: false };
   const nodes = new Set(idx.map((i) => s.node[i] as number));
   if (nodes.size > 1 || nodes.has(-1)) { const a = idx[0] as number; let far = 0; for (const i of idx) far = Math.max(far, Math.hypot((s.pos[i * 2] as number) - (s.pos[a * 2] as number), (s.pos[i * 2 + 1] as number) - (s.pos[a * 2 + 1] as number))); return { why: `Not at the same place: up to ${(far / 1000).toFixed(1)} km apart.`, apart: true }; }
@@ -1463,8 +1489,9 @@ function groupCheck(s: Snapshot, ids: number[], ech: number): { why: string | nu
 /** Merge the selection: group at once if they share a spot, else send them to the primary unit's place and group on arrival. */
 function mergeSelection(ech: number): void {
   const s = snap as Snapshot, ids = pickedIds().filter((id) => { const q = s.id.indexOf(id); return q >= 0 && isGround(s.kind[q] as number); });
-  const c = groupCheck(s, ids, ech);
-  if (!c.why) { post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech } }); toast(`Merging ${ids.length} units into a ${ech === 1 ? 'company' : 'battalion'}.`); return; }
+  const many = ech === 1 && ids.length > ((CAPS[1] as number[])[1] as number);
+  const c = groupCheck(s, ids, ech, many);
+  if (!c.why) { if (many) { const ch = companyChunks(ids); for (const units of ch) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech } }); toast(`Merging ${ids.length} units into ${ch.length} companies.`); } else { post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech } }); toast(`Merging ${ids.length} units into a ${ech === 1 ? 'company' : 'battalion'}.`); } return; }
   if (!c.apart) { toast(c.why); return; }
   const pq = s.id.indexOf(selUnit), target = pq >= 0 && (s.node[pq] as number) >= 0 ? (s.node[pq] as number) : (s.node[s.id.indexOf(ids[0] as number)] as number);
   if (target < 0) { toast('Wait until the primary unit stands on a junction, then try again.'); return; }
@@ -1477,7 +1504,7 @@ function gatherTick(s: Snapshot): void {
   const gt = gather; if (!gt) return;
   const idx = gt.ids.map((id) => s.id.indexOf(id));
   if (idx.some((i) => i < 0 || s.owner[i] !== 0)) { gather = null; return; }
-  if (idx.every((i) => s.node[i] === gt.node && s.state[i] === 0)) { gather = null; post({ kind: 'command', command: { type: 'group', owner: 0, units: gt.ids, ech: gt.ech } }); toast(`Gathered: ${gt.ids.length} units merge into a ${gt.ech === 1 ? 'company' : 'battalion'}.`); }
+  if (idx.every((i) => s.node[i] === gt.node && s.state[i] === 0)) { gather = null; const parts = gt.ech === 1 ? companyChunks(gt.ids) : [gt.ids]; for (const units of parts) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech: gt.ech } }); toast(`Gathered: ${gt.ids.length} units merge into ${gt.ech === 1 ? (parts.length > 1 ? parts.length + ' companies' : 'a company') : 'a battalion'}.`); }
 }
 /** One order for the whole selection: each unit goes by its own kind (road, sail or fly). */
 function multiOrder(node: number): void {
