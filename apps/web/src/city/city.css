@@ -1,0 +1,20 @@
+:root { --bg: #f2efe6; --fg: #1b2330; --panel: #ffffffee; --edge: #c8c3b4; --accent: #1e6fd0; }
+@media (prefers-color-scheme: dark) { :root { --bg: #11161c; --fg: #e8edf2; --panel: #1b232cee; --edge: #34404c; --accent: #5aa2ff; } }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 14px "Barlow Semi Condensed", system-ui, sans-serif; }
+#cv { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#top { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 16px; right: 16px; display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 6px 10px; box-sizing: border-box; }
+#top #funds { margin-left: auto; font-variant-numeric: tabular-nums; }
+#top a { color: var(--accent); text-decoration: none; padding: 4px 6px; }
+#hint { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 48px); left: 16px; right: 16px; text-align: center; font-size: 13px; background: var(--panel); border-radius: 8px; padding: 4px 8px; pointer-events: none; box-sizing: border-box; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--edge); box-sizing: border-box; }
+#bar button { flex: 0 0 auto; min-width: 88px; min-height: 48px; border: 1px solid var(--edge); border-radius: 10px; background: transparent; color: inherit; font: inherit; padding: 4px 8px; }
+#bar button small { display: block; opacity: 0.7; }
+#bar button:disabled { opacity: 0.4; }
+#tools { position: fixed; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 6px; }
+#tools button { min-width: 56px; min-height: 40px; border-radius: 10px; border: 1px solid var(--edge); background: var(--panel); color: inherit; font: inherit; }
+#tools button.on { background: var(--accent); color: #fff; }
+#pair { position: fixed; display: flex; gap: 6px; transform: translate(-50%, -100%); }
+.hex { width: 52px; height: 58px; border: 0; color: #fff; font-size: 24px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.hex.ok { background: #2a9d5c; }
+.hex.no { background: #c0443d; }
+.hex:disabled { background: #7a7f85; }
