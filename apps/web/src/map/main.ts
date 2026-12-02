@@ -470,7 +470,7 @@ $('card').addEventListener('click', (e) => {
   const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
   const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
   if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selUnit = -1; selSet.clear(); addMode = false; xcMode = false; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
-$('counties').addEventListener('click', () => { showCounties = !showCounties; $('counties').classList.toggle('on', showCounties); dirty = true; });
+$('counties').addEventListener('click', () => { if (!cgrid) { toast('County shading needs the newest map pack, which is still building. It switches on by itself once the pack is published.'); return; } showCounties = !showCounties; $('counties').classList.toggle('on', showCounties); dirty = true; });
 $('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
   const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
@@ -617,6 +617,7 @@ function drawFog(s: Snapshot): void {
 // ---------- counties (design 16.7): shaded by who holds most of each county ----------
 const cgrid: CountyGrid | null = pack.counties ? decodeCounties(pack.counties) : null;
 let showCounties = true, cKey = '', cImg: HTMLCanvasElement | null = null;
+if (!cgrid) { const cb = $('counties') as HTMLButtonElement; cb.classList.remove('on'); cb.title = 'County shading needs the newest map pack, which is still building. It switches on by itself once the pack is published.'; showCounties = false; }
 const hexRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 /** One pixel per county cell: the colour of the biggest holder, stronger the larger its share (under a quarter stays clear). */
 function countyImage(s: Snapshot): HTMLCanvasElement | null {
