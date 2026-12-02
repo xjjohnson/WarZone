@@ -97,6 +97,7 @@ const copyPlace = (p: Place): Place => {
   if (p.rep) c.rep = { ...p.rep };
   if (p.b) c.b = [...p.b];
   if (p.bq) c.bq = { ...p.bq };
+  if (p.lay) c.lay = p.lay.map((i) => ({ ...i }));
   if (p.q) c.q = Object.fromEntries(Object.entries(p.q).map(([k, v]) => [k, v.map((j) => ({ ...j }))]));
   return c;
 };
