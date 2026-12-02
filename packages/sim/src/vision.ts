@@ -10,6 +10,7 @@ import { STEALTH } from './awareness.js';
 import { PLACE_LINK_INTEGRITY, RECEIVERS } from './comms.js';
 import { placeTier, placeRep } from './places.js';
 import { fxOf } from './research.js';
+import { workSenses } from './fieldworks.js';
 
 /** Eyes of a held place in metres, by tier: capital and Core city 25 km, city 15, town 6, airfield and port 8, base 12. */
 export const BUBBLE_M: Record<number, number> = { 0: 25000, 1: 15000, 2: 6000, 3: 8000, 4: 8000, 5: 12000 } // place tiers as in places.ts (literals: the modules import each other);
@@ -23,7 +24,7 @@ const RADARPOST = 12;
 /** A place you lost keeps showing you its surroundings for this long, fading to nothing (Justin: a few hours rather than vanishing). */
 export const FADE_TICKS = 3 * 600;
 
-export interface Eyes { node: number; owner: number; x: number; y: number; bubble: number; radar: number; why: string }
+export interface Eyes { node: number; owner: number; x: number; y: number; bubble: number; radar: number; why: string; /** Share of full range kept (0 to 1) and 1 for a field work. */ f: number; work: boolean }
 
 /** Share of its range a place keeps given damage and the locals' mood (1 when whole and liked). */
 export function placeFactor(w: World, node: number): { f: number; why: string } {
@@ -49,13 +50,14 @@ export function eyesOf(w: World): Eyes[] {
   for (const [node, p] of [...w.places].sort((a, b) => a[0] - b[0])) {
     if (p.fd) for (const k of Object.keys(p.fd).map(Number).sort((a, b) => a - b)) {
       const left = 1 - (w.tick - (p.fd[k] as number)) / FADE_TICKS, tier = placeTier(nav, node), b = (BUBBLE_M[tier] ?? 0) * left * fxOf(w, k, 'sight');
-      if (left > 0 && b > 0) out.push({ node, owner: k, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number, bubble: b, radar: 0, why: 'Lost: its view fades over three hours.' });
+      if (left > 0 && b > 0) out.push({ node, owner: k, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number, bubble: b, radar: 0, why: 'Lost: its view fades over three hours.', f: left, work: false });
     }
     if (p.owner < 0) continue;
     const tier = placeTier(nav, node), base = BUBBLE_M[tier] ?? 0, { f, why } = placeFactor(w, node);
     const bubble = base * f * fxOf(w, p.owner, 'sight'), radar = radarRange(w, node);
-    if (bubble > 0 || radar > 0) out.push({ node, owner: p.owner, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number, bubble, radar, why });
+    if (bubble > 0 || radar > 0) out.push({ node, owner: p.owner, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number, bubble, radar, why, f, work: false });
   }
+  for (const k of workSenses(w)) if (k.eyes > 0 || k.radar > 0) out.push({ node: k.node, owner: k.owner, x: k.x, y: k.y, bubble: k.eyes, radar: k.radar, why: 'A field work: fragile, and a radar site can be heard.', f: 1, work: true });
   return out;
 }
 
