@@ -5,8 +5,8 @@ import { isGround, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, corpsKey, dom
 export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org' | 'policy';
 export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['spies', 'Spies'], ['forces', 'Forces'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['org', 'Organise'], ['policy', 'Policy'], ['story', 'Story']];
 /** What the Spies and Forces tabs have open: the plant-agent steps and the roster pick. */
-export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number }
-export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1 });
+export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number; /** Extra picked units (Pick several), the last division move for Undo. */ orgMore: number[]; orgMulti: boolean; orgUndo: { unit: number; prev: number; tick: number } | null }
+export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1, orgMore: [], orgMulti: false, orgUndo: null });
 export interface HubCtx { /** Names for the Organise tab. */ unitName?: (i: number) => string; formName?: (f: Snapshot['forms'][number]) => string; s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number; ui?: HubUi }
 
 export const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
@@ -344,15 +344,20 @@ export function orgTab(c: HubCtx): string {
   const pick = (c.ui?.orgPick) ?? -1, pi = pick >= 0 ? s.id.indexOf(pick) : -1, pf = pi >= 0 ? s.forms.find((f) => f.ech === 1 && f.units.includes(pick)) : undefined;
   const mine: number[] = []; for (let i = 0; i < s.count; i++) if (s.owner[i] === 0 && (s.kind[i] as number) >= 0 && s.carrier[i] === -1 && isGround(s.kind[i] as number)) mine.push(i);
   if (!mine.length) return '<p class="k">You have no ground units yet.</p>';
-  const chip = (i: number): string => `<button class="blow${s.id[i] === pick ? ' on' : ''}" data-h="orgpick:${s.id[i]}">${esc(name(i))}</button>`;
+  const more = c.ui?.orgMore ?? [], picked = pick >= 0 ? [pick, ...more.filter((u) => u !== pick && s.id.indexOf(u) >= 0)] : [], isPicked = (id: number): boolean => picked.includes(id);
+  const chip = (i: number): string => `<button class="blow${isPicked(s.id[i] as number) ? ' on' : ''}" data-h="orgpick:${s.id[i]}">${esc(name(i))}</button>`;
   const at = new Map<number, number[]>(); for (const i of mine) { const n = s.node[i] as number; const l = at.get(n); if (l) l.push(i); else at.set(n, [i]); }
-  const head = pi >= 0 ? `<div class="k"><b>${esc(name(pi))}</b> is picked${pf ? `, now in ${esc(fname(pf))}` : ', not in a company'}. Tap a company below to move it there.${pf ? ' <button class="blow" data-h="orgout:0">Take out of its company</button>' : ''} <button class="blow" data-h="orgpick:-1">Clear</button></div>` : '<p class="k">Tap a unit to pick it, then tap the company it should join. Companies take 2 to 4 units. A unit at another place walks there and joins on arrival; the company regroups for 30 minutes after.</p>';
+  const undo = c.ui?.orgUndo, canUndo = !!undo && s.tick - undo.tick <= 100 && s.id.indexOf(undo.unit) >= 0;
+  const idx = picked.map((u) => s.id.indexOf(u)), fOf = (id: number) => s.forms.find((f) => f.ech === 1 && f.units.includes(id));
+  const canSwap = picked.length === 2 && idx.every((i) => i >= 0) && fOf(picked[0] as number) && fOf(picked[1] as number) && fOf(picked[0] as number) !== fOf(picked[1] as number) && s.node[idx[0] as number] === s.node[idx[1] as number] && (s.node[idx[0] as number] as number) >= 0;
+  const head = (canUndo ? '<div class="k"><button class="blow" data-h="orgundo:0">Undo last division move</button> <span class="k">for 10 game minutes</span></div>' : '') + (pi >= 0 ? `<div class="k"><b>${esc(name(pi))}</b>${picked.length > 1 ? ` and ${picked.length - 1} more` : ''} picked${pf && picked.length === 1 ? `, now in ${esc(fname(pf))}` : ''}. ${picked.length > 1 ? 'Bring them to a place below, or tap a company for the first.' : 'Tap a company below to move it there.'}${pf ? ' <button class="blow" data-h="orgout:0">Take out of its company</button>' : ''} <button class="blow${c.ui?.orgMulti ? ' on' : ''}" data-h="orgmulti:0">Pick several</button>${canSwap ? ' <button class="msel" data-h="orgswap:0">Swap these two between their companies</button>' : ''} <button class="blow" data-h="orgpick:-1">Clear</button></div>` : '<p class="k">Tap a unit to pick it, then tap the company it should join. Companies take 2 to 4 units. A unit at another place walks there and joins on arrival; the company regroups for 30 minutes after.</p>');
   let body = '';
   for (const [n, list] of [...at].sort((a, b) => a[0] - b[0])) {
     const forms = s.forms.filter((f) => f.ech === 1 && f.units.some((u) => list.some((i) => s.id[i] === u)));
     const inForm = new Set(forms.flatMap((f) => f.units));
     const loose = list.filter((i) => !inForm.has(s.id[i] as number));
     let h = `<h3>${n >= 0 ? esc(c.placeName(n)) : 'On the road'}</h3>`;
+    if (n >= 0 && picked.length > 1 && idx.some((i) => i >= 0 && s.node[i] !== n)) h += `<button class="msel" data-h="orgbring:${n}">Bring the ${picked.length} picked units here and join up</button>`;
     for (const f of forms) {
       const full = f.units.length >= 4, can = pi >= 0 && !f.units.includes(pick) && !full, bat = s.forms.find((x) => x.id === f.parent);
       h += `<div class="orgf"><b>${esc(fname(f))}</b> <span class="k">${f.units.length} units${bat ? ` · in ${esc(fname(bat))}` : ''}${f.left > 0 ? ' · regrouping' : ''}</span><div>${f.units.map((u) => { const i = s.id.indexOf(u); return i >= 0 ? chip(i) : ''; }).join(' ')}</div>${can ? `<button class="msel" data-h="orgto:${f.units[0]}">Move ${esc(name(pi))} here</button>` : pi >= 0 && !f.units.includes(pick) && full ? '<span class="k">Full.</span>' : ''}</div>`;

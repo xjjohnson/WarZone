@@ -92,6 +92,17 @@ describe('formations', () => {
     const w2 = fromSave(decodeSave(encodeSave(toSave(w)))); expect(w2.forms.get(id)!.name).toBe('Alpha bCo'); expect(w2.formNext).toBe(w.formNext);
     w.str[b] = 0; w.str[c] = 0; run(w, 12); expect(w.forms.size).toBe(0);
   });
+  it('Swap trades two units between companies at one place, and refuses apart or regrouping ones', () => {
+    const w = world(); const u = [0, 1, 2, 3, 4, 5].map(() => spawn(w, INF));
+    enqueue(w, { type: 'group', owner: 0, units: [u[0]!, u[1]!, u[2]!], ech: 1 }); enqueue(w, { type: 'group', owner: 0, units: [u[3]!, u[4]!, u[5]!], ech: 1 }); step(w);
+    enqueue(w, { type: 'swap', owner: 0, a: u[0]!, b: u[3]! }); step(w); expect(formOf(w, u[0]!)!.units).toContain(u[1]!); // still regrouping: refused
+    run(w, 310);
+    enqueue(w, { type: 'swap', owner: 0, a: u[0]!, b: u[3]! }); step(w);
+    expect(formOf(w, u[0]!)!.units).toContain(u[4]!); expect(formOf(w, u[0]!)!.units).not.toContain(u[1]!); expect(formOf(w, u[3]!)!.units).toContain(u[1]!);
+    expect(formOf(w, u[0]!)!.units.length).toBe(3); expect(formOf(w, u[3]!)!.ready).toBeGreaterThan(w.tick);
+    run(w, 310); const far = spawn(w, INF, 2); enqueue(w, { type: 'group', owner: 0, units: [far, spawn(w, INF, 2)], ech: 1 }); step(w); run(w, 310);
+    enqueue(w, { type: 'swap', owner: 0, a: u[1]!, b: far }); step(w); expect(formOf(w, u[1]!)!.units).not.toContain(far); // apart: refused
+  });
   it('Organise moves a unit between companies, keeps the rules and undoes a refused move', () => {
     const w = world(); const u = [0, 1, 2, 3, 4].map(() => spawn(w, INF));
     enqueue(w, { type: 'group', owner: 0, units: [u[0]!, u[1]!, u[2]!], ech: 1 }); step(w);

@@ -1895,8 +1895,16 @@ $('hub').addEventListener('click', (e) => {
   else if (kind === 'pol') { const [sc, id, f] = (a as string).split('.').map(Number) as [number, number, number]; send({ type: 'policy', owner: 0, scope: sc, id, field: f, value: Number(b) }); again(); }
   else if (kind === 'divsel') { const d = snap.divs.find((x) => x.id === Number(a)); if (d) { closeHub(); selectIds(d.units, `in ${d.name}`); } }
   else if (kind === 'divname') { const d = snap.divs.find((x) => x.id === Number(a)); const nm = d ? window.prompt('Name this division (empty for the automatic name)', d.custom ? d.name : '') : null; if (d && nm !== null) { send({ type: 'divName', owner: 0, div: d.id, name: nm }); again(); } }
-  else if (kind === 'divmove') { if (hubUi.orgPick >= 0) { send({ type: 'divMove', owner: 0, units: [hubUi.orgPick], div: Number(a) }); hubUi.orgPick = -1; again(); } }
-  else if (kind === 'orgpick') { hubUi.orgPick = Number(a); renderHub(true); }
+  else if (kind === 'divmove') { if (hubUi.orgPick >= 0) { const q = snap.id.indexOf(hubUi.orgPick); hubUi.orgUndo = q >= 0 ? { unit: hubUi.orgPick, prev: snap.unitDiv[q] as number, tick: snap.tick } : null; send({ type: 'divMove', owner: 0, units: [hubUi.orgPick], div: Number(a) }); hubUi.orgPick = -1; hubUi.orgMore = []; again(); } }
+  else if (kind === 'orgundo') { const u = hubUi.orgUndo; if (u && snap.tick - u.tick <= 100 && u.prev >= 0) { send({ type: 'divMove', owner: 0, units: [u.unit], div: u.prev }); toast('Division move undone.'); } hubUi.orgUndo = null; again(); }
+  else if (kind === 'orgmulti') { hubUi.orgMulti = !hubUi.orgMulti; renderHub(true); }
+  else if (kind === 'orgswap') { const two = [hubUi.orgPick, ...hubUi.orgMore.filter((u) => u !== hubUi.orgPick)]; if (two.length === 2) { send({ type: 'swap', owner: 0, a: two[0] as number, b: two[1] as number }); toast('Swapped. Both companies regroup for 30 minutes.'); hubUi.orgPick = -1; hubUi.orgMore = []; again(); } }
+  else if (kind === 'orgbring') {
+    const ids = [hubUi.orgPick, ...hubUi.orgMore.filter((u) => u !== hubUi.orgPick)].filter((u) => u >= 0 && snap!.id.indexOf(u) >= 0), node = Number(a); let n = 0;
+    for (const id of ids) { const q = snap!.id.indexOf(id); if (snap!.node[q] === node) continue; send({ type: 'moveTo', unit: id, node }); n++; }
+    gather = { ids, ech: 1, node }; toast(`${n} unit${n === 1 ? '' : 's'} head for ${placeName(node) || 'the place'}. They join up as a company on arrival.`); hubUi.orgPick = -1; hubUi.orgMore = []; again();
+  }
+  else if (kind === 'orgpick') { const id = Number(a); if (hubUi.orgMulti && hubUi.orgPick >= 0 && id >= 0 && id !== hubUi.orgPick) hubUi.orgMore = hubUi.orgMore.includes(id) ? hubUi.orgMore.filter((u) => u !== id) : [...hubUi.orgMore, id]; else { hubUi.orgPick = id; if (id < 0) { hubUi.orgMore = []; hubUi.orgMulti = false; } } renderHub(true); }
   else if (kind === 'orgout') { if (hubUi.orgPick >= 0) { send({ type: 'assign', owner: 0, unit: hubUi.orgPick, to: -1 }); hubUi.orgPick = -1; again(); } }
   else if (kind === 'orgto') { if (hubUi.orgPick >= 0) { joinCompany(hubUi.orgPick, Number(a), true); hubUi.orgPick = -1; again(); } }
   else if (kind === 'nation') { hubNation = Number(a); renderHub(true); }

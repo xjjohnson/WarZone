@@ -10,6 +10,7 @@ export type Command =
   | { type: 'merge'; owner: number; a: number; b: number }
   /** Organise: move a unit into the company that holds unit `to`, or out of its company (`to` -1). */
   | { type: 'assign'; owner: number; unit: number; to: number }
+  | { type: 'swap'; owner: number; a: number; b: number }
   /** Divisions: rename one, or move units (with their whole company or battalion) to another. */
   | { type: 'divName'; owner: number; div: number; name: string }
   | { type: 'divMove'; owner: number; units: number[]; div: number }

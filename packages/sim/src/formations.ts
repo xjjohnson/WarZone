@@ -141,6 +141,21 @@ export function merge(w: World, owner: number, a: number, b: number): string | n
  * Organise (6.5b): move one unit between companies, or out of its company (`to` -1). `to` is any unit of the company it
  * joins. A company left with fewer than 2 units is dissolved. Returns why not, or null. Nothing changes on a refusal.
  */
+/** Swap two units between two different companies at one place (both keep their size). Both companies regroup; null on success, else why not. */
+export function swap(w: World, owner: number, a: number, b: number): string | null {
+  for (const u of [a, b]) if (!(u >= 0 && u < w.count) || w.owner[u] !== owner || (w.str[u] as number) <= 0) return 'Pick two of your own units.';
+  if (a === b) return 'Pick two different units.';
+  const fa = formOf(w, a), fb = formOf(w, b);
+  if (!fa || !fb) return 'Both units must be in a company to swap.';
+  if (fa === fb) return 'They are already in the same company.';
+  for (const f of [fa, fb]) { if (f.parent) return `${nameOf(f, '')} is part of a battalion: split the battalion first.`; if (w.tick < f.ready) return `${nameOf(f, '')} is still regrouping.`; }
+  const na = w.node[a] as number, nb = w.node[b] as number;
+  if (na < 0 || na !== nb || w.routes[a] || w.routes[b] || (w.dest[a] as number) >= 0 || (w.dest[b] as number) >= 0) return 'Both units must stand still at the same place to swap: bring them together first.';
+  fa.units = fa.units.map((x) => (x === a ? b : x)).sort((x, y) => x - y); fb.units = fb.units.map((x) => (x === b ? a : x)).sort((x, y) => x - y);
+  fa.mixed = mixedOf(w, fa.units); fb.mixed = mixedOf(w, fb.units); fa.ready = fb.ready = w.tick + (REGROUP[COMPANY] as number);
+  reindex(w);
+  return null;
+}
 export function assign(w: World, owner: number, unit: number, to: number): string | null {
   if (!(unit >= 0 && unit < w.count) || w.owner[unit] !== owner || (w.str[unit] as number) <= 0) return 'Pick one of your own units.';
   if (!isGround(w.kind[unit] as number)) return 'Only ground units are organised into companies.';
