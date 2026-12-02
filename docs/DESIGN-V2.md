@@ -197,6 +197,7 @@ Every nation keeps its own picture of the world.
 - **Public:** terrain, roads, cities, who owns which node, treaties. Known to everyone.
 - **Contact list:** for each enemy unit ever detected: last position, time last seen, identification level, estimated strength. Stale contacts fade and are drawn as ghosts with an age.
 - **Identification levels:** *Detected* (a blip, no type), *Classified* (a category: armor, infantry, air, ship), *Identified* (exact type and a strength estimate with error). Radar usually reaches Detected or Classified at long range. Optical, recon units and spies reach Identified.
+- **Resolution and tracks (proposed 2026-12-02, `docs/SENSORS-AND-COUNTERS.md`).** Resolution is per sensor family: radar gives blips and categories and never identifies ground units; recon units, drones and spies identify. Two or more sightings give a Track (heading, speed, a destination guess), shown on a tap-for-details card for any visible enemy.
 - **Estimate error:** strength estimates carry an error band that shrinks with identification quality and recency. The AI reasons with the band, never with the truth.
 
 ### 6.1a Home awareness, local intel and stealth
@@ -224,7 +225,7 @@ Detection chance per tick is a function of sensor range, target signature (size,
 - Every unit has a small own sight radius (2 to 6 km).
 - Recon teams, recon vehicles and scout helicopters extend this to 8 to 12 km.
 - Ground radar sees air out to 120 km, early warning radar 400 km (large and immobile, very visible itself).
-- AWACS sees 400 km but must be defended.
+- AWACS sees aircraft out to its full range and moving ground and sea units (foot patrols included, never units standing still) out to a fifth of it, and must be defended. A **mobile radar** (proposed 2026-12-02) deploys in 15 minutes and replaces the fixed ground radar unit.
 - Drones give optical identification over a loiter area, cheaply, but are shot down by anything with air defence.
 - Satellites (research tier 5) give a periodic snapshot of a whole region, one pass every 8 game hours.
 - **Radar upgrades (Justin, 2026-12-02, all three):** radar posts have levels (about 40, 60 and 80 km, level cap by tier), research techs raise sensor range, and mobile radars and AWACS take range modules. A stronger radar is louder: its signature rises with range, so it tells neighbours more. Silent posture still turns it off.
@@ -374,7 +375,7 @@ How the game uses it:
 | D03 | SAM battery, short range | 0/0/22/0 | 70 | 40 | 25 | 30 | 6.0 | 40 | 3 | |
 | D04 | SAM battery, long range | 0/0/30/0 | 90 | 25 | 120 | 200 | 22 | 90 | 4 | strategic cover, slow to relocate |
 | D05 | Anti-missile battery | 0/0/12/0 | 90 | 20 | 150 | 300 | 60 | 140 | 4 | 60% intercept vs missiles |
-| D06 | Ground radar station | 0/0/0/0 | 50 | 10 | 0 | 120 | 8 | 25 | 2 | emits, can be located |
+| D06 | Mobile radar (was Ground radar station) | 0/0/0/0 | 50 | 40 | 0 | 120 | 8 | 25 | 2 | emits, can be located |
 | D07 | Early warning radar | 0/0/0/0 | 80 | 0 | 0 | 400 | 30 | 40 | 4 | fixed site, large signature |
 | D08 | Electronic warfare unit | 0/0/0/0 | 60 | 35 | 40 | 40 | 12 | 30 | 3 | halves enemy sensors in radius |
 
@@ -1281,6 +1282,8 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 
 **Added 2026-12-02 (options note decisions 32 to 38).** Chunks, in order: held-place sight bubbles and radar post levels; engineer field works with the small catalogue; capital 32x32, mid-city promotion and removal of the compound cap; research range techs and radar modules; unit grouping into companies and battalions (once chosen); county control share and shading once the map pack has county assignment.
 
+**Chunk 2.5 Sensors and counters (proposed 2026-12-02, `docs/SENSORS-AND-COUNTERS.md` section 9).** S1 contact track and detail card, S2 sensor resolution and AWACS ground mode, S3 mobile radar, S4 class matrix (S/H/A/N), S5 radar horizon, jamming and anti-radar strike, S6 surveillance aircraft and recon drone, S7 AI use. Acceptance: tapping an enemy blip shows what saw it, its quality and heading; every row of the counter matrix marked Built or Partial has a test where the counter wins.
+
 ## 22. Risks and mitigations
 
 | Risk | Why it matters | Mitigation |
@@ -1347,6 +1350,8 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 43. *Decided (2026-12-02):* radar post level 3 costs money plus **one research step** (Phased-array radar); a place you lose keeps its old owner's view for **3 game hours, fading** rather than vanishing; engineers sent on field jobs **can be captured or killed on the way**.
 44. *Decided (2026-12-02):* sending engineers on a field job costs a **small upfront price plus upkeep while they are away**.
 45. *Decided (2026-12-02):* a place handed back by a treaty or peace deal **keeps its buildings**; buildings destroyed in an invasion stay destroyed.
+46. *Proposed (2026-12-02), awaiting Justin:* sensors and counters (`docs/SENSORS-AND-COUNTERS.md` section 8): AWACS sees walking foot patrols (default yes); the fixed Ground radar unit becomes a mobile radar (default yes); radar never identifies ground units so decoys need a scout (default yes); anti-radar strike (default yes); night and weather (default later).
+47. *Proposed (2026-12-02):* the S/H/A/N class matrix becomes the next combat chunk, since without it most units have no real counter.
 
 
 ## 24. Changes to CLAUDE.md
