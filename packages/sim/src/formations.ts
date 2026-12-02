@@ -137,6 +137,27 @@ export function merge(w: World, owner: number, a: number, b: number): string | n
   group(w, owner, m.units as number[], m.ech as number, names); return null;
 }
 
+/**
+ * Organise (6.5b): move one unit between companies, or out of its company (`to` -1). `to` is any unit of the company it
+ * joins. A company left with fewer than 2 units is dissolved. Returns why not, or null. Nothing changes on a refusal.
+ */
+export function assign(w: World, owner: number, unit: number, to: number): string | null {
+  if (!(unit >= 0 && unit < w.count) || w.owner[unit] !== owner || (w.str[unit] as number) <= 0) return 'Pick one of your own units.';
+  if (!isGround(w.kind[unit] as number)) return 'Only ground units are organised into companies.';
+  const src = formOf(w, unit), tf = to >= 0 ? formOf(w, to) : undefined;
+  if (to >= 0 && (!tf || tf.owner !== owner || tf.ech !== COMPANY)) return 'Pick a company to move it into.';
+  if (src && src === tf) return 'It is already in that company.';
+  if (!src && to < 0) return 'It is not in a company.';
+  if (src?.parent) return `${nameOf(src, '')} is part of a battalion: split the battalion first.`;
+  if (src && w.tick < src.ready) return `${nameOf(src, '')} is still regrouping.`;
+  const backup = new Map([...w.forms].map(([k, f]) => [k, { ...f, units: [...f.units], subs: [...f.subs], pend: f.pend ? f.pend.map((x) => ({ ...x })) : undefined }] as [number, Formation])), ord = new Map(w.formOrd);
+  if (src) { src.units = src.units.filter((x) => x !== unit); src.mixed = mixedOf(w, src.units); if (src.units.length < (CAPS[COMPANY] as [number, number])[0]) w.forms.delete(src.id); reindex(w); }
+  if (to < 0) return null;
+  const why = merge(w, owner, unit, to);
+  if (why) { w.forms = backup; w.formOrd = ord; reindex(w); }
+  return why;
+}
+
 /** Form battalion at a place: pick the best matching idle elements there (the most of one arm, up to five), or say why not. */
 export function formBattalion(w: World, owner: number, node: number): string | null {
   const idle: number[] = [];

@@ -9,14 +9,14 @@ const snap = {
   ledger: { tax: 30, units: 12, modules: 2, net: 16, days: Infinity, byReadiness: [0, 5, 0, 0], upkeepByReadiness: [0, 12, 0, 0] },
   research: { done: [], cur: -1, got: 0, rate: 4 }, missions: [{ kind: 0, have: 1, need: 2, reward: 30 }], industry: [{ node: 3, gar: 5, garMax: 8, integrity: 90, cmp: 1, cap: 1, levels: new Array(22).fill(0).map((_, i) => (i === 0 ? 2 : 0)), size: 0, lay: [], site: null, building: null, queues: [[0, [[1, 5]]]] }],
   spies: { agents: [{ id: 1, target: 1, node: 3, mode: 1, cover: 54 }], counter: [[0, 48], [1, 62]], incidents: [{ tick: 4000, owner: 0, target: 1, mode: 2 }] },
-  places: [3, 1, 100, 0, 50, 50, 5, 1, 100, 0, 50, 50], count: 1, owner: [0], kind: [1], pos: [10, 20], str: [80], forms: [],
+  places: [3, 1, 100, 0, 50, 50, 5, 1, 100, 0, 50, 50], count: 1, id: [0], carrier: [-1], node: [3], owner: [0], kind: [1], pos: [10, 20], str: [80], forms: [],
   contacts: [{ unit: 9, x: 1000, y: 2000, t: 5900, level: 1, cat: -1, kind: -1, owner: -1 }, { unit: 10, x: 5, y: 6, t: 1000, level: 3, cat: 1, kind: 1, owner: 1 }],
 } as unknown as Snapshot;
 const ctx: HubCtx = { s: snap, states: ['TX', 'OK', 'NM'], placeName: (n) => 'Place ' + n, tier: () => 0, hour: 600 };
 
 describe('hub', () => {
   it('renders every tab without throwing and keeps the why cards', () => {
-    for (const [k] of HUB_TABS) { const h = hubHtml(ctx, k); expect(h.length).toBeGreaterThan(50); if (k !== 'build' && k !== 'story') expect(h).toContain('class="why"'); }
+    for (const [k] of HUB_TABS) { const h = hubHtml(ctx, k); expect(h.length).toBeGreaterThan(50); if (k !== 'build' && k !== 'story' && k !== 'org') expect(h).toContain('class="why"'); }
   });
   it('shows intent as a labelled meter, never colour alone', () => {
     const h = hubHtml(ctx, 'nations');

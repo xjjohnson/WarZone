@@ -8,6 +8,8 @@ export type Command =
   | { type: 'split'; owner: number; form: number }
   /** Drag-to-merge: unit a dropped onto unit b. */
   | { type: 'merge'; owner: number; a: number; b: number }
+  /** Organise: move a unit into the company that holds unit `to`, or out of its company (`to` -1). */
+  | { type: 'assign'; owner: number; unit: number; to: number }
   | { type: 'formBattalion'; owner: number; node: number }
   /** A unit on the road graph: appears at a node. kind indexes KINDS. */
   | { type: 'spawnAt'; owner: number; node: number; kind: number }

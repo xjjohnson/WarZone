@@ -421,6 +421,9 @@ $('card').addEventListener('click', (e) => {
     if (gr && snap) { const ech = Number(gr.dataset['group']), units = [...groupPick]; groupPick.clear(); post({ kind: 'command', command: { type: 'group', owner: 0, units, ech } }); toast(`Grouping ${units.length} units as a ${ECH_NAMES[ech]?.toLowerCase()}. If it is refused (different places, too few or too many), the card stays as it was.`); return; }
     const fb = el.closest<HTMLElement>('[data-formbat]');
     if (fb) { post({ kind: 'command', command: { type: 'formBattalion', owner: 0, node: Number(fb.dataset['formbat']) } }); toast('Forming a battalion from the idle units of one kind here, if there are 3 or more.'); return; }
+    const at = el.closest<HTMLElement>('[data-addto]'); if (at) { addToCard(Number(at.dataset['addto'])); return; }
+    const af = el.closest<HTMLElement>('[data-addtof]'); if (af) { joinCompany(Number(af.dataset['addfrom']), Number(af.dataset['addtof'])); return; }
+    if (el.closest('[data-addx]')) { const q = snap ? snap.id.indexOf(selUnit) : -1; if (q >= 0) unitCard(q); return; }
     const sp = el.closest<HTMLElement>('[data-split]');
     if (sp) { post({ kind: 'command', command: { type: 'split', owner: 0, form: Number(sp.dataset['split']) } }); toast('Split up: the units are free to move on their own again.'); return; }
     const rn = el.closest<HTMLElement>('[data-rename]');
@@ -623,7 +626,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0, seed = 1): void {
     if (ev.data.kind === 'alerts') { onAlerts(ev.data); return; }
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true; if (selContact >= 0) renderContactCard(); cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
-    $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap); refusalTick(snap); hintTick();
+    $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap); joinTick(snap); refusalTick(snap); hintTick();
     { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (selSet.size) { for (const id of [...selSet]) if (snap.id.indexOf(id) < 0 || snap.owner[snap.id.indexOf(id)] !== 0) selSet.delete(id); if (snap.id.indexOf(selUnit) < 0 && selSet.size) { selUnit = [...selSet][0] as number; selSet.delete(selUnit); } }
@@ -1440,7 +1443,46 @@ function mates(s: Snapshot, i: number): number[] {
   return out;
 }
 /** Group section of a unit card: its formation (rename, split) or the picker for making one. */
-function groupBits(s: Snapshot, i: number): { lead?: string; rows: string; why: string; acts: string } {
+const groupBits = groupBits0;
+/** Shown beside Order and Stop (not hidden under More) for a loose ground unit when some company has room. */
+function addBtn(s: Snapshot, i: number): string {
+  if (s.owner[i] !== 0 || !isGround(s.kind[i] as number) || smallFormOf(s, s.id[i] as number) || !addTargets(s, i).length) return '';
+  return ` <button class="blow" data-addto="${s.id[i]}">Add to a company…</button>`;
+}
+/** Companies with room that a loose unit could join, nearest first. */
+function addTargets(s: Snapshot, i: number): { f: Form; km: number; unit: number }[] {
+  const out: { f: Form; km: number; unit: number }[] = [], cap = (CAPS[1] as number[])[1] as number;
+  for (const f of s.forms) {
+    if (f.ech !== 1 || f.units.length >= cap) continue;
+    const q = s.id.indexOf(f.units[0] as number); if (q < 0) continue;
+    out.push({ f, unit: f.units[0] as number, km: Math.hypot((s.pos[q * 2] as number) - (s.pos[i * 2] as number), (s.pos[q * 2 + 1] as number) - (s.pos[i * 2 + 1] as number)) / 1000 });
+  }
+  return out.sort((a, b) => a.km - b.km).slice(0, 8);
+}
+/** A loose unit joining a company: now if they share a spot, else it walks there and joins on arrival (checked on each snapshot). */
+const joins: { unit: number; target: number; node: number; t: number; assign: boolean }[] = [];
+function joinCompany(a: number, b: number, assign = false): void {
+  const s = snap; if (!s) return; const ia = s.id.indexOf(a), ib = s.id.indexOf(b); if (ia < 0 || ib < 0) return;
+  const nb = s.node[ib] as number;
+  if (s.node[ia] === nb && nb >= 0 && s.state[ia] === 0) { post({ kind: 'command', command: assign ? { type: 'assign', owner: 0, unit: a, to: b } : { type: 'merge', owner: 0, a, b } }); toast('Joining the company; it regroups for a while.'); return; }
+  if (nb < 0 || s.state[ib] === 1) { toast('That company is on the move. Wait until it stops, then add the unit.'); return; }
+  post({ kind: 'command', command: { type: 'moveTo', unit: a, node: nb } }); joins.push({ unit: a, target: b, node: nb, t: s.tick, assign }); toast(`It heads to ${placeName(nb) || 'the company'} and joins on arrival.`);
+}
+function joinTick(s: Snapshot): void {
+  for (let k = joins.length - 1; k >= 0; k--) {
+    const j = joins[k] as { unit: number; target: number; node: number; t: number; assign: boolean }, ia = s.id.indexOf(j.unit), ib = s.id.indexOf(j.target);
+    if (ia < 0 || ib < 0) { joins.splice(k, 1); continue; }
+    if (s.node[ia] === s.node[ib] && (s.node[ia] as number) >= 0 && s.state[ia] === 0) { joins.splice(k, 1); post({ kind: 'command', command: j.assign ? { type: 'assign', owner: 0, unit: j.unit, to: j.target } : { type: 'merge', owner: 0, a: j.unit, b: j.target } }); toast('Arrived: joining the company.'); }
+    else if (s.tick - j.t > 6000) joins.splice(k, 1);
+  }
+}
+function addToCard(id: number): void {
+  const s = snap; if (!s) return; const i = s.id.indexOf(id); if (i < 0) return;
+  const t = addTargets(s, i);
+  const rows = t.map((x) => `<button class="blow" data-addtof="${x.unit}" data-addfrom="${id}">${formName(x.f)} · ${x.f.units.length} units · ${x.km < 0.1 ? 'here' : `${x.km.toFixed(1)} km`}</button>`).join(' ');
+  showCard(`<h3>Add to a company</h3><span class="k">Pick the company this unit joins. A company takes ${(CAPS[1] as number[])[0]} to ${(CAPS[1] as number[])[1]} units. If it is elsewhere, this unit walks there and joins on arrival; the company regroups for 30 minutes after.</span><div>${rows || 'No company has room.'}</div>`, -1, '<button class="blow" data-addx="1">Back</button>');
+}
+function groupBits0(s: Snapshot, i: number): { lead?: string; rows: string; why: string; acts: string } {
   if (s.owner[i] !== 0 || !isGround(s.kind[i] as number)) return { rows: '', why: '', acts: '' };
   const id = s.id[i] as number, f = topFormOf(s, id), small = smallFormOf(s, id);
   if (f) {
@@ -1649,7 +1691,7 @@ function unitCard(i: number): void {
   const tb = transportBits(snap, i), gb = groupBits(snap, i);
   const lead = snap.owner[i] === 0 && gb.lead ? `<span class="k"><b>${gb.lead}</b></span>` : '';
   const more = tb.acts + gb.acts + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i);
-  showCard(`<h3>${unitLabel(snap, i)}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
+  showCard(`<h3>${unitLabel(snap, i)}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + addBtn(snap, i) + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
 }
 /** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
 // ---------- the enemy detail card (sensors S1) ----------
@@ -1783,7 +1825,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { di
 // ---------- the Hub (Phase 6.2): Nations, Intel, Money, Build, Market ----------
 let hubOpen = false, hubTab: HubTab = 'nations', hubNation = -1, hubPlace = -1, hubDepot = 0, hubHtmlLast = '', hubTouch = 0;
 const hubUi = hubUi0();
-const hubCtx = (): HubCtx => ({ s: snap as Snapshot, states: stateNames(), placeName, tier: placeTierOf, hour: 600, depot: hubDepot, ui: hubUi });
+const hubCtx = (): HubCtx => ({ unitName: (i) => unitLabel(snap as Snapshot, i), formName, s: snap as Snapshot, states: stateNames(), placeName, tier: placeTierOf, hour: 600, depot: hubDepot, ui: hubUi });
 function renderHub(force = false): void {
   if (!snap) return;
   const el = $('hub');
@@ -1815,6 +1857,9 @@ $('hub').addEventListener('click', (e) => {
   const [kind, a, b] = (h.dataset['h'] as string).split(':') as [string, string | undefined, string | undefined];
   if (kind === 'close') closeHub();
   else if (kind === 'chron') chronicleOut(a === 'save');
+  else if (kind === 'orgpick') { hubUi.orgPick = Number(a); renderHub(true); }
+  else if (kind === 'orgout') { if (hubUi.orgPick >= 0) { send({ type: 'assign', owner: 0, unit: hubUi.orgPick, to: -1 }); hubUi.orgPick = -1; again(); } }
+  else if (kind === 'orgto') { if (hubUi.orgPick >= 0) { joinCompany(hubUi.orgPick, Number(a), true); hubUi.orgPick = -1; again(); } }
   else if (kind === 'nation') { hubNation = Number(a); renderHub(true); }
   else if (kind === 'back') { hubNation = -1; hubPlace = -1; renderHub(true); }
   else if (kind === 'tax') { const r = TAX_RATES[Number(a)]; if (r !== undefined) { send({ type: 'taxRate', owner: 0, rate: r }); again(); } }

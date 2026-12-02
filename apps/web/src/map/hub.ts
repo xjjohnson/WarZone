@@ -1,13 +1,13 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
-import { RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
+import { isGround, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
 
-export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story';
-export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['spies', 'Spies'], ['forces', 'Forces'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['story', 'Story']];
+export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org';
+export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['spies', 'Spies'], ['forces', 'Forces'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['org', 'Organise'], ['story', 'Story']];
 /** What the Spies and Forces tabs have open: the plant-agent steps and the roster pick. */
-export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number }
-export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1 });
-export interface HubCtx { s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number; ui?: HubUi }
+export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number }
+export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1 });
+export interface HubCtx { /** Names for the Organise tab. */ unitName?: (i: number) => string; formName?: (f: Snapshot['forms'][number]) => string; s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number; ui?: HubUi }
 
 export const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
 const STEP_WHY = ['Nothing is moving against you.', 'Hostile statements. It is weighing its options.', 'It is gathering forces near you, at least 12 hours before any strike.', 'It has demanded money. Pay, refuse, or show strength.', 'Shots have been fired at the border.', 'The war is on.'];
@@ -297,6 +297,7 @@ export function hubHtml(c: HubCtx, tab: HubTab, nation = -1, place = -1): string
     case 'intel': return intelTab(c);
     case 'spies': return spiesTab(c) + (c.ui && c.ui.spyTarget < 0 ? `<h4>Plant in</h4><div class="row cats">${nationPick(c) || '<span class="muted">No rival land in view yet.</span>'}</div>` : '');
     case 'forces': return forcesTab(c);
+    case 'org': return orgTab(c);
     case 'money': return moneyTab(c);
     case 'build': return place >= 0 ? placeView(c, place) : buildTab(c);
     case 'story': return storyTab(c);
@@ -331,4 +332,32 @@ export function storyTab(c: HubCtx): string {
   h += `<h4>Chronicle (${v.chron.length})</h4><div class="row"><button class="btn" data-h="chron:copy">Copy as text</button><button class="btn ghost" data-h="chron:save">Save as file</button></div><div class="list">`
     + [...v.chron].reverse().slice(0, 60).map((e) => `<div class="lrow"><span>Day ${dayOf(e[0])}</span><b>${esc(chronicleLine(e, nm, sn, c.placeName, v.chapter))}</b></div>`).join('') + '</div>' + why('The Chronicle', 'A readable timeline of your game: firsts, deterrence, treaties, wars, places won or lost and milestones. It is yours to share as plain text.');
   return h;
+}
+
+/**
+ * Organise (6.5b): every ground unit of yours grouped by the place it stands at. Tap a unit to pick it, then tap the company
+ * it should join, or Take out to make it loose. A unit at another place walks there first.
+ */
+export function orgTab(c: HubCtx): string {
+  const s = c.s, name = c.unitName ?? ((i: number) => `Unit ${s.id[i]}`), fname = c.formName ?? ((f) => f.name || `Company ${f.ord}`);
+  const pick = (c.ui?.orgPick) ?? -1, pi = pick >= 0 ? s.id.indexOf(pick) : -1, pf = pi >= 0 ? s.forms.find((f) => f.ech === 1 && f.units.includes(pick)) : undefined;
+  const mine: number[] = []; for (let i = 0; i < s.count; i++) if (s.owner[i] === 0 && (s.kind[i] as number) >= 0 && s.carrier[i] === -1 && isGround(s.kind[i] as number)) mine.push(i);
+  if (!mine.length) return '<p class="k">You have no ground units yet.</p>';
+  const chip = (i: number): string => `<button class="blow${s.id[i] === pick ? ' on' : ''}" data-h="orgpick:${s.id[i]}">${esc(name(i))}</button>`;
+  const at = new Map<number, number[]>(); for (const i of mine) { const n = s.node[i] as number; const l = at.get(n); if (l) l.push(i); else at.set(n, [i]); }
+  const head = pi >= 0 ? `<div class="k"><b>${esc(name(pi))}</b> is picked${pf ? `, now in ${esc(fname(pf))}` : ', not in a company'}. Tap a company below to move it there.${pf ? ' <button class="blow" data-h="orgout:0">Take out of its company</button>' : ''} <button class="blow" data-h="orgpick:-1">Clear</button></div>` : '<p class="k">Tap a unit to pick it, then tap the company it should join. Companies take 2 to 4 units. A unit at another place walks there and joins on arrival; the company regroups for 30 minutes after.</p>';
+  let body = '';
+  for (const [n, list] of [...at].sort((a, b) => a[0] - b[0])) {
+    const forms = s.forms.filter((f) => f.ech === 1 && f.units.some((u) => list.some((i) => s.id[i] === u)));
+    const inForm = new Set(forms.flatMap((f) => f.units));
+    const loose = list.filter((i) => !inForm.has(s.id[i] as number));
+    let h = `<h3>${n >= 0 ? esc(c.placeName(n)) : 'On the road'}</h3>`;
+    for (const f of forms) {
+      const full = f.units.length >= 4, can = pi >= 0 && !f.units.includes(pick) && !full, bat = s.forms.find((x) => x.id === f.parent);
+      h += `<div class="orgf"><b>${esc(fname(f))}</b> <span class="k">${f.units.length} units${bat ? ` · in ${esc(fname(bat))}` : ''}${f.left > 0 ? ' · regrouping' : ''}</span><div>${f.units.map((u) => { const i = s.id.indexOf(u); return i >= 0 ? chip(i) : ''; }).join(' ')}</div>${can ? `<button class="msel" data-h="orgto:${f.units[0]}">Move ${esc(name(pi))} here</button>` : pi >= 0 && !f.units.includes(pick) && full ? '<span class="k">Full.</span>' : ''}</div>`;
+    }
+    if (loose.length) h += `<div class="orgf"><b>Loose units</b> <span class="k">${loose.length}</span><div>${loose.map(chip).join(' ')}</div></div>`;
+    body += h;
+  }
+  return head + body;
 }
