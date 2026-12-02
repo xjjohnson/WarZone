@@ -1330,6 +1330,8 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 41. *Decided (2026-12-02):* losing the capital is a shock, not a game over: a **new capital is picked after a short delay** and the player can always rebuild (section 16.7, 4B.7).
 42. *Decided (2026-12-02):* grouped units get **auto-names that can be renamed** (companies, battalions); the Group button is the main path (decision 39).
 43. *Decided (2026-12-02):* radar post level 3 costs money plus **one research step** (Phased-array radar); a place you lose keeps its old owner's view for **3 game hours, fading** rather than vanishing; engineers sent on field jobs **can be captured or killed on the way**.
+44. *Decided (2026-12-02):* sending engineers on a field job costs a **small upfront price plus upkeep while they are away**.
+45. *Decided (2026-12-02):* a place handed back by a treaty or peace deal **keeps its buildings**; buildings destroyed in an invasion stay destroyed.
 
 
 ## 24. Changes to CLAUDE.md
