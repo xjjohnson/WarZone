@@ -8,7 +8,7 @@ import { placeTier, type Place } from './places.js';
 const CORE = 0, MID = 1, SMALL = 2, AIRFIELD = 3, PORT = 4, BASE = 5;
 import { upkeepKind } from './economy.js';
 import { isShip } from './nav.js';
-import { unlockedFor, fxOf } from './research.js';
+import { unlockedFor, fxOf, PHASED_ARRAY } from './research.js';
 import type { World } from './world.js';
 import { roomWhy, placeBuilt, adjacent, autoSpot, MULTI, BARRACKS_I, RECRUIT_I, PAIR_TRAIN } from './layout.js';
 import { enqueue } from './world.js';
@@ -37,7 +37,7 @@ export const STRUCTURES: Structure[] = [
   { name: 'Guard tower', cost: 15, hours: 4, produces: false, multi: true, soon: true, why: 'Raises the garrison’s defence in a last stand. Several can stand; each place has a cap.' },
   { name: 'Bunker', cost: 25, hours: 6, produces: false, multi: true, soon: true, why: 'A hardened firing position that protects the garrison in a last stand. Several can stand; each place has a cap.' },
   { name: 'Anti-air site', cost: 35, hours: 6, produces: false, multi: true, soon: true, why: 'Shoots at aircraft and missiles over the base in a last stand. Several can stand; each place has a cap.' },
-  { name: 'Radar post', cost: 30, hours: 6, produces: false, multi: true, soon: true, why: 'Watches the sky and ground around the base (its coverage inside the compound arrives with the base view).' },
+  { name: 'Radar post', cost: 30, hours: 6, produces: false, why: 'Level 1 to 3 reaches 40, 60 and 80 km (aircraft at full range, ground and sea at a third). Level 3 needs Phased-array radar. A bigger radar is louder: enemy EW teams and AWACS hear it from as far as it sees.' },
   { name: 'Depot', cost: 20, hours: 4, produces: false, why: 'Makes the place a supply depot: fuel, ammunition, parts and rations for units within road reach.' },
   { name: 'Recruiting office', cost: 25, hours: 5, produces: false, why: 'Cuts training time for every unit built in the place by 15 % a level.' },
   { name: 'Reconstruction yard', cost: 35, hours: 6, produces: false, why: 'Repair crews: the place rebuilds Integrity 50 % faster a level when it is not under fire.' },
@@ -63,7 +63,7 @@ const HOSTS: Record<number, number[]> = {
 export const MAX_LEVEL: Record<number, number> = { [CORE]: 3, [MID]: 2, [SMALL]: 1, [AIRFIELD]: 3, [PORT]: 3, [BASE]: 2 };
 /** Per-tier caps that differ from MAX_LEVEL: for a multi structure the number of instances a place holds. */
 const CAPS: Record<number, Record<number, number>> = {
-  [CORE]: { [TOWER]: 6, [BUNKER]: 4, [AASITE]: 4, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [SILO]: 2, [OILWELL]: 3, [STRATCOM]: 1, [UNIVERSITY]: 3, [EMBASSY]: 1, [INTELAGENCY]: 1, [COMMAND]: 5 },
+  [CORE]: { [TOWER]: 6, [BUNKER]: 4, [AASITE]: 4, [RADARPOST]: 3, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [SILO]: 2, [OILWELL]: 3, [STRATCOM]: 1, [UNIVERSITY]: 3, [EMBASSY]: 1, [INTELAGENCY]: 1, [COMMAND]: 5 },
   [MID]: { [OILWELL]: 2, [TOWER]: 4, [BUNKER]: 3, [AASITE]: 3, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [COMMAND]: 3 },
   [SMALL]: { [TOWER]: 2, [RADARPOST]: 1, [DEPOT]: 1 },
   [AIRFIELD]: { [AASITE]: 4, [TOWER]: 2, [RADARPOST]: 2, [DEPOT]: 1 },
@@ -106,6 +106,7 @@ export function buildWhy(w: World, owner: number, node: number, s: number, x?: n
   const next = levelOf(p, s) + 1;
   if (next > maxLevel(tier, s)) return (STRUCTURES[s] as Structure).multi ? `This place already holds as many as it can (${maxLevel(tier, s)}).` : 'Already as high as this kind of place goes.';
   if (p.occ > 0) return 'Troops are taking the place: no building.';
+  if (s === RADARPOST && next >= 3 && !(w.research.get(owner)?.done.includes(PHASED_ARRAY) ?? false)) return 'A level 3 radar needs the Phased-array radar technology first.';
   { const room = roomWhy(p, s, x, y); if (room) return room; }
   if (buildCost(s, next) > (w.funds.get(owner) ?? 0)) return `It costs $${buildCost(s, next)}M.`;
   return null;

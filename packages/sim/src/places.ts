@@ -19,6 +19,8 @@ export interface Place {
   lay?: Item[];
   /** 4B.7: the assault in progress, the garrison posts (shares of 100 over Gate, Walls, Defences, Inner ring, Command post), garrison points when below full, and ticks until another assault may start. */
   as?: Assault; post?: number[]; gar?: number; rest?: number;
+  /** Vision: the owner at the last sweep, and when each former owner lost the place (its eyes fade over FADE_TICKS). */
+  sn?: number; fd?: Record<number, number>;
 }
 
 /**

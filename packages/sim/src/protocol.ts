@@ -166,6 +166,8 @@ export interface Snapshot {
   wars: number[];
   missions: { kind: number; have: number; need: number; reward: number }[];
   industry: Industry[];
+  /** Held-place sight: flat groups of [x, y, eyes in metres, radar in metres, node, fading 1/0, share of range kept in percent] for your places, and radar posts of others that your EW teams or AWACS hear as [node, owner, reach in metres]. */
+  eyes: number[]; heard: number[];
   /** 4B.7: assaults on your own compounds, and the tick your capital fell (-1 when you have one). */
   assaults: AssaultView[]; capLost: number;
   /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */

@@ -99,6 +99,7 @@ export interface SaveData {
 const copyPlace = (p: Place): Place => {
   const c: Place = { ...p };
   if (p.rep) c.rep = { ...p.rep };
+  if (p.fd) c.fd = { ...p.fd };
   if (p.b) c.b = [...p.b];
   if (p.bq) c.bq = { ...p.bq };
   if (p.lay) c.lay = p.lay.map((i) => ({ ...i }));

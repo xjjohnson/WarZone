@@ -7,13 +7,13 @@ import type { World } from './world.js';
 import { placeTier, CORE, MID, BASE, PORT } from './places.js';
 
 export interface Module {
-  name: string; for: 'ground' | 'ship' | 'both';
+  name: string; for: 'ground' | 'ship' | 'both' | 'radar';
   /** Price in millions, fitting time in game hours, upkeep in millions per game day. */
   cost: number; hours: number; upkeep: number;
   /** What it does, for the card. */
   why: string;
 }
-export const NONE = 0, RECON_MAST = 1, JAMMER = 2, ANTI_DRONE = 3, ARMOUR_KIT = 4, PLOUGH = 5, BRIDGING = 6, MEDIC = 7, RELAY_KIT = 8, DECOY_EMITTER = 9, SONAR = 10, POINT_DEFENCE = 11, FUEL_TANKS = 12;
+export const NONE = 0, RECON_MAST = 1, JAMMER = 2, ANTI_DRONE = 3, ARMOUR_KIT = 4, PLOUGH = 5, BRIDGING = 6, MEDIC = 7, RELAY_KIT = 8, DECOY_EMITTER = 9, SONAR = 10, POINT_DEFENCE = 11, FUEL_TANKS = 12, RADAR_ANTENNA = 13;
 export const MODULES: Module[] = [
   { name: 'Empty', for: 'both', cost: 0, hours: 0, upkeep: 0, why: '' },
   { name: 'Recon mast', for: 'ground', cost: 15, hours: 4, upkeep: 0.2, why: 'Sight +50 %, but it stands out a little more (signature +10 %).' },
@@ -28,9 +28,10 @@ export const MODULES: Module[] = [
   { name: 'Sonar array', for: 'ship', cost: 30, hours: 8, upkeep: 0.4, why: 'Finds submarines at twice the range.' },
   { name: 'Point defence', for: 'ship', cost: 35, hours: 8, upkeep: 0.5, why: 'Close-in guns: missile blast damage cut by 60 %.' },
   { name: 'Extra fuel tanks', for: 'both', cost: 8, hours: 2, upkeep: 0.1, why: 'Range +40 % (fuel lasts longer), signature +5 %.' },
+  { name: 'Long-range antenna', for: 'radar', cost: 40, hours: 6, upkeep: 0.5, why: 'A mobile radar reaches 30 % farther, and enemy receivers hear it from 30 % farther too.' },
 ];
 /** Module slots by unit kind (design 8.0: 1 or 2 on ground units and ships; none on aircraft, missiles, decoys and fixed sites). */
-export const SLOTS: Record<number, number> = { 0: 1, 1: 2, 2: 1, 3: 1, 5: 1, 10: 1, 11: 2, 12: 1, 17: 1, 18: 1, 19: 2, 20: 1, 21: 1 };
+export const SLOTS: Record<number, number> = { 0: 1, 1: 2, 2: 1, 3: 1, 5: 1, 10: 1, 11: 2, 12: 1, 17: 1, 18: 1, 19: 2, 20: 1, 21: 1, 14: 1, 15: 1 };
 /** A unit refits within this distance of the place. Removing a module takes this long and refunds this share. */
 export const FIT_M = 3000, REMOVE_HOURS = 1, REMOVE_REFUND = 0.5;
 export const MODULE_JAM_M = 15000, MODULE_RELAY_M = 40000, DECOY_EMIT_M = 40000;
@@ -55,11 +56,11 @@ export const REARM_HOURS: Record<number, number> = { [FIGHTER]: 1, [BOMBER]: 2 }
 
 export const slotsOf = (kind: number): number => SLOTS[kind] ?? 0;
 export const has = (w: World, u: number, m: number): boolean => w.mods[u * 2] === m || w.mods[u * 2 + 1] === m;
-export const fits = (kind: number, m: number): boolean => { const f = MODULES[m]?.for; return !!f && slotsOf(kind) > 0 && (f === 'both' || (f === 'ship') === isShip(kind)); };
+export const fits = (kind: number, m: number): boolean => { const f = MODULES[m]?.for; return !!f && slotsOf(kind) > 0 && (f === 'radar' ? kind === 14 || kind === 15 : f === 'both' || (f === 'ship') === isShip(kind)); };
 export const loadoutOf = (w: World, u: number): Loadout | undefined => LOADOUTS[w.kind[u] as number]?.[w.load[u] as number];
 
 /** Effect multipliers from fitted modules and the loadout. */
-export function sightMul(w: World, u: number): number { return (has(w, u, RECON_MAST) ? 1.5 : 1) * (loadoutOf(w, u)?.sight ?? 1); }
+export function sightMul(w: World, u: number): number { return (has(w, u, RECON_MAST) ? 1.5 : 1) * (has(w, u, RADAR_ANTENNA) ? 1.3 : 1) * (loadoutOf(w, u)?.sight ?? 1); }
 export function sigMul(w: World, u: number): number { return (has(w, u, RECON_MAST) ? 1.1 : 1) * (has(w, u, FUEL_TANKS) ? 1.05 : 1); }
 export const defMul = (w: World, u: number): number => (has(w, u, ARMOUR_KIT) ? 1.25 : 1);
 export const speedMul = (w: World, u: number): number => (has(w, u, ARMOUR_KIT) ? 0.9 : 1);

@@ -211,6 +211,8 @@ Decided by Justin 2026-12-01: "I kind of want you to be able to see everything t
 
 **Held-place sight and counties (Justin, 2026-12-02).** Places you hold lift fog by tier (capital and Core 25 km, mid 15, small town 6, base 12, airfield 8), and a county you mostly hold is visible (over 50 percent control share fully, 25 to 50 percent as blips). See section 16.7 and decisions 34 and 37.
 
+**Held-place sight and radar levels (Justin, 2026-12-02; built as `packages/sim/src/vision.ts`).** A place you hold lifts the fog around it: Core city and capital 25 km, city 15, town 6, airfield and port 8, base 12 (`BUBBLE_M`). A standing unit shows 60 % of it, a moving one all of it, and ridges still block the view (the same horizon tables). The bubble shrinks with Integrity (25 % at the bottom, none under 25), with the locals' ill will (down to 60 % at reputation 0) and under occupation (half). Stealth units never show. A place you lose keeps showing its old owner its surroundings for 3 game hours, fading to nothing (`Place.fd`). The snapshot's `eyes` gives your places' radii and the share of range kept, and the place card in Intel mode shows a Sight row with its why. The **Radar post** is now one structure with levels 1 to 3 (it was a multi structure): 40, 60 and 80 km for aircraft at the full range, ground and sea at a third; caps are town 1, city and base and airfield 2, Core city 3. Level 3 needs the **Phased-array radar** tech; **Over-the-horizon radar** adds 25 % more to every radar; both are in the Missiles and air defence branch and apply to SAM, ground radar and AWACS too (`fx.radar`). Ground radar and AWACS take a **Long-range antenna** module (range +30 %). A louder radar costs you: an enemy EW team or AWACS hears a post from as far as it sees (snapshot `heard`). Radars never add attack power. Next in the build order: field works built by engineers (observation post, radar site, relay, depot; fragile, visible to enemy radar once active, engineers can be captured or killed on the way), capital size and promotion, counties, then unit grouping (Group button with auto-named companies and battalions that can be renamed, drag to merge, Form battalion).
+
 ### 6.2 Sensors
 
 Detection chance per tick is a function of sensor range, target signature (size, speed, stealth, emitting radios, terrain concealment) and sensor quality. Seed roles:
@@ -1324,6 +1326,12 @@ Acceptance: first nation eliminated and wars per 100 game days within ranges set
 37. *Decided (2026-12-02):* **claiming ground**: ownership comes from places you capture or buy; county shading shows control share; outposts extend sight and supply but never ownership; walking across land never claims it. Drawn zones with standing orders are later, only if play shows a need.
 38. *Decided (2026-12-02):* build order is Justin's "whatever's best": held-place sight and radar levels, then field works, then capital size and promotion, then counties.
 39. *Decided (2026-12-02):* unit grouping uses a Group button, drag-to-merge with long-press split, and a Form battalion auto-pick (section 7.1, Armies and transfers).
+40. *Decided (2026-12-02):* a starting nation's bases and compounds come **partly built**, so the first hour is not an empty grid (2.1 of the interiors plan: capital plus the four biggest held cities get compounds, about 5 in all).
+41. *Decided (2026-12-02):* losing the capital is a shock, not a game over: a **new capital is picked after a short delay** and the player can always rebuild (section 16.7, 4B.7).
+42. *Decided (2026-12-02):* grouped units get **auto-names that can be renamed** (companies, battalions); the Group button is the main path (decision 39).
+43. *Decided (2026-12-02):* radar post level 3 costs money plus **one research step** (Phased-array radar); a place you lose keeps its old owner's view for **3 game hours, fading** rather than vanishing; engineers sent on field jobs **can be captured or killed on the way**.
+44. *Decided (2026-12-02):* sending engineers on a field job costs a **small upfront price plus upkeep while they are away**.
+45. *Decided (2026-12-02):* a place handed back by a treaty or peace deal **keeps its buildings**; buildings destroyed in an invasion stay destroyed.
 
 
 ## 24. Changes to CLAUDE.md
