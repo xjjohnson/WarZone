@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import { createWorld, enqueue, step, attachNav, hashWorld, toSave, fromSave, encodeSave, decodeSave, snapshot, type World } from './index.js';
 import { TOWER, BUNKER, DEPOT, UNIVERSITY, STRATCOM, STRUCTURES, buildWhy, buildCost, buildHours, unitTicks, maxLevel, hosts } from './production.js';
-import { compoundTick, compoundsOf, capitalOf, COMPOUND_CAP, BASE_COMPOUND_CAP, grantCompound, REBUILD_PER_TICK } from './places.js';
+import { compoundTick, compoundsOf, capitalOf, START_COMPOUNDS, START_BASES, promoteWhy, grantCompound, REBUILD_PER_TICK } from './places.js';
 import { sizeOf } from './layout.js';
 import { researchRate } from './research.js';
 
@@ -29,17 +29,21 @@ describe('4B.0 structure catalogue and compounds', () => {
     expect([0, 1, 2].map((n) => w.places.get(n)!.cmp)).toEqual([1, 1, 1]);
     expect(w.places.get(3)!.cmp).toBeUndefined(); // the mid city has none until bought
   });
-  it('a nation never gets more than the compound cap from the tick', () => {
-    const w = world(COMPOUND_CAP + 4); compoundTick(w); compoundTick(w);
-    expect(compoundsOf(w, 0)).toBe(COMPOUND_CAP);
+  it('a nation starts with about five compounds, partly built, and adds more by promotion with no cap', () => {
+    const w = world(START_COMPOUNDS + 4); compoundTick(w); compoundTick(w);
+    expect(compoundsOf(w, 0)).toBe(START_COMPOUNDS);
     expect(w.places.get(0)!.cmp).toBe(1); // the capital always has one
-    expect(grantCompound(w, 0, 1)).toBe(false);
+    expect(w.places.get(0)!.b![8]).toBe(1); expect(w.places.get(0)!.b![9]).toBe(1); // a command post and a tower stand from the start
+    const n = [...w.places.keys()].find((k) => !w.places.get(k)!.cmp)!; expect(promoteWhy(w, 0, n)).toBeNull();
+    enqueue(w, { type: 'promote', owner: 0, node: n }); step(w);
+    expect(compoundsOf(w, 0)).toBe(START_COMPOUNDS + 1); expect(w.funds.get(0)).toBeCloseTo(5000 - 60, 0);
+    expect(promoteWhy(w, 0, n)).toMatch(/already/);
   });
   it('several defences are allowed up to a cap, each at the flat base price', () => {
     const w = world(3); compoundTick(w); step(w);
     const cap = maxLevel(0, TOWER); expect(cap).toBeGreaterThan(1);
     expect(buildCost(TOWER, 3)).toBe(buildCost(TOWER, 1)); expect(buildHours(TOWER, 3)).toBe(buildHours(TOWER, 1));
-    for (let i = 0; i < cap; i++) {
+    for (let i = w.places.get(1)!.b![TOWER] ?? 0; i < cap; i++) {
       expect(buildWhy(w, 0, 1, TOWER)).toBeNull();
       enqueue(w, { type: 'build', owner: 0, node: 1, structure: TOWER }); step(w); run(w, buildHours(TOWER, 1) * HOUR + 20);
     }
@@ -81,16 +85,17 @@ describe('4B.0 structure catalogue and compounds', () => {
     expect(capitalOf(w, 1)).toBe(0);
   });
   it('military bases get their own kind of compound under a separate cap', () => {
-    const n = BASE_COMPOUND_CAP + 3;
+    const n = START_BASES + 3;
     const g = makeGraph(Array.from({ length: n + 1 }, (_, k) => [k * 50 * KM, 0] as [number, number]), Array.from({ length: n }, (_, k) => ({ a: k, b: k + 1, speed: 80 })));
     (g.nodeKind as Uint8Array)[0] = 1; (g.nodePop as Uint32Array)[0] = 600000; for (let k = 1; k <= n; k++) (g.nodeKind as Uint8Array)[k] = 6;
     const adj = buildAdjacency(g), w = createWorld(1);
     attachNav(w, Object.assign(g, { adj, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
     for (let k = 0; k <= n; k++) enqueue(w, { type: 'claim', owner: 0, node: k });
     step(w); compoundTick(w);
-    expect(compoundsOf(w, 0, 1)).toBe(1); expect(compoundsOf(w, 0, 2)).toBe(BASE_COMPOUND_CAP);
-    expect(sizeOf(w.places.get(1)!)).toBe(12);
-    expect(w.places.get(BASE_COMPOUND_CAP)!.cmp).toBe(2); expect(w.places.get(BASE_COMPOUND_CAP + 1)!.cmp).toBeUndefined();
+    expect(compoundsOf(w, 0, 1)).toBe(1); expect(compoundsOf(w, 0, 2)).toBe(START_BASES);
+    expect(sizeOf(w.places.get(1)!)).toBe(14); // 12 plus the starting command post
+    expect(w.places.get(START_BASES)!.cmp).toBe(2); expect(w.places.get(START_BASES + 1)!.cmp).toBeUndefined();
+    expect(w.places.get(1)!.b![0]).toBe(1); // a starting base has barracks and a motor pool already
   });
   it('snapshot shows compound and capital marks, and saves keep them', () => {
     const w = world(3); compoundTick(w); step(w);

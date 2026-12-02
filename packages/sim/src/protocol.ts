@@ -10,6 +10,8 @@ export type Command =
   | { type: 'blow'; edge: number }
   /** A supply depot: units within reach of it by road are in supply. */
   | { type: 'depot'; owner: number; node: number }
+  /** Pay to turn a held city or base into a walled compound (no cap). */
+  | { type: 'promote'; owner: number; node: number }
   /** Send an engineer team to build a field work (0 observation post, 1 radar site, 2 relay site) at a node on land you hold. */
   | { type: 'fieldwork'; owner: number; unit: number; kind: number; node: number }
   /** Take down one of your field works (half the price back while unfinished). */

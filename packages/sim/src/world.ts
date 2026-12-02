@@ -5,7 +5,7 @@ import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNea
 import type { Place } from './places.js';
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
-import { claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
+import { promote, claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
 import { setPosts, commitReserve, relocate, relocateWhy, assaultsView, garrisonOf, garrisonMax } from './assault.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
@@ -317,6 +317,8 @@ export function step(w: World): void {
       w.blown.add(c.edge); rebuildBlocked(w);
     } else if (c.type === 'fieldwork') {
       if (!workWhy(w, c.owner, c.unit, c.kind, c.node)) { startWork(w, c.owner, c.unit, c.kind, c.node); w.queue.push({ type: 'moveTo', unit: c.unit, node: c.node }); }
+    } else if (c.type === 'promote') {
+      promote(w, c.owner, c.node);
     } else if (c.type === 'cancelWork') {
       cancelWork(w, c.owner, c.id);
     } else if (c.type === 'depot' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.depots.some((d) => d[0] === c.owner && d[1] === c.node)) {
