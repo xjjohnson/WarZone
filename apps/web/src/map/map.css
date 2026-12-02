@@ -49,3 +49,4 @@
 #where i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 1.5px solid #fff; }
 #card .hqrow { padding: 8px 0; border-top: 1px solid var(--line); }
 #card .hqpick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#card .pri { margin: 2px 0 6px; } #card .pri .blow { margin-top: 0; padding: 10px 14px; background: #b0302a; color: #fff; font-weight: 600; }

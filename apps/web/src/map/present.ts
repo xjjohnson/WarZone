@@ -107,3 +107,8 @@ export function drawFigures(c: CanvasRenderingContext2D, x: number, y: number, k
   c.restore();
   return n;
 }
+
+/** A place card's body: the way into the compound sits right under the name, so a long card never pushes it off the screen. */
+export function placeCardBody(name: string, enter: string, table: string, notes: string): string {
+  return `<h3>${name}</h3>${enter ? `<div class="pri">${enter}</div>` : ''}<table>${table}</table><span class="k">${notes}</span>`;
+}
