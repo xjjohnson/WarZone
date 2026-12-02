@@ -61,3 +61,14 @@
 #toast { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: .78rem; }
 #toast[hidden] { display: none; }
 #card .msel[data-mergeall] { display: block; width: 100%; margin: 6px 0; background: var(--accent); color: #fff; border-color: var(--accent); }
+
+#bar .seg button { position: relative; min-width: 44px; }
+#inbadge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; border-radius: 8px; background: #d9382c; color: #fff; font: 700 .65rem/16px system-ui; text-align: center; font-style: normal; padding: 0 3px; }
+#inbadge[hidden] { display: none; }
+#menu { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 46px); right: 8px; z-index: 7; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 18px #0006; min-width: 170px; }
+#menu[hidden] { display: none; }
+#menu button { min-height: 44px; text-align: left; padding: 6px 12px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; }
+#menu button.on { background: var(--accent); color: #fff; }
+#menu small { color: var(--muted); padding: 4px 8px 0; }
+#card .note { padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; } #card .note u { color: var(--accent); }
+#card .note.assault, #card .note.capital { color: #d9382c; }

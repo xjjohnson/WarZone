@@ -3,6 +3,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, decodeCounties, type CountyGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
+import { Inbox, autoSlowTo, clockText, type NoteKind } from './inbox';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
 import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, ordinal, ECH_NAMES, CAPS, isGround } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
@@ -385,6 +386,7 @@ function showCard(html: string, unit = -1, acts = ''): void {
 }
 $('card').addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'); if (d) moreOpen = d.open; }, 0); return; }
+  { const nt = (e.target as HTMLElement).closest<HTMLElement>('[data-note]'); if (nt) { const n = inbox.notes.find((x) => x.id === Number(nt.dataset['note'])); if (n && n.x !== undefined && n.y !== undefined) { cam.cx = n.x; cam.cy = n.y; cam.scale = Math.max(cam.scale, coverScale * 6); clampCam(); dirty = true; } return; } }
   { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const ids = mates(snap, q).map((j) => snap!.id[j] as number).slice(0, (CAPS[1] as number[])[1]); post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech: 1 } }); toast(`Merging ${ids.length} units into a company.`); } return; } }
   { const ms = (e.target as HTMLElement).closest<HTMLElement>('[data-msel]'); if (ms) { multiAct(ms.dataset['msel'] as string); return; } }
   const rp = (e.target as HTMLElement).closest<HTMLElement>('[data-rep]');
@@ -492,7 +494,23 @@ function showRoute(a: number, b: number): void {
 // ---------- units: road movement from the simulation (chunk 2.1 demo) ----------
 const OWNER_COL = ['#1e90ff', '#d23b3b', '#2e9e5b'];
 const post = (m: ToWorker): void => { sim?.postMessage(m); };
-const seenReports = new Set<string>(), seenAssault = new Set<string>();
+const seenReports = new Set<string>(), seenAssault = new Set<string>(), seenContacts = new Set<number>();
+const inbox = new Inbox();
+let autoSlow = true, contactsPrimed = false;
+try { autoSlow = localStorage.getItem('frontline_autoslow') !== '0'; } catch { /* storage blocked: keep the default */ }
+/** Tell the player: toast, inbox entry, and slow time down when the alert is serious enough. */
+function alertNote(kind: NoteKind, text: string, x?: number, y?: number): void {
+  inbox.add(snap?.seconds ?? 0, kind, text, x, y); toast(text); renderInboxBadge();
+  const to = autoSlow ? autoSlowTo(simRatio, kind) : null;
+  if (to !== null) { const b = document.querySelector<HTMLElement>(`#sim button[data-r="${to}"]`); if (b) { setSpeed(b); toast(`${text} Time slowed to ${to}:1.`); } }
+}
+function reportNote(r: { owner: number; unit: number }, text: string): void { const q = snap ? snap.id.indexOf(r.unit) : -1; alertNote(r.owner === 0 ? 'battle' : 'info', text, q >= 0 && snap ? (snap.pos[q * 2] as number) : undefined, q >= 0 && snap ? (snap.pos[q * 2 + 1] as number) : undefined); }
+function renderInboxBadge(): void { const n = inbox.unread(), b = $('inbadge'); b.hidden = !n; b.textContent = String(n); }
+function inboxCard(): void {
+  const rows = inbox.notes.map((n) => `<div class="note ${n.kind}" ${n.x !== undefined ? `data-note="${n.id}"` : ''}><b>${clockText(n.at)}</b> ${n.text}${n.x !== undefined ? ' <u>Show</u>' : ''}</div>`).join('');
+  showCard(`<h3>Inbox</h3>${rows || '<span class="k">Nothing yet. Enemy contacts, fights and assaults on your places show up here, newest first.</span>'}`, -1, ''); inbox.markRead(); renderInboxBadge();
+}
+
 let capToast = false;
 let toastTimer = 0;
 function toast(text: string): void { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true; }, 4000); }
@@ -567,13 +585,14 @@ function startSim(): void {
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true; cityView?.update();
     $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap);
+    { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (selSet.size) { for (const id of [...selSet]) if (snap.id.indexOf(id) < 0 || snap.owner[snap.id.indexOf(id)] !== 0) selSet.delete(id); if (snap.id.indexOf(selUnit) < 0 && selSet.size) { selUnit = [...selSet][0] as number; selSet.delete(selUnit); } }
     if (cardFor >= PLACE_CARD && !$('card').hidden) placeCard(cardFor - PLACE_CARD);
     else if (cardFor >= 0 && !$('card').hidden) { const i = snap.id.indexOf(cardFor); if (i >= 0) unitCard(i); }
-    for (const r of snap.reports) { const key = `${r.tick}:${r.unit}`; if (seenReports.has(key)) continue; seenReports.add(key); if (snap.tick - r.tick < 20) toast(`${r.owner === 0 ? 'Your' : 'Enemy'} ${(KINDS[r.kind]?.name ?? 'unit').toLowerCase()} ${r.reason === 'disabled' ? `had its ${(SYSTEM_NAMES[r.system ?? 0] ?? 'system').toLowerCase()} knocked out` : r.reason === 'destroyed' ? 'was destroyed' : r.reason === 'flanked' ? 'was flanked and broke' : r.reason === 'out of supply' ? 'broke, out of supply' : r.reason === 'captured' ? 'was captured' : 'broke under fire'}`); }
-    for (const a of snap.assaults) { const key = `${a.node}:${a.by}:${a.phase}`; if (!seenAssault.has(key)) { seenAssault.add(key); toast(a.phase === 0 ? `Base under assault: ${placeName(a.node)}. Open it and tap Defend.` : `${placeName(a.node)}: the enemy broke through to the ${(PHASES[a.phase] ?? '').toLowerCase()}.`); } }
-    if (snap.capLost >= 0 && !capToast) { capToast = true; toast('Your national capital has fallen. Open one of your core cities and move the capital there.'); } else if (snap.capLost < 0) capToast = false;
+    for (const r of snap.reports) { const key = `${r.tick}:${r.unit}`; if (seenReports.has(key)) continue; seenReports.add(key); if (snap.tick - r.tick < 20) reportNote(r, `${r.owner === 0 ? 'Your' : 'Enemy'} ${(KINDS[r.kind]?.name ?? 'unit').toLowerCase()} ${r.reason === 'disabled' ? `had its ${(SYSTEM_NAMES[r.system ?? 0] ?? 'system').toLowerCase()} knocked out` : r.reason === 'destroyed' ? 'was destroyed' : r.reason === 'flanked' ? 'was flanked and broke' : r.reason === 'out of supply' ? 'broke, out of supply' : r.reason === 'captured' ? 'was captured' : 'broke under fire'}`); }
+    for (const a of snap.assaults) { const key = `${a.node}:${a.by}:${a.phase}`; if (!seenAssault.has(key)) { seenAssault.add(key); alertNote('assault', a.phase === 0 ? `Base under assault: ${placeName(a.node)}. Open it and tap Defend.` : `${placeName(a.node)}: the enemy broke through to the ${(PHASES[a.phase] ?? '').toLowerCase()}.`); } }
+    if (snap.capLost >= 0 && !capToast) { capToast = true; alertNote('capital', 'Your national capital has fallen. Open one of your core cities and move the capital there.'); } else if (snap.capLost < 0) capToast = false;
     const s = snap.seconds, h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     $('clk').textContent = `${dateText(snap.day)} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
   };
@@ -1476,3 +1495,11 @@ $('selall').addEventListener('click', selectAll);
 $('fit').addEventListener('click', () => { fit(); dirty = true; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { dirty = true; });
 (window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; }, get snap() { return snap; }, get sg() { return sg; }, drawNow: () => { const t = performance.now(); draw(); return performance.now() - t; }, fit, clampCam };
+
+// ---------- toolbar: Inbox and the tools menu ----------
+$('inbox').addEventListener('click', () => { if (!$('card').hidden && $('card').querySelector('.note, h3')?.textContent === 'Inbox') { $('card').hidden = true; return; } inboxCard(); });
+const menuEl = $('menu'), menuBtn = $('menubtn');
+menuBtn.addEventListener('click', () => { menuEl.hidden = !menuEl.hidden; menuBtn.setAttribute('aria-expanded', String(!menuEl.hidden)); });
+menuEl.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) { menuEl.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); } });
+$('autoslow').classList.toggle('on', autoSlow);
+$('autoslow').addEventListener('click', () => { autoSlow = !autoSlow; $('autoslow').classList.toggle('on', autoSlow); try { localStorage.setItem('frontline_autoslow', autoSlow ? '1' : '0'); } catch { /* storage blocked */ } toast(autoSlow ? 'Auto-slow on: time drops to 15:1 for a new contact, 4:1 for a fight, 1:1 for an assault or a lost capital.' : 'Auto-slow off: time keeps the speed you set.'); });
