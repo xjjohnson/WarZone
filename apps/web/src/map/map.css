@@ -72,3 +72,64 @@
 #menu small { color: var(--muted); padding: 4px 8px 0; }
 #card .note { padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; } #card .note u { color: var(--accent); }
 #card .note.assault, #card .note.capital { color: #d9382c; }
+
+/* ---------- the Hub (Phase 6.2) ---------- */
+#hub { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); padding-top: env(safe-area-inset-top); }
+#hub[hidden] { display: none; }
+#hub .hh { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 0 14px; font-size: 1.1rem; }
+#hub .x { width: 44px; height: 44px; border: 0; background: none; color: var(--muted); font-size: 1.7rem; }
+#hub .tabs { display: flex; border-bottom: 1px solid var(--line); }
+#hub .tabs button { flex: 1; min-height: 44px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: .88rem; padding: 0 2px; }
+#hub .tabs button.on { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+#hub .hb { flex: 1; overflow-y: auto; padding: 4px 14px calc(24px + env(safe-area-inset-bottom)); }
+#hub h3 { margin: 10px 0 6px; font-size: 1.15rem; }
+#hub h4 { margin: 16px 0 6px; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+#hub .muted { color: var(--muted); }
+#hub .big { margin: 6px 0; font-size: 1rem; }
+#hub .empty { color: var(--muted); padding: 10px 0; }
+#hub .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; margin: 10px 0; }
+#hub .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
+#hub .stat b { font-size: 1.1rem; font-variant-numeric: tabular-nums; } #hub .stat span { font-size: .75rem; color: var(--muted); }
+#hub .stat.bad b { color: var(--bad); } #hub .stat.good b { color: var(--good); }
+#hub { --bad: #b0302a; --good: #1f7a4d; --hot: #a14400; }
+@media (prefers-color-scheme: dark) { #hub { --bad: #ff8a78; --good: #5fd0a0; --hot: #ffb15c; } }
+#hub .list { display: grid; gap: 8px; }
+#hub .ncard, #hub .crow { text-align: left; background: var(--card); color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; display: grid; gap: 4px; min-height: 48px; width: 100%; }
+#hub .crow:disabled { opacity: .5; }
+#hub .crow.stale { border-style: dashed; }
+#hub .crow b, #hub .ncard b { font-weight: 600; }
+#hub .nh { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#hub .nl { font-size: .85rem; }
+#hub .chip { font-size: .72rem; border: 1px solid var(--line); border-radius: 10px; padding: 1px 7px; color: var(--muted); font-weight: 400; }
+#hub .chip.hot, #hub .hot { color: var(--hot); border-color: var(--hot); }
+#hub span.hot { border: 0; font-size: .85rem; }
+#hub .lrow { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; font-size: .9rem; }
+#hub .lrow > span { color: var(--muted); font-size: .82rem; }
+/* meters: colour is never the only signal; every step has its own stripe angle and the label sits in text beside it */
+#hub .hm { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; }
+#hub .hm i { display: block; height: 100%; background: #0072B2; border-radius: 6px; min-width: 2px; }
+#hub .hm.s1 i { background: #009E73; } #hub .hm.s2 i { background: repeating-linear-gradient(45deg, #B38600 0 5px, #8a6700 5px 8px); }
+#hub .hm.s3 i { background: repeating-linear-gradient(-45deg, #D55E00 0 5px, #a14400 5px 8px); } #hub .hm.s4 i { background: repeating-linear-gradient(90deg, #C0392B 0 4px, #8f261b 4px 7px); }
+#hub .hm.s5 i { background: repeating-linear-gradient(0deg, #6A3D9A 0 3px, #482870 3px 6px); }
+#hub .lad { display: flex; gap: 4px; margin: 6px 0 2px; } #hub .lad span { flex: 1; text-align: center; font-size: .75rem; border: 1px solid var(--line); border-radius: 6px; padding: 2px 0; color: var(--muted); }
+#hub .lad span.on { color: #fff; border-color: transparent; } #hub .lad .s0 { background: #0072B2; } #hub .lad .s1 { background: #00795a; } #hub .lad .s2 { background: #7a5c00; } #hub .lad .s3 { background: #b34d00; } #hub .lad .s4 { background: #b0302a; } #hub .lad .s5 { background: #6A3D9A; }
+#hub .why { margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+#hub .why summary { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; cursor: pointer; font-weight: 600; font-size: .9rem; }
+#hub .why summary span { font-weight: 400; color: var(--muted); }
+#hub .why p { margin: 0; padding: 0 12px 12px; font-size: .88rem; line-height: 1.45; }
+#hub .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+#hub .btn { min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid #b3402a; background: #b3402a; color: #fff; font: inherit; font-size: .9rem; }
+#hub .btn.ghost { background: none; color: var(--accent); border-color: var(--accent); } #hub .btn.on { background: #b3402a; color: #fff; } #hub .btn.sm { min-height: 40px; padding: 6px 12px; } #hub .btn:disabled { opacity: .4; }
+@media (prefers-color-scheme: light) { #hub .btn.ghost { color: #b3402a; border-color: #b3402a; } }
+#hub .back { min-height: 44px; border: 0; background: none; color: var(--accent); font: inherit; padding: 0; }
+#hub .alert { border: 1px solid var(--hot); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: var(--card); }
+#hub .terms { display: grid; gap: 4px; margin: 6px 0; }
+#hub .term { display: grid; grid-template-columns: 1fr 70px 40px; align-items: center; gap: 8px; font-size: .88rem; }
+#hub .term i { display: block; height: 8px; border-radius: 4px; } #hub .term i.up { background: #009E73; } #hub .term i.dn { background: #D55E00; } #hub .term b { text-align: right; }
+#hub .bars > div { display: grid; grid-template-columns: 64px 1fr 72px; gap: 8px; align-items: center; margin: 6px 0; font-size: .9rem; } #hub .bars b { text-align: right; }
+#hub .step { display: flex; align-items: center; gap: 12px; } #hub .step b { min-width: 60px; text-align: center; font-size: 1.2rem; }
+#hub .mrow { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+#hub .dear { color: var(--bad); } #hub .cheap { color: var(--good); }
+#hubbtn { position: relative; }
+#hubbadge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; border-radius: 8px; background: #d9382c; color: #fff; font: 700 .65rem/16px system-ui; text-align: center; font-style: normal; padding: 0 3px; }
+#hubbadge[hidden] { display: none; }

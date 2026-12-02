@@ -9,9 +9,10 @@ import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, A
 import { Saves } from '../saves';
 import { STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, ordinal, ECH_NAMES, CAPS, isGround } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
+import { hubHtml, HUB_TABS, type HubTab, type HubCtx } from './hub';
 
 // The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => { const urls = [location.href, ...performance.getEntriesByType('resource').map((r) => r.name)]; reg.active?.postMessage({ cache: urls }); }).catch(() => {});
@@ -595,7 +596,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0): void {
     if (ev.data.kind === 'caughtUp') { onCaughtUp(ev.data); return; }
     if (ev.data.kind === 'alerts') { onAlerts(ev.data); return; }
     if (ev.data.kind !== 'snapshot') return;
-    snap = ev.data.snapshot; dirty = true; cityView?.update();
+    snap = ev.data.snapshot; dirty = true; cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
     $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap);
     { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
@@ -1578,6 +1579,49 @@ $('fit').addEventListener('click', () => { fit(); dirty = true; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { dirty = true; });
 (window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; }, get snap() { return snap; }, get sg() { return sg; }, drawNow: () => { const t = performance.now(); draw(); return performance.now() - t; }, fit, clampCam };
 
+
+// ---------- the Hub (Phase 6.2): Nations, Intel, Money, Build, Market ----------
+let hubOpen = false, hubTab: HubTab = 'nations', hubNation = -1, hubHtmlLast = '', hubTouch = 0;
+const hubCtx = (): HubCtx => ({ s: snap as Snapshot, states: g.header.states, placeName, tier: placeTierOf, hour: 600 });
+function renderHub(force = false): void {
+  if (!snap) return;
+  const el = $('hub');
+  if (!force && performance.now() - hubTouch < 700) return;
+  const tabs = HUB_TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === hubTab}" class="${k === hubTab ? 'on' : ''}">${n}</button>`).join('');
+  const body = hubHtml(hubCtx(), hubTab, hubNation), html = `<div class="hh"><b>Hub</b><button class="x" data-h="close" aria-label="Close hub">×</button></div><div class="tabs" role="tablist">${tabs}</div><div class="hb">${body}</div>`;
+  if (html === hubHtmlLast && !force) return;
+  const old = el.querySelector('.hb'), top = old ? old.scrollTop : 0, open = [...el.querySelectorAll('details')].map((d) => d.open);
+  hubHtmlLast = html; el.innerHTML = html;
+  const nb = el.querySelector('.hb'); if (nb) nb.scrollTop = top;
+  el.querySelectorAll('details').forEach((d, i) => { d.open = open[i] ?? false; });
+}
+function openHub(tab?: HubTab): void {
+  if (tab && tab !== hubTab) { hubTab = tab; hubNation = -1; }
+  hubOpen = true; $('hub').hidden = false; $('card').hidden = true; $('hubbtn').classList.add('on'); hubHtmlLast = ''; renderHub(true);
+}
+function closeHub(): void { hubOpen = false; $('hub').hidden = true; $('hubbtn').classList.remove('on'); }
+$('hubbtn').addEventListener('click', () => { if (hubOpen) closeHub(); else openHub(); });
+$('hub').addEventListener('pointerdown', () => { hubTouch = performance.now(); });
+$('hub').addEventListener('click', (e) => {
+  if (!snap) return;
+  const t = e.target as HTMLElement, send = (command: Command): void => post({ kind: 'command', command }), again = (): void => { setTimeout(() => renderHub(true), 450); };
+  const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; hubNation = -1; renderHub(true); return; }
+  const dl = t.closest<HTMLElement>('[data-deal]');
+  if (dl) { const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
+  const ul = t.closest<HTMLElement>('[data-ult]'); if (ul) { const [from, pay] = (ul.dataset['ult'] as string).split(':').map(Number) as [number, number]; send({ type: 'answer', owner: 0, from, pay: !!pay }); again(); return; }
+  const po = t.closest<HTMLElement>('[data-posture]'); if (po) { send({ type: 'alert', owner: 0, level: Number((po.dataset['posture'] as string).split(':')[1]) }); again(); return; }
+  const h = t.closest<HTMLElement>('[data-h]'); if (!h) return;
+  const [kind, a, b] = (h.dataset['h'] as string).split(':') as [string, string | undefined, string | undefined];
+  if (kind === 'close') closeHub();
+  else if (kind === 'nation') { hubNation = Number(a); renderHub(true); }
+  else if (kind === 'back') { hubNation = -1; renderHub(true); }
+  else if (kind === 'tax') { const r = TAX_RATES[Number(a)]; if (r !== undefined) { send({ type: 'taxRate', owner: 0, rate: r }); again(); } }
+  else if (kind === 'research') { send({ type: 'research', owner: 0, tech: Number(a) }); again(); }
+  else if (kind === 'skip') { send({ type: 'skipMission', owner: 0, index: Number(a) }); again(); }
+  else if (kind === 'trade') { const d = snap.depots[0]; if (d !== undefined) { send({ type: 'trade', owner: 0, node: d, res: Number(a), qty: Number(b) }); again(); } }
+  else if (kind === 'look') { cam.cx = Number(a); cam.cy = Number(b); cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); closeHub(); dirty = true; }
+  else if (kind === 'place') { const n = Number(a); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; closeHub(); placeCard(n); dirty = true; }
+});
 // ---------- toolbar: Inbox and the tools menu ----------
 $('inbox').addEventListener('click', () => { if (!$('card').hidden && $('card').querySelector('.note, h3')?.textContent === 'Inbox') { $('card').hidden = true; return; } inboxCard(); });
 // ---------- Away mode (design 4, 7.3): your game is kept, the world runs on while you are gone, alerts reach you as far as a web page can ----------

@@ -1,0 +1,195 @@
+/** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
+ * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
+import { KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, FEE, MARKET_DEPTH, TIER_NAMES, type Snapshot } from '@frontline/sim';
+
+export type HubTab = 'nations' | 'intel' | 'money' | 'build' | 'market';
+export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market']];
+export interface HubCtx { s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number }
+
+export const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
+const STEP_WHY = ['Nothing is moving against you.', 'Hostile statements. It is weighing its options.', 'It is gathering forces near you, at least 12 hours before any strike.', 'It has demanded money. Pay, refuse, or show strength.', 'Shots have been fired at the border.', 'The war is on.'];
+const DRIVE_TXT = ['covets what you hold', 'sees your forces as weak', 'bears a grudge'];
+const BLOCK_TXT = ['your visible forces', 'the cost of attacking your defences', 'your allies', 'the cost of breaking treaties', 'too little to gain'];
+/** Colour-blind safe ramp (blue, teal, yellow, orange, vermillion, purple): each step also has its own stripe angle, so grey print or a missing hue still reads. */
+export const STEP_COLOURS = ['#0072B2', '#009E73', '#B38600', '#D55E00', '#C0392B', '#6A3D9A'];
+
+const money = (v: number): string => (v < 0 ? '-' : '') + '$' + (Math.abs(v) < 10 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v)).toLocaleString()) + 'M';
+const esc = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
+const hrs = (ticks: number, hour: number): string => (ticks / hour).toFixed(1) + ' h';
+const ago = (ticks: number, hour: number): string => { const m = Math.round((ticks / hour) * 60); return m < 1 ? 'just now' : m < 120 ? `${m} min ago` : `${(m / 60).toFixed(1)} h ago`; };
+
+export function nationName(s: Snapshot, n: number, states: string[]): string {
+  const held = s.holders.filter((h) => h[1] === n).map((h) => states[h[0]] ?? '?');
+  return (n === 1 ? 'Enemy' : 'Nation ' + n) + (held.length ? ' (' + held.slice(0, 2).join(', ') + (held.length > 2 ? ` +${held.length - 2}` : '') + ')' : '');
+}
+
+/** An accessible meter: a bar, the number and the label in text. `step` picks the colour and the stripe. */
+export function meter(value: number, max: number, label: string, step = 0): string {
+  const pct = Math.max(0, Math.min(100, Math.round((value / max) * 100)));
+  return `<div class="hm s${step}" role="meter" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${Math.round(value)}" aria-label="${esc(label)}"><i style="width:${pct}%"></i></div>`;
+}
+/** Six pips for the escalation ladder, the reached ones filled. */
+const ladder = (step: number): string => `<div class="lad" aria-hidden="true">${STEP_TXT.map((t, i) => `<span class="${i <= step ? 'on s' + i : ''}">${i + 1}</span>`).join('')}</div>`;
+const why = (title: string, body: string): string => `<details class="why"><summary>Why? <span>${esc(title)}</span></summary><p>${body}</p></details>`;
+const stat = (k: string, v: string, tone = ''): string => `<div class="stat ${tone}"><b>${v}</b><span>${k}</span></div>`;
+const empty = (t: string): string => `<p class="empty">${t}</p>`;
+
+// ---------- Nations ----------
+function nationIds(s: Snapshot): number[] {
+  const ids = new Set<number>();
+  for (const h of s.holders) if (h[1] !== 0) ids.add(h[1] as number);
+  for (const i of s.intent) ids.add(i.nation);
+  for (let k = 0; k < s.capability.length; k += 4) ids.add(s.capability[k] as number);
+  ids.delete(0);
+  return [...ids].sort((a, b) => ((s.intent.find((x) => x.nation === b)?.meter ?? -1) - (s.intent.find((x) => x.nation === a)?.meter ?? -1)) || a - b);
+}
+function capLine(s: Snapshot, n: number): string {
+  for (let k = 0; k + 3 < s.capability.length; k += 4) if (s.capability[k] === n) {
+    const lo = s.capability[k + 1] as number, hi = s.capability[k + 2] as number, seen = s.capability[k + 3] as number;
+    return seen ? `${lo === hi ? '$' + hi + 'M' : '$' + lo + ' to ' + hi + 'M'} in reach · ${seen} contact${seen > 1 ? 's' : ''}` : 'No intelligence on its forces';
+  }
+  return 'No intelligence on its forces';
+}
+export function nationsTab(c: HubCtx): string {
+  const s = c.s, ids = nationIds(s), l = s.ledger;
+  const hdr = `<div class="stats">${stat('Treasury', money(s.funds))}${stat('Net a day', money(l.net), l.net < 0 ? 'bad' : '')}${stat('States held', String(s.held.length))}${stat('At war', s.wars.length ? String(s.wars.length) : 'No', s.wars.length ? 'bad' : '')}</div>`;
+  if (!ids.length) return hdr + empty('No other nation is in view yet. Hold a home state, then scout or put up a radar to see who borders you.');
+  const cards = ids.map((n) => {
+    const it = s.intent.find((x) => x.nation === n), tr = s.treaties.find((t) => t[0] === n), op = s.opinions.find((o) => o[0] === n);
+    const step = it?.step ?? 0, st = s.wars.includes(n) ? 5 : step;
+    const treaty = tr ? `<span class="chip">${TREATY_NAMES[tr[1] as number]}</span>` : '';
+    const prop = s.proposals.some((p) => p[0] === n) ? '<span class="chip hot">Offer waiting</span>' : '';
+    const ult = it?.ultimatum === 1 ? '<span class="chip hot">Ultimatum</span>' : '';
+    return `<button class="ncard" data-h="nation:${n}"><span class="nh"><b>${esc(nationName(s, n, c.states))}</b>${treaty}${prop}${ult}</span>`
+      + (it ? meter(it.meter, 100, `${nationName(s, n, c.states)} intent ${it.meter} of 100, ${STEP_TXT[st]}`, st) + `<span class="nl"><b>${STEP_TXT[st]}</b> · intent ${it.meter}/100${op ? ` · thinks of you ${op[1]}` : ''}</span>` : `<span class="nl">Intent unknown: no intelligence yet</span>`)
+      + `<span class="nl muted">${esc(capLine(s, n))}</span></button>`;
+  }).join('');
+  return hdr + `<div class="list">${cards}</div>` + why('How to read these', 'Intent is how close a nation is to attacking you, 0 to 100. It climbs a ladder (tension, mobilizing, ultimatum, border incident, war) with at least 12 game hours of warning. It weighs what it can see of your forces near its border, your allies, its own personality and what it would gain. Show enough strength and it backs down; that is deterrence. With no contacts or spies you know only the public steps.');
+}
+
+export function nationView(c: HubCtx, n: number): string {
+  const s = c.s, it = s.intent.find((x) => x.nation === n), tr = s.treaties.find((t) => t[0] === n), op = s.opinions.find((o) => o[0] === n), inf = s.influence.find((x) => x[0] === n);
+  const at = s.wars.includes(n), step = at ? 5 : it?.step ?? 0, name = nationName(s, n, c.states);
+  let h = `<button class="back" data-h="back">‹ Nations</button><h3>${esc(name)}</h3>`;
+  if (it) {
+    h += meter(it.meter, 100, `Intent ${it.meter} of 100, ${STEP_TXT[step]}`, step) + `<p class="big"><b>${STEP_TXT[step]}</b> · intent ${it.meter} / 100</p>` + ladder(step);
+    const reasons = it.reasons.length ? `It ${it.reasons.map((r) => DRIVE_TXT[r]).join('; ')}.` : 'No single driver stands out.';
+    h += why(STEP_TXT[step] as string, `${STEP_WHY[step]} ${reasons} ${esc(capLine(s, n))}.`);
+    if (it.ultimatum === 1) h += `<div class="alert"><b>Ultimatum:</b> pay ${money(it.demand)} within ${hrs(it.left, c.hour)}.<div class="row"><button class="btn" data-ult="${n}:1">Pay ${money(it.demand)}</button><button class="btn ghost" data-ult="${n}:0">Refuse</button></div>${why('Paying or refusing', 'Paying avoids the war for now but shows weakness. Refusing keeps your pride and lets the ladder go on to a border incident unless your visible strength makes it back down.')}</div>`;
+  } else h += empty('You have no intelligence on this nation. Put a radar or scouts near its border, or plant a spy.');
+  // opinion
+  h += '<h4>What it thinks of you</h4>';
+  if (op) {
+    const terms: string[] = [];
+    for (let i = 2; i + 1 < op.length; i += 2) { const v = op[i + 1] as number; terms.push(`<div class="term"><span>${OPINION_NAMES[op[i] as number]}</span><i class="${v >= 0 ? 'up' : 'dn'}" style="width:${Math.min(100, Math.abs(v) * 2)}%"></i><b>${v > 0 ? '+' : ''}${v}</b></div>`); }
+    h += `<p class="big"><b>${op[1]}</b> <span class="muted">(below 0 cool, above 40 warm)</span></p><div class="terms">${terms.join('')}</div>` + why('Opinion', 'Opinion adds up what it likes and dislikes about you: treaties, shared enemies, aid, long peace, and the trust you lose by broken promises or decoys caught. It decides which offers it accepts.');
+  } else h += empty('Unknown without intelligence.');
+  // treaty
+  h += `<h4>Treaty</h4><p class="big"><b>${tr ? TREATY_NAMES[tr[1] as number] : 'None'}</b></p>`;
+  for (const p of s.proposals.filter((x) => x[0] === n)) h += `<div class="alert"><b>Offer: ${TREATY_NAMES[p[1] as number]}</b>, ${hrs(p[2] as number, c.hour)} left<div class="row"><button class="btn" data-deal="r:${n}:${p[1]}:1">Accept</button><button class="btn ghost" data-deal="r:${n}:${p[1]}:0">Decline</button></div></div>`;
+  const ans = [...s.answers].reverse().find((a) => a[1] === n);
+  if (ans) h += `<p class="muted">Last answer: ${TREATY_NAMES[ans[2] as number] ?? ''} ${ans[3] ? 'accepted' : 'refused'} (${REASONS[ans[4] as number]}).</p>`;
+  const btn = (k: number, label: string): string => `<button class="btn" data-deal="p:${n}:${k}">${label}</button>`;
+  let acts = '';
+  if (at) acts = btn(4, 'Ask for a ceasefire');
+  else { const have = (tr?.[1] as number) ?? 0; for (const k of [1, 2, 3]) if (k > have) acts += btn(k, 'Propose ' + (TREATY_NAMES[k] as string).toLowerCase()); if (have) acts += `<button class="btn ghost" data-deal="b:${n}">Break treaty</button>`; }
+  h += `<div class="row">${acts}</div>`;
+  // influence
+  if (inf) {
+    const terms = []; for (let i = 2; i + 1 < inf.length; i += 2) terms.push(`${INFLUENCE_NAMES[inf[i] as number]} +${inf[i + 1]}`);
+    h += `<h4>Your influence</h4>` + meter(inf[1] as number, 100, `Your influence ${inf[1]} of 100`, 1) + `<p class="big"><b>${inf[1]}</b> / 100${terms.length ? ' · ' + terms.join(', ') : ''}</p>`;
+    h += why('Influence', `Aid, treaties, a shared enemy and long friendship raise it. At ${UNION_AT} with an alliance, a state of theirs may join you peacefully. Aid never buys military power.`);
+    if (!at) {
+      h += `<div class="row">${[10, 25, 50].map((m) => `<button class="btn" data-deal="a:${n}:${m}">Aid $${m}M</button>`).join('')}</div>`;
+      const join = (inf[1] as number) >= UNION_AT && (tr?.[1] as number) === 3 ? s.holders.filter((x) => x[1] === n).map((x) => x[0] as number) : [];
+      if (join.length > 1) h += `<div class="row">${join.map((st) => `<button class="btn" data-deal="u:${n}:${st}">Unite ${esc(c.states[st] ?? String(st))}</button>`).join('')}</div>`;
+    }
+  }
+  return h;
+}
+
+// ---------- Intel ----------
+const LEVEL_TXT = ['', 'Detected', 'Classified', 'Identified'];
+export function contactLabel(k: Snapshot['contacts'][number]): string {
+  if (k.level >= IDENTIFIED && k.kind >= 0) return KINDS[k.kind]?.name ?? 'Unit';
+  if (k.level >= CLASSIFIED && k.cat >= 0) return `Unknown ${CATS[k.cat]} unit`;
+  return 'Unknown blip';
+}
+export function intelTab(c: HubCtx): string {
+  const s = c.s;
+  const cs = [...s.contacts].sort((a, b) => b.t - a.t);
+  const rows = cs.slice(0, 40).map((k) => {
+    const age = s.tick - k.t, stale = age > c.hour / 6;
+    return `<button class="crow${stale ? ' stale' : ''}" data-h="look:${Math.round(k.x)}:${Math.round(k.y)}"><b>${esc(contactLabel(k))}</b><span>${LEVEL_TXT[k.level]}${k.owner >= 0 ? ' · ' + esc(nationName(s, k.owner, c.states)) : ''}</span><span class="muted">${stale ? 'last seen ' : 'seen '}${ago(age, c.hour)}</span></button>`;
+  }).join('');
+  let h = `<h4>Contacts (${cs.length})</h4>` + (rows ? `<div class="list">${rows}</div>${cs.length > 40 ? `<p class="muted">Showing the newest 40.</p>` : ''}` + why('Contacts', 'Enemy units your sensors have picked up. Detected means a blip, Classified a category, Identified the exact kind and owner. An older sighting is where it was last seen, not where it is now.') : empty('No enemy contacts. Units, radars and the locals of states you hold feed this list.'));
+  const led = s.deterred.slice(-12).reverse();
+  h += `<h4>Deterrence ledger (${s.deterred.length})</h4>` + (led.length ? `<div class="list">${led.map((l) => `<div class="lrow"><b>${esc(nationName(s, l.nation, c.states))} backed down</b><span>${ago(s.tick - l.tick, c.hour)} · held off by ${BLOCK_TXT[l.blocker]}${l.step >= 2 ? ' (it had mobilized)' : ''}</span></div>`).join('')}</div>` : empty('Nothing yet. Each time a nation weighs an attack on you and calls it off, it is written here with the reason.'))
+    + why('Ledger', 'These are the attacks you prevented without fighting. The reason shows what worked: visible forces, strong defences, allies, treaties, or simply too little to gain.');
+  const news = s.news.slice(-6).reverse();
+  if (news.length) h += '<h4>News</h4>' + `<div class="list">${news.map((n) => `<div class="lrow"><span>${ago(s.tick - n.tick, c.hour)}</span><b>${esc(newsText(n, s, c.states))}</b></div>`).join('')}</div>`;
+  // posture
+  h += `<h4>Posture</h4><div class="row">${ALERT_NAMES.map((nm, i) => `<button class="btn${s.alert === i ? ' on' : ' ghost'}" data-posture="alert:${i}" aria-pressed="${s.alert === i}">${nm}</button>`).join('')}</div>`
+    + `<p class="muted">Alert sets every unit's readiness and costs upkeep. ${s.parade.length ? `Parade under way, ${hrs(s.parade[1] as number, c.hour)} left.` : `A parade (${money(PARADE_COST)}) makes you look up to 30 % stronger to anyone who can see the city, for four hours.`}</p>`;
+  return h;
+}
+export function newsText(n: { kind: number; a: number; b: number; x: number }, s: Snapshot, states: string[]): string {
+  const a = nationName(s, n.a, states), b = n.b === 0 ? 'you' : nationName(s, n.b, states);
+  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`, `${a} caught ${b} using decoys`][n.kind] ?? '';
+}
+
+// ---------- Money ----------
+export function moneyTab(c: HubCtx): string {
+  const s = c.s, l = s.ledger, r = s.research, cur = r.cur >= 0 ? TECHS[r.cur] : undefined;
+  let h = `<div class="stats">${stat('Treasury', money(s.funds))}${stat('Net a day', money(l.net), l.net < 0 ? 'bad' : 'good')}${stat('Lasts', l.net < 0 && Number.isFinite(l.days) ? l.days.toFixed(1) + ' d' : 'Steady')}</div>`;
+  if (s.broke > 0) h += `<div class="alert"><b>Bills unpaid for ${s.broke} h.</b> Alert and Combat are cancelled and morale falls toward ${BROKE_MORALE_FLOOR} % until the treasury can pay.</div>`;
+  const out = l.units + l.modules, max = Math.max(l.tax, out, 1);
+  h += `<h4>Each game day</h4><div class="bars"><div><span>Taxes</span>${meter(l.tax, max, 'Taxes ' + money(l.tax), 1)}<b>${money(l.tax)}</b></div><div><span>Upkeep</span>${meter(out, max, 'Upkeep ' + money(-out), 4)}<b>${money(-out)}</b></div></div>`;
+  h += `<div class="terms">${READINESS.map((nm, i) => ((l.byReadiness[i] ?? 0) ? `<div class="term"><span>${nm} units (${l.byReadiness[i]})</span><b>${money(-(l.upkeepByReadiness[i] ?? 0))}</b></div>` : '')).join('')}${l.modules ? `<div class="term"><span>Equipment</span><b>${money(-l.modules)}</b></div>` : ''}</div>`;
+  h += why('The budget', `Taxes come from places you hold, about $0.02M a day per thousand people, less where they are damaged or dislike you. Units pay upkeep by readiness: Reserve ${READY_UPKEEP[0]}, Ready ${READY_UPKEEP[1]}, Alert ${READY_UPKEEP[2]}, Combat ${READY_UPKEEP[3]} times base cost.`);
+  const k = (TAX_RATES as readonly number[]).indexOf(s.taxRate), ix = k < 0 ? 2 : k;
+  h += `<h4>Tax rate</h4><div class="step"><button class="btn ghost" data-h="tax:${ix - 1}" ${ix <= 0 ? 'disabled' : ''} aria-label="Lower tax rate">−</button><b>${Math.round(s.taxRate * 100)} %</b><button class="btn ghost" data-h="tax:${ix + 1}" ${ix >= TAX_RATES.length - 1 ? 'disabled' : ''} aria-label="Raise tax rate">+</button></div>` + why('Tax rate', 'A higher rate brings in more money and wears down what the locals think of you; a lower rate does the opposite. Low reputation means fuzzier intel and unrest.');
+  // research
+  h += `<h4>Research</h4>`;
+  if (cur) h += meter(r.got, cur.cost, `${cur.name} ${Math.round(r.got)} of ${cur.cost}`, 1) + `<p class="big"><b>${esc(cur.name)}</b> · ${Math.round(r.got)} / ${cur.cost}${r.rate > 0 ? `, about ${Math.ceil((cur.cost - r.got) / r.rate)} h` : ''}</p><p class="muted">${esc(cur.why)}</p>`;
+  else h += `<p class="muted">No project. ${r.rate.toFixed(1)} points an hour. Pick one:</p><div class="list">${TECHS.map((t, i) => (r.done.includes(i) ? '' : `<button class="crow" data-h="research:${i}" ${t.req !== undefined && !r.done.includes(t.req) ? 'disabled' : ''}><b>${esc(t.name)} · ${t.cost}</b><span class="muted">${BRANCHES[t.branch]}${t.req !== undefined && !r.done.includes(t.req) ? ' · needs ' + esc((TECHS[t.req] as { name: string }).name) : ''}</span><span>${esc(t.why)}</span></button>`)).join('')}</div>`;
+  if (r.done.length) h += `<p class="muted">Done: ${r.done.map((i) => esc((TECHS[i] as { name: string }).name)).join(', ')}.</p>`;
+  // missions
+  h += `<h4>Missions</h4>` + (s.missions.length ? `<div class="list">${s.missions.map((m, i) => `<div class="lrow"><b>${esc(MISSION_KINDS[m.kind]?.name ?? 'Mission')}</b>${meter(m.have, m.need, `${m.have} of ${m.need}`, 1)}<span>${m.have} / ${m.need} · pays ${money(m.reward)}</span><button class="btn ghost sm" data-h="skip:${i}">Skip</button></div>`).join('')}</div>` + why('Missions', 'Rewards are only money, never power. Skip one you do not want; the next comes after a pause.') : empty('None right now: a new one is offered within the hour.'));
+  return h;
+}
+
+// ---------- Build ----------
+export function buildTab(c: HubCtx): string {
+  const s = c.s;
+  if (!s.industry.length) return empty('You hold no places yet.');
+  const rows = [...s.industry].sort((a, b) => b.cap - a.cap || a.node - b.node).map((p) => {
+    const lv = p.levels.map((v, i) => (v > 0 ? `${STRUCTURES[i]?.name} ${v}` : '')).filter(Boolean).join(', ') || 'No structures yet';
+    const q = p.queues.reduce((a, [, list]) => a + list.length, 0);
+    const bld = p.building ? `Building ${STRUCTURES[p.building[0]]?.name ?? 'structure'}, ${Math.max(1, Math.ceil(p.building[1]))} h left` : '';
+    const sc = p.integrity < 60 ? ' <span class="chip hot">Damaged</span>' : '';
+    return `<button class="crow" data-h="place:${p.node}"><b>${esc(c.placeName(p.node))}${p.cap ? ' ★' : ''}${sc}</b><span class="muted">${TIER_NAMES[c.tier(p.node)] ?? 'Place'} · garrison ${Math.round(p.gar)}/${Math.round(p.garMax)} · integrity ${Math.round(p.integrity)} %</span><span>${esc(lv)}</span>${bld || q ? `<span class="hot">${[bld, q ? q + ' unit' + (q > 1 ? 's' : '') + ' in training' : ''].filter(Boolean).join(' · ')}</span>` : ''}</button>`;
+  }).join('');
+  return `<h4>Your places (${s.industry.length})</h4><div class="list">${rows}</div>` + why('Production', 'Tap a place to open its card on the map and build structures or train units there. Work pauses under siege or when the treasury is empty. Units need a structure of the right level.');
+}
+
+// ---------- Market ----------
+const STOCKS = ['Fuel', 'Ammo', 'Parts', 'Rations'];
+export function marketTab(c: HubCtx): string {
+  const s = c.s, d = s.depots[0];
+  const rows = STOCKS.map((nm, q) => {
+    const idx = s.market[q] ?? 1, tone = idx > 1.05 ? 'dear' : idx < 0.95 ? 'cheap' : '';
+    return `<div class="mrow"><b>${nm}</b>${meter(idx, 3, `${nm} price ${idx.toFixed(2)} times normal`, idx > 1.05 ? 3 : idx < 0.95 ? 1 : 0)}<span class="${tone}">${idx.toFixed(2)}x ${idx > 1.05 ? '▲ dear' : idx < 0.95 ? '▼ cheap' : '● normal'}</span>${d !== undefined ? `<div class="row"><button class="btn sm" data-h="trade:${q}:100">Buy 100</button><button class="btn ghost sm" data-h="trade:${q}:-100">Sell 100</button></div>` : ''}</div>`;
+  }).join('');
+  return (d === undefined ? empty('You need a depot to trade: stock moves in and out of one. Build a field depot with an engineer, or a depot structure in a city.') : `<p class="muted">Trading at ${esc(c.placeName(d))}. Treasury ${money(s.funds)}.</p>`) + `<div class="list">${rows}</div>` + why('Prices', `Prices start at 1.00x and move about 1 in e for every ${MARKET_DEPTH} points you trade, then drift back to normal over time. A ${Math.round(FEE * 100)} % fee applies to every trade. Buy when cheap, sell when dear.`);
+}
+
+export function hubHtml(c: HubCtx, tab: HubTab, nation = -1): string {
+  switch (tab) {
+    case 'nations': return nation >= 0 ? nationView(c, nation) : nationsTab(c);
+    case 'intel': return intelTab(c);
+    case 'money': return moneyTab(c);
+    case 'build': return buildTab(c);
+    default: return marketTab(c);
+  }
+}
