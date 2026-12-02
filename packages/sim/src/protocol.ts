@@ -33,6 +33,8 @@ export type Command =
   | { type: 'agent'; owner: number; target: number; node: number; mode: 'observe' | 'penetrate' | 'sabotage' | 'subvert' | 'steal'; cover: number }
   /** Pull an agent out before it is caught. */
   | { type: 'recall'; agent: number }
+  /** Change what an agent does; its Cover is kept. */
+  | { type: 'agentmode'; agent: number; mode: 'observe' | 'penetrate' | 'sabotage' | 'subvert' | 'steal' }
   /** Set a nation's Counterintel (from counter-spy offices and units). */
   | { type: 'counterintel'; nation: number; value: number }
   | { type: 'sail'; unit: number; x: number; y: number }
@@ -132,6 +134,7 @@ import type { Ledger } from './economy.js';
 export interface Industry { node: number; /** 4B.4: garrison points, their full strength and the place's Integrity, for the living scene. */ gar: number; garMax: number; integrity: number; /** Compound kind (0 none, 1 city, 2 military base) and 1 when it is your national capital (4B.0). */ cmp: number; cap: number; levels: number[]; /** Compound grid side (0 without one) and placed items [structure, x, y, health, store]. */ size: number; lay: [number, number, number, number, number][]; /** Tile being built on, or null. */ site: [number, number, number] | null; building: [number, number] | null; queues: [number, [number, number][]][] }
 
 import type { AssaultView } from './assault.js';
+import type { SpyView } from './spies.js';
 export interface Snapshot {
   /** Sim ticks elapsed since game start. */
   tick: number;
@@ -200,6 +203,8 @@ export interface Snapshot {
   works: number[];
   /** 4B.7: assaults on your own compounds, and the tick your capital fell (-1 when you have one). */
   assaults: AssaultView[]; capLost: number;
+  /** Spies (design 6.3): the viewer's agents, the Counterintel it can see and incidents it was part of. */
+  spies: SpyView;
   /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */
   research: { done: number[]; cur: number; got: number; rate: number };
   ready: Uint8Array; wake: Float32Array; ledger: Ledger; taxRate: number; broke: number;

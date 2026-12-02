@@ -2,6 +2,7 @@ import '../style.css';
 import '../map/map.css';
 import './battle.css';
 import { KINDS, CATS, SYSTEM_NAMES, ENGAGE_M, BROKEN, canManeuver, type Snapshot, type Contact, type FromWorker, type ToWorker, type BattleEvent } from '@frontline/sim';
+import { loadPlace, CONTACT_AT } from './place.js';
 import { bandOf, ECHELON, FIGURES, formation, figureCount, type Band } from './units.js';
 
 // Battlefield view (design 16.4, style A): a top-down tactical map. Zoomed out, units are small map symbols; in the
@@ -68,7 +69,16 @@ function paintTerrain(): HTMLCanvasElement {
   g.stroke();
   return c;
 }
-const terrain = paintTerrain();
+let terrain = paintTerrain();
+// Opened from a contact on the real map (?x=&y=&k=): relief and roads come from the map pack around that point.
+const q = new URLSearchParams(location.search), realAt = q.has('x') && q.has('y') ? [Number(q.get('x')), Number(q.get('y'))] as [number, number] : null, contactKind = Number(q.get('k') ?? -1);
+let objText = 'Clear the ridge to the north';
+if (realAt) {
+  objText = 'Engage the contact to the north';
+  const back = document.getElementById('back') as HTMLAnchorElement | null; if (back) back.href = './map.html';
+  const hint = document.getElementById('hint'); if (hint) hint.textContent = 'Loading the ground around the contact…';
+  void loadPlace(realAt[0], realAt[1], AX1 - AX0, AY1 - AY0, TPX).then((p) => { if (hint) hint.textContent = p ? 'Real roads and relief from the map. Tap a unit, or Select all' : 'Map data not available here: showing the practice range'; if (p) { terrain = p.canvas; dirty = true; } });
+}
 { mctx.imageSmoothingEnabled = true; }
 
 // ---------- camera ----------
@@ -113,6 +123,7 @@ function start(): void {
   send({ kind: 'init', seed: 42 }); send({ kind: 'viewer', nation: ME });
   for (const u of OWN) send({ kind: 'command', command: { type: 'spawn', owner: ME, x: u.x, y: u.y, kind: u.kind } });
   for (const u of ENEMY) send({ kind: 'command', command: { type: 'spawn', owner: FOE, x: u.x, y: u.y, kind: u.kind } });
+  if (realAt && [ARMOUR, FOOT, RECON, 17].includes(contactKind)) send({ kind: 'command', command: { type: 'spawn', owner: FOE, x: CONTACT_AT.x, y: CONTACT_AT.y, kind: contactKind } });
   send({ kind: 'advance', ticks: 1 }); send({ kind: 'speed', ratio });
 }
 sim.onmessage = (e: MessageEvent<FromWorker>): void => {
@@ -215,7 +226,7 @@ function card(): void {
 function banner(s: Snapshot): void {
   const foes = s.reports.filter((r) => r.owner !== ME).length, own = s.reports.filter((r) => r.owner === ME).length;
   const left = s.count - [...Array(s.count).keys()].filter((i) => isOut(i)).length;
-  $('objtx').innerHTML = `Clear the ridge to the north<span class="p">Enemy units broken: ${foes} · yours lost: ${own} · ${left} fighting · ${s.contacts.length} contacts</span>`;
+  $('objtx').innerHTML = `${objText}<span class="p">Enemy units broken: ${foes} · yours lost: ${own} · ${left} fighting · ${s.contacts.length} contacts</span>`;
 }
 const REASON: Record<BattleEvent['reason'], string> = { destroyed: 'destroyed', morale: 'morale broke', flanked: 'flanked and broke', 'out of supply': 'out of supply', disabled: 'hit', captured: 'taken prisoner' };
 function report(): void {
