@@ -17,7 +17,7 @@ export type { Command, Snapshot, ToWorker, FromWorker } from './protocol.js';
 export { SUPPLY_KM, SUPPLY_EVERY, PASS_CLOSE_M, WORK_TICKS, ENGINEER, dayOfYear, winter, inSupply, burnPerM, STOCKS, RATIONS_PER_H, REFUEL_PER_MIN, REARM_PER_MIN, REPAIR_PER_MIN, PARTS_PER_H, AMMO_PER_SWEEP, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, BREAKDOWN_PER_H, HUNGER_MORALE_PER_H, DEPOT_START, DEPOT_RESTOCK_H, DEPOT_MAX, POINTS_PER_M, CARGO_MAX, CONVOY_M, FALLBACK_DEFAULT, partsSpeed, ammoAttack, needs, nearestDepot } from './supply.js';
 export type { BattleEvent } from './combat.js';
 export { BLAST_M, BLAST_DAMAGE, MISSILE_STRENGTH, detonate, NAVAL_ENGAGE_M, SAM_RANGE_M, SAM_DAMAGE, samFire, engage, ENGAGE_M, RATE, BROKEN, ENTRENCH_TICKS, ENTRENCH_MAX, alive, broken, dugIn } from './combat.js';
-export { placeAt, COMPOUND_CAP, BASE_COMPOUND_CAP, compoundsOf, capitalOf, grantCompound, compoundTick, CAPTURE_TICKS, REVOLT_TICKS, NEAR_M, TIER_NAMES, CORE, MID, SMALL, AIRFIELD, PORT, BASE, CORE_POP, MID_POP, BUY_REP, HOLDER_REP, LOCAL_M, SITE_PRICE, tierOf, placeTier, priceOf, saleWhy, placeRep, placePrice, buyWhy } from './places.js';
+export { placeAt, START_COMPOUNDS, START_BASES, PROMOTE_COST, promoteWhy, compoundsOf, capitalOf, grantCompound, compoundTick, CAPTURE_TICKS, REVOLT_TICKS, NEAR_M, TIER_NAMES, CORE, MID, SMALL, AIRFIELD, PORT, BASE, CORE_POP, MID_POP, BUY_REP, HOLDER_REP, LOCAL_M, SITE_PRICE, tierOf, placeTier, priceOf, saleWhy, placeRep, placePrice, buyWhy } from './places.js';
 export type { Place } from './places.js';
 export { FOOT, MULTI, sizeOf, gateOf, instances, fitsAt, autoSpot, roomWhy, adjacent, hitArea, stored, OIL_PER_H, OIL_STORE, EXPLODE_R, EXPLODE_DMG, PAIR_TRAIN, PAIR_REBUILD } from './layout.js';
 export type { Item } from './layout.js';
@@ -57,3 +57,4 @@ export { proposeTo, replyTo, breakTreaty, makePeace, N_TREATY, N_PEACE, N_BREAK 
 export { POSTS, PHASES, DEFAULT_POSTS, garrisonMax, garrisonOf, postsOf, defenceAt, attackPower, normalisePosts, RESERVE_COST, RESERVE_POINTS, RELOCATE_COST, reserveWhy, relocateWhy, type AssaultView, type Assault } from './assault.js';
 export { BUBBLE_M, RADAR_M, SURFACE_SHARE, EYE_AIR_SHARE, FADE_TICKS, eyesOf, placeFactor, radarRange, heardPosts } from './vision.js';
 export * from './formations.js';
+export { WORK_KINDS, OBSERVATION, RADAR_SITE, RELAY_SITE, DISPATCH_FEE, UPKEEP_PER_HOUR, WORK_CAP, workWhy, type FieldWork } from './fieldworks.js';
