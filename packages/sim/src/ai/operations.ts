@@ -38,6 +38,9 @@ const MARCH_SHARE = 0.9;
 /** A marching unit below this share of strength turns back. */
 const TURN_BACK = 45;
 
+/** Presence points one full-strength foot unit gives (places.ts presenceOf: strength / 4). */
+const FOOT_PRESENCE = 25;
+
 const dist = (ax: number, ay: number, bx: number, by: number): number => Math.hypot(ax - bx, ay - by);
 
 /** Orders for one operational pass. */
@@ -100,7 +103,7 @@ export function plan(k: Knowledge, t: readonly number[], post: Posture, neededRa
   for (const u of foot) { const s = free.find((f) => f.left > 0 && dist(u.x, u.y, f.x, f.y) < 1500); if (s) { s.left--; assigned.add(u.id); } }
   for (const u of foot) {
     if (assigned.has(u.id) || u.moving) continue;
-    const s = free.filter((f) => f.left > 0).sort((a, b) => dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, b.x, b.y) || a.node - b.node)[0];
+    const s = free.filter((f) => f.left > 0).sort((a, b) => Number(b.taken) - Number(a.taken) || dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, b.x, b.y) || a.node - b.node)[0];
     if (!s) continue;
     s.left--; assigned.add(u.id);
     if (u.node >= 0 && u.node !== s.node) out.push({ t: 'move', unit: u.id, node: s.node });
@@ -135,14 +138,18 @@ export function plan(k: Knowledge, t: readonly number[], post: Posture, neededRa
 const KIND_COST: Record<number, number> = { [FOOT]: 5, [ARMOUR]: 23, [RECON]: 8, [ENGINEER]: 8, [MOBILE_RADAR]: 15 };
 
 /** Where foot units should stand: a few at each core city, one at each city and base, more at the places facing the threat. */
-export function garrisonSlots(k: Knowledge, post: Posture): { node: number; x: number; y: number; cap: number }[] {
+export function garrisonSlots(k: Knowledge, post: Posture): { node: number; x: number; y: number; cap: number; taken: boolean }[] {
   const aim = k.places.filter((p) => post.enemies.includes(p.owner) || p.owner === post.target);
-  return k.own.places.filter((p) => p.tier === CORE || p.tier === MID || p.tier === BASE).map((p) => {
-    let cap = p.tier === CORE ? 2 : 1;
+  const slots = k.own.places.filter((p) => p.tier === CORE || p.tier === MID || p.tier === BASE || p.unrest !== undefined).map((p) => {
+    let cap = p.tier === CORE ? 2 : p.tier === MID || p.tier === BASE ? 1 : 0;
     const d = aim.length ? Math.min(...aim.map((a) => dist(p.x, p.y, a.x, a.y))) : Infinity;
-    if (d < 120000) cap += 1;
-    return { node: p.node, x: p.x, y: p.y, cap };
+    if (d < 120000 && cap > 0) cap += 1;
+    // 6.7: a place we took stays Unsettled and rises unless enough troops stand in it, so it gets at least its Required presence
+    if (p.unrest !== undefined) cap = Math.max(cap, Math.ceil(p.need / FOOT_PRESENCE));
+    return { node: p.node, x: p.x, y: p.y, cap, taken: p.unrest !== undefined };
   });
+  // taken places first, so the nearest idle foot units fill them before the quiet ones
+  return slots.sort((a, b) => Number(b.taken) - Number(a.taken));
 }
 /** Our place closest to what we mean to take (or the core city when there is no aim). */
 export function rallyNode(places: OwnPlace[], aim: { x: number; y: number }[], core: OwnPlace): OwnPlace {
