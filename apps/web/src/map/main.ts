@@ -9,10 +9,11 @@ import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, A
 import { Saves } from '../saves';
 import { MODES, AGENT_COVER, type Mode, chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, INTENT_NAMES, INTENT_TIPS } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 import { contactAt, contactCard, contactTrack, drawContactSel } from './contact';
+import { intentOptions, type Tgt } from './orders';
 import { hubHtml, HUB_TABS, hubUi0, nationName as hubNationName, type HubTab, type HubCtx } from './hub';
 import { profiles, adjacency, defaultChoice, pickMode, toCfg, startHtml, PEACE_STEPS, type StartChoice, type StateProfile } from './onboarding';
 import { GUIDED_HINTS, HELP_TOPICS, advanceHints, initialHints, type HintState } from './hints';
@@ -399,6 +400,7 @@ function showCard(html: string, unit = -1, acts = ''): void {
   cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div><div class="acts">${acts}</div>`; c.hidden = false;
 }
 $('card').addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('.x')) { orderIntent = 0; sheetNode = -1; }
   if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'), t = $('card').querySelector<HTMLDetailsElement>('details.det'), m = $('card').querySelector<HTMLDetailsElement>('details.moreacts'); if (d) moreOpen = d.open; if (t) detOpen = t.open; if (m) actsOpen = m.open; }, 0); return; }
   { const nt = (e.target as HTMLElement).closest<HTMLElement>('[data-note]'); if (nt) { const n = inbox.notes.find((x) => x.id === Number(nt.dataset['note'])); if (n && n.x !== undefined && n.y !== undefined) { cam.cx = n.x; cam.cy = n.y; cam.scale = Math.max(cam.scale, coverScale * 6); clampCam(); dirty = true; } return; } }
   { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const loose = mates(snap, q).map((j) => snap!.id[j] as number).filter((id) => !smallFormOf(snap!, id)), ch = companyChunks(loose); if (!ch.length) { toast('Nothing loose to merge here: the others already belong to a company. Split one first, or drag a banner onto it.'); return; } for (const units of ch) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech: 1 } }); toast(ch.length > 1 ? `Merging ${loose.length} units into ${ch.length} companies.` : `Merging ${loose.length} units into a company.`); } return; } }
@@ -426,6 +428,16 @@ $('card').addEventListener('click', (e) => {
   { const cr = (e.target as HTMLElement).closest<HTMLElement>('[data-crecon]'); if (cr && snap) { const [uid, cid] = (cr.dataset['crecon'] as string).split(':').map(Number) as [number, number], c = snap.contacts.find((x) => x.unit === cid), i = snap.id.indexOf(uid); if (c && i >= 0 && canManeuver(snap.kind[i] as number)) { post({ kind: 'command', command: { type: 'maneuver', unit: uid, x: c.x, y: c.y } }); toast(`${KINDS[snap.kind[i] as number]?.name ?? 'Your recon unit'} is heading for the contact. It sees about ${Math.round((KINDS[snap.kind[i] as number]?.sight ?? 0) / 1000)} km, so it has to get close to tell what it is.`); } else toast('That unit cannot leave the road.'); return; } }
   const eq = (e.target as HTMLElement).closest<HTMLElement>('[data-equip]');
   if (eq && snap) { equipFor = eq.dataset['equip'] === 'back' ? -1 : selUnit; const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
+  { const t = e.target as HTMLElement;
+    if (t.closest('[data-order]')) { orderPicker(); return; }
+    if (t.closest('[data-orderx]')) { orderDone(); return; }
+    const ic = t.closest<HTMLElement>('[data-intent]');
+    if (ic && snap) { orderIntent = Number(ic.dataset['intent']); if (sheetNode >= 0) sheetCard(sheetNode); else showCard(`<h3>${INTENT_NAMES[orderIntent]}</h3><span class="k">${INTENT_TIPS[orderIntent]} Now tap the place or junction on the map.</span>`, -1, '<button class="blow" data-orderx="1">Cancel</button>'); return; }
+    const ow = t.closest<HTMLElement>('[data-owar]'); if (ow) { hubTab = 'nations'; hubNation = Number(ow.dataset['owar']); openHub(); return; }
+    if (t.closest('[data-oconfirm]') && snap && sheetNode >= 0) {
+      const ids = orderUnits(); post({ kind: 'command', command: { type: 'intent', owner: 0, units: ids, intent: orderIntent, node: sheetNode } });
+      toast(`${INTENT_NAMES[orderIntent]}: ${ids.length} unit${ids.length === 1 ? '' : 's'} to ${placeName(sheetNode) || 'that junction'}.`); orderDone(); return;
+    } }
   if ((e.target as HTMLElement).closest('[data-stop1]') && snap && selUnit >= 0) { post({ kind: 'command', command: { type: 'stop', unit: selUnit } }); toast('Stopped where it stands. A formation that is waiting to leave drops that order too.'); return; }
   const gt = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
   if (gt && snap) { const n = Number(gt.dataset['goto']); post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node: n } }); toast(`Heading for ${placeName(n) || 'the place'}. Open Equipment again when it arrives.`); return; }
@@ -611,7 +623,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0, seed = 1): void {
     if (ev.data.kind === 'alerts') { onAlerts(ev.data); return; }
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true; if (selContact >= 0) renderContactCard(); cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
-    $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap); hintTick();
+    $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap); refusalTick(snap); hintTick();
     { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (selSet.size) { for (const id of [...selSet]) if (snap.id.indexOf(id) < 0 || snap.owner[snap.id.indexOf(id)] !== 0) selSet.delete(id); if (snap.id.indexOf(selUnit) < 0 && selSet.size) { selUnit = [...selSet][0] as number; selSet.delete(selUnit); } }
@@ -1445,7 +1457,7 @@ function groupBits(s: Snapshot, i: number): { lead?: string; rows: string; why: 
 const pickedIds = (): number[] => [selUnit, ...selSet].filter((x) => x >= 0);
 /** Tap on a marker: replaces the selection, or with Add on, toggles that unit in or out of it. */
 function pickUnit(hit: number): void {
-  selContact = -1;
+  selContact = -1; orderIntent = 0; sheetNode = -1;
   const s = snap as Snapshot, id = s.id[hit] as number;
   if (addMode && s.owner[hit] === 0 && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) {
     if (id === selUnit) { const nx = [...selSet][0]; if (nx !== undefined) { selSet.delete(nx); selUnit = nx; } else { addMode = false; unitCard(hit); return; } }
@@ -1516,8 +1528,56 @@ function gatherTick(s: Snapshot): void {
   if (idx.some((i) => i < 0 || s.owner[i] !== 0)) { gather = null; return; }
   if (idx.every((i) => s.node[i] === gt.node && s.state[i] === 0)) { gather = null; const parts = gt.ech === 1 ? companyChunks(gt.ids) : [gt.ids]; for (const units of parts) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech: gt.ech } }); toast(`Gathered: ${gt.ids.length} units merge into ${gt.ech === 1 ? (parts.length > 1 ? parts.length + ' companies' : 'a company') : 'a battalion'}.`); }
 }
+
+// ---------- The Order sheet (design 6.6): pick an intention, tap the target, see the trip, confirm ----------
+let orderIntent = 0, sheetNode = -1, refusedSeen = -1;
+/** The ground units of the selection that can take a ground order. */
+function orderUnits(): number[] {
+  const s = snap as Snapshot;
+  return pickedIds().filter((id) => { const q = s.id.indexOf(id); return q >= 0 && s.owner[q] === 0 && (s.carrier[q] as number) < 0 && isGround(s.kind[q] as number) && !isAir(s.kind[q] as number); });
+}
+/** True when every picked unit is an own ground unit, so the Order sheet handles the tap. */
+const allGround = (): boolean => { const ids = pickedIds(); return ids.length > 0 && orderUnits().length === ids.length; };
+function targetOf(node: number): Tgt & { owner: number } {
+  const s = snap as Snapshot; let owner = -1, place = false;
+  for (let k = 0; k < s.places.length; k += 6) if (s.places[k] === node) { place = true; owner = s.places[k + 1] as number; break; }
+  if (owner < 0) { const st = g.nodeState[node] as number, h = s.holders.find(([x]) => x === st); if (h) owner = h[1]; }
+  const ownLand = s.held.includes(g.nodeState[node] as number);
+  return { kind: owner === 0 ? 'own' : owner > 0 ? 'enemy' : place ? 'neutral' : 'open', place, war: owner > 0 && s.wars.includes(owner), ownLand, owner };
+}
+/** The Order button: the intentions to choose from, then a tap on the map picks the target. */
+function orderPicker(): void {
+  orderIntent = 0; sheetNode = -1;
+  const names = [1, 2, 3, 4, 5, 7, 8].map((n) => `<button class="blow" data-intent="${n}" title="${INTENT_TIPS[n]}">${INTENT_NAMES[n]}</button>`).join(' ');
+  showCard(`<h3>Order</h3><span class="k">Pick what you want them to do, then tap the place or junction on the map. Or just tap the place: the sheet then offers what fits it.</span><table>${[1, 2, 3, 4, 5, 7, 8].map((n) => row(INTENT_NAMES[n] as string, INTENT_TIPS[n] as string)).join('')}</table>`, -1, names + ' <button class="blow" data-orderx="1">Cancel</button>');
+}
+function sheetCard(node: number): void {
+  const s = snap as Snapshot, ids = orderUnits(); if (!ids.length) { toast('Pick one of your ground units first.'); return; }
+  sheetNode = node; const t = targetOf(node), opts = intentOptions(t), blocked = new Set([...s.blown, ...s.closed]);
+  if (!orderIntent) orderIntent = MOVE;
+  const sel = opts.find((o) => o.intent === orderIntent);
+  let slow = 0, km = 0, noRoute = 0, wait = 0;
+  for (const id of ids) {
+    const q = s.id.indexOf(id), from = s.node[q] as number, kind = s.kind[q] as number, r = from >= 0 ? findRoute(g, adj, from, node, blocked) : null;
+    if (!r) noRoute++; else { slow = Math.max(slow, r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0)); km = Math.max(km, r.km); }
+    const f = topFormOf(s, id); if (f && f.left > 0) wait = Math.max(wait, f.left);
+  }
+  const who = t.kind === 'own' ? 'yours' : t.kind === 'enemy' ? `held by ${hubNationName(s, t.owner, stateNames())}${t.war ? ' (at war)' : ' (not at war)'}` : t.kind === 'neutral' ? 'nobody holds it' : '';
+  const trip = noRoute === ids.length ? row('Route', 'No open road: they would wait where they are.') : row('Distance', `${km.toFixed(0)} km`) + row('Arrives', `in ${hmin(slow + wait * TICK_SECONDS)} at 1:1`) + (wait ? row('Regrouping', `leaves in ${hm((wait * TICK_SECONDS) / 3600)}`) : '') + (noRoute ? row('No road', `${noRoute} of ${ids.length} would wait`) : '');
+  const chips = opts.map((o) => `<button class="blow${o.intent === orderIntent ? ' on' : ''}" data-intent="${o.intent}"${o.ok ? '' : ' title="' + o.why + '"'}>${INTENT_NAMES[o.intent]}${o.ok ? '' : ' ✗'}</button>`).join(' ');
+  const why = sel ? (sel.ok ? INTENT_TIPS[sel.intent] : sel.why) : `${INTENT_NAMES[orderIntent]} does not fit there.`;
+  const war = t.kind === 'enemy' && !t.war ? ` <button class="blow" data-owar="${t.owner}">Declare war…</button>` : '';
+  showCard(`<h3>${placeName(node) || 'That junction'}${who ? ` · ${who}` : ''}</h3><table>${row('Order', INTENT_NAMES[orderIntent] as string)}${row('Units', `${ids.length}`)}${trip}</table><span class="k">${why}</span>`, -1,
+    `${chips}${war} <button class="msel" data-oconfirm="1"${sel?.ok ? '' : ' disabled'}>${sel?.ok ? `Confirm ${INTENT_NAMES[orderIntent]}` : 'Cannot do that here'}</button> <button class="blow" data-orderx="1">Cancel</button>`);
+}
+function orderDone(): void { orderIntent = 0; sheetNode = -1; const s = snap as Snapshot, i = s.id.indexOf(selUnit); if (selSet.size) multiCard(); else if (i >= 0) unitCard(i); else $('card').hidden = true; dirty = true; }
+/** Toast what the sim says about orders it did not carry out. */
+function refusalTick(s: Snapshot): void {
+  for (const [tick, text] of s.refused) if (tick > refusedSeen) { toast(text); refusedSeen = tick; }
+}
 /** One order for the whole selection: each unit goes by its own kind (road, sail or fly). */
 function multiOrder(node: number): void {
+  if (allGround()) { sheetCard(node); return; }
   const s = snap as Snapshot; let n = 0, slowest = 0, noRoute = 0;
   const blocked = new Set([...s.blown, ...s.closed]);
   for (const id of pickedIds()) {
@@ -1540,7 +1600,7 @@ function multiCard(): void {
   const by = new Map<string, number>(); let str = 0, moving = 0, inForm = 0; const posts = new Set<number>();
   for (const i of ids) { const nm = KINDS[s.kind[i] as number]?.name ?? 'Unit'; by.set(nm, (by.get(nm) ?? 0) + 1); str += s.str[i] as number; if (s.state[i] === 1) moving++; if (smallFormOf(s, s.id[i] as number)) inForm++; posts.add(s.emit[i] as number); }
   const mix = [...by].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(', '), post1 = posts.size === 1 ? (POSTURES[[...posts][0] as number] ?? 'Normal') : 'Mixed';
-  const acts = `<button class="msel" data-msel="stop">Stop</button><button class="msel" data-msel="emit" title="Emission posture for all: Silent hides, Active shows its strength">Posture: ${post1}</button><button class="msel" data-msel="stand" title="Hold, Defend sector or Patrol: keeps running while you are away">Orders: ${standNow(ids.map((i) => s.id[i] as number))}</button><button class="msel" data-msel="group1">Merge into company</button><button class="msel" data-msel="group2">Merge into battalion</button>${inForm ? '<button class="msel" data-msel="split">Split up</button>' : ''}<button class="msel${addMode ? ' on' : ''}" data-msel="add">${addMode ? 'Done adding' : 'Add units'}</button><button class="msel" data-msel="all">Select all</button><button class="msel" data-msel="xc">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button><button class="msel" data-msel="clear">Clear</button>`;
+  const acts = `<button class="msel" data-order="1">Order</button><button class="msel" data-msel="stop">Stop</button><button class="msel" data-msel="emit" title="Emission posture for all: Silent hides, Active shows its strength">Posture: ${post1}</button><button class="msel" data-msel="stand" title="Hold, Defend sector or Patrol: keeps running while you are away">Orders: ${standNow(ids.map((i) => s.id[i] as number))}</button><button class="msel" data-msel="group1">Merge into company</button><button class="msel" data-msel="group2">Merge into battalion</button>${inForm ? '<button class="msel" data-msel="split">Split up</button>' : ''}<button class="msel${addMode ? ' on' : ''}" data-msel="add">${addMode ? 'Done adding' : 'Add units'}</button><button class="msel" data-msel="all">Select all</button><button class="msel" data-msel="xc">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button><button class="msel" data-msel="clear">Clear</button>`;
   showCard(`<h3>${ids.length} units selected</h3><table>${row('Made of', mix)}${row('Average strength', `${Math.round(str / ids.length)} %`)}${row('On the move', `${moving} of ${ids.length}`)}${row('Posture', post1)}</table><span class="k">${addMode ? 'Tap your banners to add or remove them. ' : ''}Tap a place or junction to send all of them there: each goes by road, sea or air as its kind allows, and the slowest sets the arrival time. Drag a box (press and hold on empty ground, then drag) to pick a crowd.</span>`, s.id[ids[0] as number] as number, acts);
 }
 function multiAct(a: string): void {
@@ -1571,7 +1631,7 @@ function unitCard(i: number): void {
   const tb = transportBits(snap, i), gb = groupBits(snap, i);
   const lead = snap.owner[i] === 0 && gb.lead ? `<span class="k"><b>${gb.lead}</b></span>` : '';
   const more = tb.acts + gb.acts + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i);
-  showCard(`<h3>${unitLabel(snap, i)}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : `<button class="blow" data-stop1="1">Stop</button> ` + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
+  showCard(`<h3>${unitLabel(snap, i)}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
 }
 /** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
 // ---------- the enemy detail card (sensors S1) ----------
@@ -1604,6 +1664,7 @@ function playTap(sx: number, sy: number, node: number): boolean {
   for (let i = 0; i < s.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
   if (hit >= 0) { pickUnit(hit); return true; }
   { const ch = contactAt(s.contacts, sx, sy, X, Y); if (ch) { pickContact(ch); return true; } }
+  if (orderIntent > 0 && node >= 0 && !xcMode && orderUnits().length) { sheetCard(node); return true; }
   if (xcMode && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) { unitTap(sx, sy, node); return true; }
   const near = node >= 0 && placeTierOf(node) >= 0;
   // with one of your units selected, a tap sends it (an owned place still shows its card through the unit card's close button)
@@ -1652,6 +1713,7 @@ function unitTap(sx: number, sy: number, node: number): void {
       else { post({ kind: 'command', command: { type: 'fieldwork', owner: snap.owner[si] as number, unit: selUnit, kind: workKind, node } }); toast(`${def.name}: the engineers are on their way and can be caught on the road.`); workKind = -1; unitCard(si); }
       dirty = true; return;
     }
+    if (isGround(kind) && !isAir(kind) && orderUnits().length) { sheetCard(node); dirty = true; return; }
     post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node } });
     { const fm = topFormOf(snap, snap.id[si] as number); if (fm && fm.left > 0) { showCard(`<h3>Order kept</h3><span class="k">${formName(fm)} is regrouping, ${hm((fm.left * TICK_SECONDS) / 3600)} left. It leaves for ${placeName(node) || 'that spot'} the moment that is over. Press Stop to cancel.</span>`); dirty = true; return; } }
     const r = from >= 0 ? findRoute(g, adj, from, node, new Set([...snap.blown, ...snap.closed])) : null;

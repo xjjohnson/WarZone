@@ -1,5 +1,5 @@
 /** Standing orders on the phone (Phase 6.1): the picker card and its wording. Pure, so it can be tested without a map. */
-import { STAND_NAMES, STAND_TIPS, SECTORS_M, SECTOR_DEFAULT_M, PATROL_MIN, PATROL_MAX, HOLD, DEFEND, PATROL } from '@frontline/sim';
+import { MOVE, ATTACK, OCCUPY, DEFEND_I, GARRISON, HOLD_I, WITHDRAW, STAND_NAMES, STAND_TIPS, SECTORS_M, SECTOR_DEFAULT_M, PATROL_MIN, PATROL_MAX, HOLD, DEFEND, PATROL } from '@frontline/sim';
 
 export interface Picker {
   /** The picker card is showing: map taps do not send the units while it is. */
@@ -40,3 +40,21 @@ export function pickerCard(p: Picker, count: number, now: string): { body: strin
     acts: `<button class="blow" data-stand="m:1">Hold here</button> <button class="blow" data-stand="m:2">Defend sector</button> <span class="k">Sector</span> ${chips} <button class="blow" data-stand="pat">Patrol…</button> <button class="blow" data-stand="m:0">Free</button>`,
   };
 }
+
+// ---------- The Order sheet (6.6): which intentions fit a target ----------
+/** What a tapped target is: your own place or ground, an enemy's, a neutral place, or open ground. */
+export interface Tgt { kind: 'own' | 'enemy' | 'neutral' | 'open'; place: boolean; war: boolean; ownLand: boolean }
+export interface Opt { intent: number; ok: boolean; why: string }
+
+/** The intentions to offer for a target, each with whether it can be given and, if not, the plain reason. Mirrors `intentWhy` in the sim, which has the last word. */
+export function intentOptions(t: Tgt): Opt[] {
+  const yes = (intent: number): Opt => ({ intent, ok: true, why: '' }), no = (intent: number, why: string): Opt => ({ intent, ok: false, why });
+  if (t.kind === 'own') return t.place ? [yes(MOVE), yes(GARRISON), yes(DEFEND_I), yes(HOLD_I), yes(WITHDRAW)] : [yes(MOVE), t.ownLand ? yes(HOLD_I) : no(HOLD_I, 'Hold needs land you hold.'), t.ownLand ? yes(DEFEND_I) : no(DEFEND_I, 'Defend needs land you hold.')];
+  const war = (intent: number): Opt => (t.war ? yes(intent) : no(intent, 'You are not at war with them. Declare war first.'));
+  if (t.kind === 'enemy') return t.place ? [yes(MOVE), war(ATTACK), war(OCCUPY)] : [yes(MOVE), war(ATTACK)];
+  if (t.kind === 'neutral') return [yes(MOVE), no(OCCUPY, 'Nobody holds it: you can buy it from the Hub, not occupy it.')];
+  return [yes(MOVE)];
+}
+
+/** The ground units of a selection that can take a ground order, as one line ("3 units"). */
+export const unitsLine = (n: number): string => `${n} unit${n === 1 ? '' : 's'}`;

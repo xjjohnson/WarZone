@@ -79,6 +79,8 @@ export type Command =
   /** Standing fall-back threshold for a unit in percent (0 off): when idle with Fuel, Ammo or strength below it, it heads for the nearest depot. */
   | { type: 'fallback'; unit: number; percent: number }
   /** Standing posture of a unit (design 7.1): 0 Free, 1 Hold, 2 Defend sector (radius in metres: 10000, 25000 or 50000), 3 Patrol (2 to 6 waypoint nodes). The post is the unit's own node unless one is given. It runs while you are away and is cleared by a hands-on move or stop. */
+  | { type: 'intent'; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number }
+  | { type: 'orderMark'; unit: number; k: number; node: number }
   | { type: 'stand'; owner: number; unit: number; mode: number; node?: number; radius?: number; points?: number[] }
   /** Whether computer nations may start a war on you while the app is closed (Away mode); off holds their fire until you return. */
   | { type: 'awayRule'; attacks: boolean }
@@ -210,6 +212,8 @@ export interface Snapshot {
   ready: Uint8Array; wake: Float32Array; ledger: Ledger; taxRate: number; broke: number;
   /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
   reports: BattleEvent[];
+  /** Order marks per unit (Attack or Occupy: kind 0 none, target node) and what your latest orders were told as [tick, reason]. */
+  orderK: Uint8Array; orderNode: Int32Array; refused: [number, string][];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
   fuel: Float32Array; sup: Float32Array; work: Int32Array;
   /** Altitude in metres above sea level per unit (0 on the ground). */
