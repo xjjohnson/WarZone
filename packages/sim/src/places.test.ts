@@ -37,6 +37,20 @@ describe('places: integrity, capture, revolt, rebuild', () => {
     run(w, REVOLT_TICKS + 100);
     expect(placeAt(w, 0)?.owner).toBe(0);
   });
+  it('a taken place starts Unsettled at half taxes; a garrison settles it and it then becomes Secured', () => {
+    const w = city();
+    for (let i = 0; i < 4; i++) enqueue(w, { type: 'spawn', owner: 1, x: 1000 + i * 50, y: 0, kind: FOOT });
+    run(w, CAPTURE_TICKS + 50);
+    const p = placeAt(w, 0)!; expect(p.owner).toBe(1); expect(p.un).toBeGreaterThanOrEqual(30); expect(p.un).toBeLessThanOrEqual(60);
+    const u0 = p.un as number; run(w, 600); expect(p.un as number).toBeLessThan(u0); // four platoons stand there: it calms
+    run(w, 600 * 40); expect(p.un).toBeUndefined();
+  });
+  it('an unsettled place with nobody in it rises and goes back to its first owner', () => {
+    const w = city();
+    enqueue(w, { type: 'spawn', owner: 1, x: 1000, y: 0, kind: FOOT });
+    run(w, CAPTURE_TICKS + 50); w.x[0] = 400000; w.tx[0] = 400000;
+    run(w, 600 * 14); expect(placeAt(w, 0)?.owner).toBe(0); expect(placeAt(w, 0)?.un).toBeUndefined();
+  });
   it('a damaged place rebuilds slowly when quiet and saves round-trip', () => {
     const w = city(); run(w, 1); placeAt(w, 0)!.integrity = 40;
     run(w, 14400);

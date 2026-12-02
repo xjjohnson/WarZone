@@ -171,6 +171,8 @@ export interface Snapshot {
   holders: [number, number][];
   /** Tracked places, 6 numbers each: node, owner, integrity, occupied (1 while troops are taking it), locals' view of the viewer, of the holder. */
   places: Int32Array;
+  /** 6.7: your Unsettled places, four numbers each: node, Unrest, garrison present, garrison required (strength points). */
+  unrest: number[];
   /** The viewer's treasury in millions. */
   funds: number;
   /** Economy (design 11): per unit readiness and game hours of wake-up left; the viewer's daily ledger, tax-rate setting and hours of unpaid bills. */
