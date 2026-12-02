@@ -8,7 +8,7 @@ import type { Contact } from './sense.js';
 import { DETECTED, CLASSIFIED, IDENTIFIED, STILL_SIGNATURE, CANYON_HIDE } from './sense.js';
 import { STEALTH } from './awareness.js';
 import { PLACE_LINK_INTEGRITY, RECEIVERS } from './comms.js';
-import { placeTier, placeRep } from './places.js';
+import { placeTier, placeRep, type Place } from './places.js';
 import { fxOf } from './research.js';
 import { workSenses } from './fieldworks.js';
 
@@ -44,10 +44,18 @@ export function visionTick(w: World): void {
     if (p.fd) { for (const k of Object.keys(p.fd)) if (w.tick - (p.fd[+k] as number) >= FADE_TICKS || +k === p.owner) delete p.fd[+k]; if (!Object.keys(p.fd).length) delete p.fd; }
   }
 }
+const sortedCache = new WeakMap<object, { n: number; keys: number[] }>();
+/** The place nodes in ascending order, kept until the number of places changes (places are only ever added, never swapped for others). */
+function sortedNodes(w: World): number[] {
+  const c = sortedCache.get(w.places);
+  if (c && c.n === w.places.size) return c.keys;
+  const keys = [...w.places.keys()].sort((a, b) => a - b); sortedCache.set(w.places, { n: keys.length, keys }); return keys;
+}
 /** Every held place that sees something, in node order, plus lost places still fading for their old owner (eyes only). */
 export function eyesOf(w: World): Eyes[] {
   const nav = w.nav, out: Eyes[] = []; if (!nav) return out;
-  for (const [node, p] of [...w.places].sort((a, b) => a[0] - b[0])) {
+  for (const node of sortedNodes(w)) {
+    const p = w.places.get(node) as Place;
     if (p.fd) for (const k of Object.keys(p.fd).map(Number).sort((a, b) => a - b)) {
       const left = 1 - (w.tick - (p.fd[k] as number)) / FADE_TICKS, tier = placeTier(nav, node), b = (BUBBLE_M[tier] ?? 0) * left * fxOf(w, k, 'sight');
       if (left > 0 && b > 0) out.push({ node, owner: k, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number, bubble: b, radar: 0, why: 'Lost: its view fades over three hours.', f: left, work: false });

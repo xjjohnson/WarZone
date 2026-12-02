@@ -1,6 +1,6 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
-import { KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
+import { RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
 
 export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story';
 export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['spies', 'Spies'], ['forces', 'Forces'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['story', 'Story']];
@@ -243,7 +243,7 @@ function plantFlow(c: HubCtx, u: HubUi): string {
   }
   h += `<p class="muted">${esc(c.placeName(u.spyNode))}. Pick what the agent does. Higher risk means a higher chance to be caught each hour.</p><div class="list">${MODE_NAME.map((nm, i) => `<button class="crow${u.spyMode === i ? ' on' : ''}" data-h="spymodepick:${i}" aria-pressed="${u.spyMode === i}"><span class="nh"><b>${nm}</b><span class="chip">${RISK_TXT(i)}</span></span><span class="muted">${MODE_WHY[i]}</span></button>`).join('')}</div>`;
   const p = pct(u.spyMode, AGENT_COVER, ci);
-  h += `<div class="lrow"><span>Catch chance per hour: <b>${p} %</b></span><span class="muted">0.5 + (Counterintel ${ci} − Cover ${AGENT_COVER}) / 100, scaled by risk. If caught and traced to you, it is a diplomatic incident.</span></div><div class="row"><button class="btn ghost" data-h="spycancel">Cancel</button><button class="btn" data-h="spygo">Assign</button></div>`;
+  h += `<div class="lrow"><span>Catch chance per hour: <b>${p} %</b></span><span class="muted">0.5 + (Counterintel ${ci} − Cover ${AGENT_COVER}) / 100, scaled by risk. If caught and traced to you, it is a diplomatic incident.</span></div><div class="row"><button class="btn ghost" data-h="spycancel">Cancel</button><button class="btn" data-h="spygo"${s.funds < RECRUIT_COST_M ? ' disabled' : ''}>Assign ($${RECRUIT_COST_M}M)</button></div>`;
   return h;
 }
 const nationPick = (c: HubCtx): string => {

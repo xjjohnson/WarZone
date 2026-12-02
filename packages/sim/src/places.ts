@@ -200,11 +200,22 @@ export function placeAt(w: World, node: number): Place | undefined { return w.pl
 /** Called by engage() every ENGAGE_EVERY ticks with the strength each unit lost this sweep. */
 export function placesTick(w: World, lost: Float32Array, every: number): void {
   const nav = w.nav; if (!nav) return;
+  // fighting units, binned in FIGHT_M cells once per sweep: a place then looks at nine cells instead of every unit (thousands of places, hundreds of units)
+  const cells = new Map<number, number[]>(), CELL_KEY = 4096;
+  for (let i = 0; i < w.count; i++) {
+    if (!alive(w, i) || !fights(w.kind[i] as number) || (w.carrier[i] as number) >= 0) continue;
+    const key = Math.floor((w.x[i] as number) / FIGHT_M) * CELL_KEY + Math.floor((w.y[i] as number) / FIGHT_M), l = cells.get(key);
+    if (l) l.push(i); else cells.set(key, [i]);
+  }
+  const near: number[] = [];
   for (const [node, p] of w.places) {
     const px = nav.nodeX[node] as number, py = nav.nodeY[node] as number;
     let fought = 0, mine = 0, hostile = 0; const host: number[] = [];
-    for (let i = 0; i < w.count; i++) {
-      if (!alive(w, i) || !fights(w.kind[i] as number) || (w.carrier[i] as number) >= 0) continue;
+    near.length = 0;
+    const cx = Math.floor(px / FIGHT_M), cy = Math.floor(py / FIGHT_M);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = cells.get((cx + a) * CELL_KEY + cy + b); if (l) for (const i of l) near.push(i); }
+    if (near.length > 1) near.sort((m, n) => m - n); // unit order, as a full scan would give it
+    for (const i of near) {
       if (Math.abs((w.x[i] as number) - px) > FIGHT_M || Math.abs((w.y[i] as number) - py) > FIGHT_M) continue;
       const d = Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py);
       if (d <= FIGHT_M) fought += lost[i] as number;

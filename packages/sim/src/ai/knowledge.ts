@@ -30,6 +30,21 @@ export function tablesOf(): Tables {
   return tables;
 }
 
+/** The shortest distance between two sets of points (Infinity when either is empty). Squared distances and a running best keep it cheap on thousands of places. */
+function gapBetween(as: readonly { x: number; y: number }[], bs: readonly { x: number; y: number }[]): number {
+  if (!as.length || !bs.length) return Infinity;
+  // a box around the second set lets most of the first be skipped once a close pair is known
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const b of bs) { if (b.x < x0) x0 = b.x; if (b.x > x1) x1 = b.x; if (b.y < y0) y0 = b.y; if (b.y > y1) y1 = b.y; }
+  let best = Infinity;
+  for (const a of as) {
+    const ex = a.x < x0 ? x0 - a.x : a.x > x1 ? a.x - x1 : 0, ey = a.y < y0 ? y0 - a.y : a.y > y1 ? a.y - y1 : 0;
+    if (ex * ex + ey * ey >= best) continue;
+    for (const b of bs) { const dx = a.x - b.x, dy = a.y - b.y, d = dx * dx + dy * dy; if (d < best) best = d; }
+  }
+  return Math.sqrt(best);
+}
+
 /** The state under a point, from the public map (255 when unknown). */
 const stateUnder = (w: World, x: number, y: number): number => w.nav?.stateAt?.(x, y) ?? 255;
 
@@ -86,14 +101,15 @@ const diplo: Diplo = {
     lastDeal: new Map(), gap: new Map(), ratio: new Map(), pull: new Map(), hegemon: -1, hollow: new Map(),
   };
   { const tot = new Map<number, number>(); let all = 0; for (const a of places) if (a.owner >= 0) { tot.set(a.owner, (tot.get(a.owner) ?? 0) + a.worth); all += a.worth; } for (const [o, v] of [...tot].sort((x, y) => x[0] - y[0])) if (all > 0 && v / all > 0.4) diplo.hegemon = o; }
+  const byOwner = new Map<number, { x: number; y: number }[]>();
+  for (const a of places) { const l = byOwner.get(a.owner); if (l) l.push(a); else byOwner.set(a.owner, [a]); }
   for (const o of nations) {
     if (o === me) continue;
     const pr = w.ladder.get(pairKey(me, o)); diplo.grudge.set(o, pr?.grudge ?? 0); diplo.step.set(o, pr?.step ?? 0);
     const hl = w.hollow.get(pairKey(me, o)); if (hl !== undefined) diplo.hollow?.set(o, hl);
     const pu = w.aid.get(pairKey(o, me)); if (pu) diplo.pull?.set(o, pu);
     const d = w.deals.get(warKey(me, o)); if (d !== undefined) diplo.lastDeal.set(o, d);
-    let gap = Infinity; for (const a of places) if (a.owner === me) for (const b of places) if (b.owner === o) gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
-    diplo.gap.set(o, gap);
+    diplo.gap.set(o, gapBetween(byOwner.get(me) ?? [], byOwner.get(o) ?? []));
   }
   const show = new Map<number, number>();
   for (const pr of w.parades) {
