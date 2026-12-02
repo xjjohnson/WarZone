@@ -52,7 +52,7 @@
 #card .blow:disabled, #card .msel:disabled { opacity: .4; border-style: dashed; }
 #card .pri { margin: 2px 0 6px; } #card .pri .blow { margin-top: 0; padding: 10px 14px; background: #b0302a; color: #fff; font-weight: 600; }
 
-#selall { position: absolute; right: 8px; bottom: calc(44px + env(safe-area-inset-bottom)); min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 1px solid #3a5272; background: #0b1424e6; color: #fff; font: inherit; font-size: .85rem; box-shadow: 0 2px 10px #0006; }
+#selall { position: absolute; right: 8px; bottom: calc(44px + env(safe-area-inset-bottom)); min-height: 40px; padding: 6px 12px; border-radius: 20px; border: 1px solid #3a5272; background: #0b142499; color: #fff; font: inherit; font-size: .78rem; opacity: .85; box-shadow: 0 2px 10px #0006; }
 #selall[hidden], #card:not([hidden]) ~ #selall { display: none; }
 #card .acts:has(.msel) { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 #card .msel { flex: 1 1 calc(33% - 6px); min-height: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; font-size: .85rem; }
