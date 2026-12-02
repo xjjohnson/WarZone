@@ -14,6 +14,7 @@ import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 import { contactAt, contactCard, contactTrack, drawContactSel } from './contact';
 import { intentOptions, type Tgt } from './orders';
+import { tapStop, dragStop, openStop, type Stop } from './sheet';
 import { hubHtml, HUB_SCREENS, hubScreenOf, hubTabName, hubUi0, nationName as hubNationName, type HubTab, type HubScreen, type HubCtx } from './hub';
 import { profiles, adjacency, defaultChoice, pickMode, toCfg, startHtml, PEACE_STEPS, type StartChoice, type StateProfile } from './onboarding';
 import { GUIDED_HINTS, HELP_TOPICS, advanceHints, initialHints, type HintState } from './hints';
@@ -388,8 +389,10 @@ const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 let cardFor = -1, xcMode = false, moreOpen = false, detOpen = false, actsOpen = false;
 const picker = newPicker();
+/** The sheet stop of the card on screen (see sheet.ts). A new subject opens at peek for things on the map, half for lists. */
+function applyStop(s: Stop): void { $('card').dataset['stop'] = s; }
 function showCard(html: string, unit = -1, acts = ''): void {
-  const c = $('card'); delete c.dataset['contact'];
+  const c = $('card'), fresh = c.hidden || cardFor !== unit; delete c.dataset['contact'];
   // a live card (the selected unit) only rewrites its body and buttons, each only when it changed, so buttons stay put under a finger
   if (unit >= 0 && unit === cardFor && !c.hidden) {
     const b = c.querySelector('.body'), a = c.querySelector('.acts');
@@ -397,7 +400,19 @@ function showCard(html: string, unit = -1, acts = ''): void {
     if (a && a.innerHTML !== acts) a.innerHTML = acts;
     return;
   }
-  cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div><div class="acts">${acts}</div>`; c.hidden = false;
+  cardFor = unit; c.innerHTML = `<div class="grab" role="button" aria-label="Resize card"></div><button class="x" aria-label="Close">×</button><div class="body">${html}</div><div class="acts">${acts}</div>`; c.hidden = false;
+  if (fresh || !c.dataset['stop']) applyStop(openStop(unit >= 0 ? 'thing' : 'list'));
+}
+{
+  const card = $('card'); let y0 = 0, drag = false;
+  card.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('.grab')) return; drag = true; y0 = e.clientY; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); });
+  card.addEventListener('pointerup', (e) => {
+    if (!drag) return; drag = false;
+    const r = dragStop((card.dataset['stop'] as Stop) || 'half', e.clientY - y0);
+    if (r === 'close') card.querySelector<HTMLElement>('.x')?.click(); else applyStop(r);
+  });
+  card.addEventListener('pointercancel', () => { drag = false; });
+  card.addEventListener('click', (e) => { const h = (e.target as HTMLElement).closest('.body > h3:first-child'); if (h && card.dataset['stop'] === 'peek') applyStop(tapStop('peek')); });
 }
 $('card').addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('.x')) { orderIntent = 0; sheetNode = -1; }
@@ -1834,7 +1849,7 @@ function renderContactCard(force = false): void {
   selTrack = contactTrack(c, { tick: s.tick, places: contactPlaces() });
   const key = card.html + card.acts;
   if (!force && key === lastContactHtml && $('card').dataset['contact'] === String(c.unit) && !$('card').hidden) return;
-  lastContactHtml = key; showCard(card.html, -1, card.acts); $('card').dataset['contact'] = String(c.unit); dirty = true;
+  lastContactHtml = key; const fresh = $('card').hidden || $('card').dataset['contact'] !== String(c.unit); showCard(card.html, -1, card.acts); $('card').dataset['contact'] = String(c.unit); if (fresh) applyStop('peek'); dirty = true;
 }
 function pickContact(c: { unit: number }): void {
   selUnit = -1; selSet.clear(); addMode = false; xcMode = false; selNode = -1; selEdge = -1; selContact = c.unit; renderContactCard(true);

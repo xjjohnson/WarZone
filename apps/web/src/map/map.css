@@ -193,3 +193,15 @@
 #card i.up, #card b.up { color: #5fd0a0; } #card i.dn, #card b.dn { color: #ff8a78; }
 
 #hub .orgtree, #hub .orgtree ul { list-style: none; margin: 4px 0; padding-left: 14px; border-left: 1px solid #8884; } #hub .orgtree { padding-left: 0; border: 0; } #hub .orgtree li { margin: 6px 0; }
+
+/* ---------- the shared bottom sheet (interface redesign 3): peek, half, full ---------- */
+#card { z-index: 7; border-radius: 20px 20px 12px 12px; padding-top: 26px; max-height: 46dvh; box-shadow: 0 -4px 24px #0008; }
+#card .grab { position: absolute; top: 0; left: 0; right: 52px; height: 30px; display: grid; place-items: center; touch-action: none; cursor: grab; }
+#card .grab::before { content: ''; width: 44px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .38); }
+#card .x { top: 0; }
+#card[data-stop="peek"] { max-height: 150px; overflow: hidden; }
+#card[data-stop="peek"] .body { max-height: 62px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+#card[data-stop="peek"] .acts { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 6px; overflow: hidden; }
+#card[data-stop="peek"] .acts > :nth-child(n+4) { display: none; }
+#card[data-stop="peek"] .acts > * { flex: 1 1 0; min-width: 0; }
+#card[data-stop="full"] { top: calc(var(--strip) + env(safe-area-inset-top) + 8px); max-height: none; }
