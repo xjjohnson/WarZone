@@ -3,7 +3,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, decodeCounties, type CountyGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { marchPoints, etaText, placeLevel, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
+import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
 import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, ordinal, ECH_NAMES, CAPS, isGround } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
@@ -335,6 +335,8 @@ function tap(sx: number, sy: number): void {
     if (d < bd) { bd = d; bestN = i; }
   }
   if (unitMode) { unitTap(sx, sy, bestN); return; }
+  if (!routeMode && snap && playTap(sx, sy, bestN)) return;
+  if (intelMode && !routeMode && bestN < 0 && sg) { selNode = -1; intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
   if (routeMode && bestN >= 0) {
     if (routeFrom < 0 || route) { routeFrom = bestN; route = null; selNode = -1; showCard(`<h3>Route</h3><span class="k">Now tap the destination.</span>`); }
     else { route = findRoute(g, adj, routeFrom, bestN); selNode = bestN; showRoute(routeFrom, bestN); }
@@ -485,8 +487,17 @@ function toast(text: string): void { const t = $('toast'); t.textContent = text;
 /** The compound view (4B.3) opens over the map from the worker's snapshots and sends its commands to the worker. */
 let cityView: import('../city/view.js').CityView | null = null;
 const workerErrors: string[] = [];
+let cityOpening = false;
+/** Opens the compound; any failure (a stale cached file, no WebGL) is shown to the player and never leaves the button dead. */
 async function openCity(node: number): Promise<void> {
-  if (cityView || !snap) return;
+  if (cityOpening || cityView || !snap) return;
+  cityOpening = true;
+  try { await openCityInner(node); } catch (e) {
+    cityView = null; $('card').hidden = false;
+    toast(`The compound could not open: ${(e as Error).message || e}. Reload the page and try again.`);
+  } finally { cityOpening = false; }
+}
+async function openCityInner(node: number): Promise<void> {
   $('card').hidden = true; cardFor = -1;
   const { CityView } = await import('../city/view.js');
   const host: import('../city/view.js').CityHost = {
@@ -921,7 +932,8 @@ function placeCard(n: number): void {
   const reloc = owner === 0 && snap.capLost >= 0 && t === CORE && snap.industry.some((x) => x.node === n && x.cmp === 1) ? `<button class="blow" data-reloc="${n}"${snap.funds < RELOCATE_COST ? ' disabled' : ''}>Move the national capital here: $${RELOCATE_COST}M</button> ` : '';
   const promo = owner === 0 && PROMOTE_COST[t] !== undefined && !snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-promote="${n}"${snap.funds < (PROMOTE_COST[t] as number) ? ' disabled' : ''} title="A walled compound you can enter, build in and defend as a last stand. No cap on how many.">Promote to compound: $${PROMOTE_COST[t]}M</button> ` : '';
   const enter = reloc + promo + (owner === 0 && snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-enter="${n}">Enter compound</button> ` : '');
-  showCard(`<h3>${name}</h3><table>${rows}${ind ? ind.rows : ''}</table><span class="k">${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}${ind ? ' ' + ind.note : ''}</span>`, PLACE_CARD + n, enter + (ind ? ind.acts : '') + acts);
+  // the way into the compound sits right under the name, so a long card never pushes it off the screen
+  showCard(placeCardBody(name, enter, rows + (ind ? ind.rows : ''), `${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}${ind ? ' ' + ind.note : ''}`), PLACE_CARD + n, (ind ? ind.acts : '') + acts);
 }
 
 // ---------- comms and emission posture (design 6.2, 6.5) ----------
@@ -1238,9 +1250,22 @@ function unitCard(i: number): void {
   const tb = transportBits(snap, i), gb = groupBits(snap, i);
   showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + gb.acts + xcBtn + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
 }
+/** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
+function playTap(sx: number, sy: number, node: number): boolean {
+  const at = markerLayout(snap as Snapshot), s = snap as Snapshot;
+  let hit = -1, hd = 30;
+  for (let i = 0; i < s.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
+  if (hit >= 0) { selUnit = s.id[hit] as number; selNode = -1; unitCard(hit); dirty = true; return true; }
+  if (xcMode && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) { unitTap(sx, sy, node); return true; }
+  const near = node >= 0 && placeTierOf(node) >= 0;
+  // with one of your units selected, a tap sends it (an owned place still shows its card through the unit card's close button)
+  if (selUnit >= 0 && s.id.indexOf(selUnit) >= 0 && (s.owner[s.id.indexOf(selUnit)] as number) === 0) { unitTap(sx, sy, node); return true; }
+  if (near) { selUnit = -1; selNode = node; selEdge = -1; placeCard(node); dirty = true; return true; }
+  return false;
+}
 function unitTap(sx: number, sy: number, node: number): void {
-  if (intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }
-  if (intelMode && sg) { intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
+  if (unitMode && intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }
+  if (unitMode && intelMode && sg) { intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
   const at = snap ? markerLayout(snap) : null;
   // the nearest marker within reach wins, so a tap in a crowd picks the one under the finger
   let hit = -1, hd = 30;
@@ -1254,7 +1279,7 @@ function unitTap(sx: number, sy: number, node: number): void {
   }
   // a unit is selected and the tap missed every town: take the nearest road junction within reach, so an order never needs a pixel-perfect tap
   if (node < 0 && snap && snap.id.indexOf(selUnit) >= 0) { let bd = 44; for (let i = 0; i < g.header.nodes; i++) { const dx = X(g.nodeX[i] as number) - sx; if (dx > bd || dx < -bd) continue; const d = Math.hypot(dx, Y(g.nodeY[i] as number) - sy); if (d < bd) { bd = d; node = i; } } }
-  if (node < 0) { showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); return; }
+  if (node < 0) { showCard('<h3>Place units (test tool)</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); return; }
   const si = snap ? snap.id.indexOf(selUnit) : -1;
   if (selUnit >= 0 && snap && si >= 0) {
     const from = snap.node[si] as number, kind = snap.kind[si] as number;
@@ -1282,6 +1307,7 @@ function unitTap(sx: number, sy: number, node: number): void {
     else { const secs = r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0); showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${r.km.toFixed(0)} km`)}${row(kind === 2 ? 'Marching time at 1:1' : 'Drive time at 1:1', hmin(secs))}</table><span class="k">${kind === 2 ? 'On foot at about 5 km/h without rest; a truck or helicopter carries foot troops much faster (Board on the unit card). ' : ''}Climbs and road limits are included. Use the speed buttons to pass time.</span>`); }
     dirty = true; return;
   }
+  if (!unitMode) return;
   if (kindSel === KINDS.length) { if (snap && snap.depots.includes(node)) { depotCard(node); return; } post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">It holds 1,500 points each of fuel, ammo, parts and rations (a point refills one percent of one unit) and refills your units within 250 km by open road, nearest depot first. Truck columns load here and carry supplies to units beyond reach. Tap it again to see its stock.</span>'); return; }
   if (isAir(kindSel) || isShip(kindSel)) post({ kind: 'command', command: { type: 'spawn', owner: sideSel, x: g.nodeX[node] as number, y: g.nodeY[node] as number, kind: kindSel } });
   else post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
@@ -1290,11 +1316,12 @@ function unitTap(sx: number, sy: number, node: number): void {
   showCard(`<h3>${KINDS[kindSel]?.name} placed${sideSel ? ' (enemy)' : ''}</h3><span class="k">${sideSel && !god ? 'Enemy units are hidden by fog: turn on All to see and order them, or find them with your own units. ' : ''}Tap a unit, then tap a destination.</span>`);
 }
 $('units').addEventListener('click', () => {
-  unitMode = !unitMode; $('units').classList.toggle('on', unitMode); $('sim').hidden = !unitMode;
-  if (unitMode) { routeMode = false; $('route').classList.remove('on'); startSim(); showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); }
+  unitMode = !unitMode; $('units').classList.toggle('on', unitMode); document.querySelectorAll<HTMLElement>('#sim .dev').forEach((b) => { b.hidden = !unitMode; });
+  if (unitMode) { routeMode = false; $('route').classList.remove('on'); startSim(); showCard('<h3>Place units (test tool)</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); }
   else { $('card').hidden = true; selUnit = -1; }
   dirty = true;
 });
+startSim();
 const speedMenu = $('speedmenu'), moreBtn = $('more');
 const setSpeed = (b: HTMLElement): void => {
   simRatio = Number(b.dataset['r']); post({ kind: 'speed', ratio: simRatio });

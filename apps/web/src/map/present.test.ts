@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeGraph } from '@frontline/data';
 import type { Snapshot } from '@frontline/sim';
-import { etaText, marchPoints, placeLevel } from './present';
+import { etaText, marchPoints, placeCardBody, placeLevel } from './present';
 
 const KM = 1000;
 const g = makeGraph([[0, 0], [10 * KM, 0], [20 * KM, 0], [30 * KM, 0]], [{ a: 0, b: 1, speed: 80 }, { a: 1, b: 2, speed: 80 }, { a: 2, b: 3, speed: 80 }]);
@@ -33,5 +33,13 @@ describe('march presentation', () => {
     const lv = Array(22).fill(0); lv[0] = 2;
     expect(placeLevel({ levels: lv } as never)).toBe(2);
     lv[8] = 3; expect(placeLevel({ levels: lv } as never)).toBe(3);
+  });
+});
+
+describe('place card', () => {
+  it('puts Enter compound before the long table so it stays on screen', () => {
+    const html = placeCardBody('Austin', '<button data-enter="1">Enter compound</button>', '<tr><td>x</td></tr>'.repeat(30), 'notes');
+    expect(html.indexOf('data-enter')).toBeLessThan(html.indexOf('<table>'));
+    expect(placeCardBody('Elgin', '', '', 'n')).not.toContain('class="pri"');
   });
 });
