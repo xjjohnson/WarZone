@@ -1,6 +1,7 @@
 import type { World } from './world.js';
 import { KINDS, isAir, isShip } from './nav.js';
 import { TICK_SECONDS } from './world.js';
+import { supplyPrioOf, RESERVE, LOW, NORMAL } from './roe.js';
 
 /** A unit is in supply when a usable road leads to one of its nation's depots within this many kilometres. */
 export const SUPPLY_KM = 250;
@@ -33,6 +34,8 @@ export const PARTS_LOW = 25, WORN_SPEED = 0.5, BREAKDOWN_PER_H = 1;
 /** With no rations a unit loses this much morale per hour. */
 export const HUNGER_MORALE_PER_H = 3;
 /** A new depot's stock of each kind, its slow restock per game hour when it stands at a place its owner holds, and the most it holds. */
+/** A depot stock under this many points is "short": supply priority then decides who is served. */
+export const DEPOT_SHORT = 1000;
 export const DEPOT_START = 1500, DEPOT_RESTOCK_H = 30, DEPOT_MAX = 5000;
 /** Buying stock: points of each kind per million. */
 export const POINTS_PER_M = 5;
@@ -170,13 +173,20 @@ export function supplyTick(w: World): void {
     if (moving && (w.carrier[u] as number) < 0) w.parts[u] = Math.max(0, (w.parts[u] as number) - (PARTS_PER_H[spec.cat] ?? 2) * MINUTE_H);
     if ((w.parts[u] as number) <= 0 && needs(kind, 2) && !isAir(kind)) w.str[u] = Math.max(1, (w.str[u] as number) - BREAKDOWN_PER_H * MINUTE_H);
     if ((w.sup[u] as number) <= 0 && needs(kind, 3)) w.mor[u] = Math.max(0, (w.mor[u] as number) - HUNGER_MORALE_PER_H * MINUTE_H);
-    if ((w.node[u] as number) < 0 || (w.carrier[u] as number) >= 0) continue;
-    // refill from the nearest depot in reach that still has that stock
+  }
+  // refill from the nearest depot in reach that still has that stock, High priority units first (the order only matters when a depot runs short)
+  const order: number[] = [];
+  for (let u = 0; u < w.count; u++) if ((w.str[u] as number) > 0 && (w.node[u] as number) >= 0 && (w.carrier[u] as number) < 0 && KINDS[w.kind[u] as number]) order.push(u);
+  if (w.policy.size) { const pr = new Map<number, number>(); for (const u of order) pr.set(u, supplyPrioOf(w, u)); order.sort((a, b) => (pr.get(b) as number) - (pr.get(a) as number) || a - b); }
+  for (const u of order) {
+    const kind = w.kind[u] as number, prio = w.policy.size ? supplyPrioOf(w, u) : NORMAL;
     for (let k = 0; k < 4; k++) {
       if (!needs(kind, k)) continue;
       const a = stockArr(w, k), want = Math.min(100 - (a[u] as number), RATE[k] as number); if (want <= 0) continue;
       const di = nearestDepot(w, u, k); if (di < 0) continue;
-      const s = w.depotStock[di] as number[], got = Math.min(want, s[k] as number);
+      const s = w.depotStock[di] as number[], short = (s[k] as number) < DEPOT_SHORT;
+      if (short && prio === RESERVE) continue;
+      const got = Math.min(short && prio === LOW ? want / 2 : want, s[k] as number);
       s[k] = (s[k] as number) - got; a[u] = (a[u] as number) + got;
     }
   }

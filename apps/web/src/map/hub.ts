@@ -1,6 +1,6 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
-import { isGround, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, ROE_NAMES, ROE_TIPS, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
+import { isGround, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, ROE_NAMES, ROE_TIPS, PRIO_NAMES, PRIO_TIPS, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
 
 export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org' | 'policy';
 export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['spies', 'Spies'], ['forces', 'Forces'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['org', 'Organise'], ['policy', 'Policy'], ['story', 'Story']];
@@ -374,7 +374,7 @@ export function orgTab(c: HubCtx): string {
 }
 
 const FALL_STEPS = [0, 10, 25, 50, 75, 90];
-const fieldLabel = (f: number, v: number): string => (f === 0 ? (READINESS[v] ?? '?') : f === 1 ? (POSTURES[v] ?? '?') : f === 3 ? (ROE_NAMES[v] ?? '?') : v === 0 ? 'Never' : `${v} %`);
+const fieldLabel = (f: number, v: number): string => (f === 0 ? (READINESS[v] ?? '?') : f === 1 ? (POSTURES[v] ?? '?') : f === 3 ? (ROE_NAMES[v] ?? '?') : f === 4 ? (PRIO_NAMES[v] ?? '?') : v === 0 ? 'Never' : `${v} %`);
 /**
  * Governor policy (6.8): the settings of each corps (Land, Air, Sea, Strategic), then of each division, which overrides its
  * corps. Every row says where its value comes from. Units you set by hand keep their value until you reset them.
@@ -383,19 +383,19 @@ export function policyTab(c: HubCtx): string {
   const s = c.s, rec = new Map<number, number[]>((s.policy ?? []).map((p) => [p.key, p.v]));
   const domains = new Set<number>(); for (let i = 0; i < s.count; i++) if (s.owner[i] === 0) domains.add(domainOf(s.kind[i] as number));
   const row = (scope: number, id: number, f: number, own: number, from: string, inheritedV: number): string => {
-    const opts = f === 0 ? [0, 1, 2, 3] : f === 1 || f === 3 ? [0, 1, 2] : FALL_STEPS, shown = own >= 0 ? own : inheritedV;
+    const opts = f === 0 || f === 4 ? [0, 1, 2, 3] : f === 1 || f === 3 ? [0, 1, 2] : FALL_STEPS, shown = own >= 0 ? own : inheritedV;
     const btns = opts.map((v) => `<button class="blow${own === v ? ' on' : ''}" data-h="pol:${scope}.${id}.${f}:${v}">${esc(fieldLabel(f, v))}</button>`).join(' ');
-    return `<div class="orgf"><b>${esc(FIELD_NAMES[f] as string)}: ${esc(fieldLabel(f, shown))}</b> <span class="k">${own >= 0 ? 'set here' : `from ${esc(from)}`}</span>${f === 3 ? `<br><span class="k">${esc(ROE_TIPS[shown] ?? '')}</span>` : ''}<div>${btns}${own >= 0 && scope === 1 ? ` <button class="blow" data-h="pol:${scope}.${id}.${f}:-1">Inherit from corps</button>` : ''}${own >= 0 && scope === 0 ? ` <button class="blow" data-h="pol:${scope}.${id}.${f}:-1">Clear</button>` : ''}</div></div>`;
+    return `<div class="orgf"><b>${esc(FIELD_NAMES[f] as string)}: ${esc(fieldLabel(f, shown))}</b> <span class="k">${own >= 0 ? 'set here' : `from ${esc(from)}`}</span>${f === 3 ? `<br><span class="k">${esc(ROE_TIPS[shown] ?? '')}</span>` : f === 4 ? `<br><span class="k">${esc(PRIO_TIPS[shown] ?? '')}</span>` : ''}<div>${btns}${own >= 0 && scope === 1 ? ` <button class="blow" data-h="pol:${scope}.${id}.${f}:-1">Inherit from corps</button>` : ''}${own >= 0 && scope === 0 ? ` <button class="blow" data-h="pol:${scope}.${id}.${f}:-1">Clear</button>` : ''}</div></div>`;
   };
   let h = '<p class="k">You are the Governor. A corps holds the settings for every unit in its domain; a division can override its corps. A unit you set by hand keeps that value until you reset it. Readiness sets upkeep (Reserve units cannot move).</p>';
   for (const d of [0, 1, 2, 3]) {
     if (!domains.has(d)) continue;
-    const r = rec.get(corpsKey(0, d)) ?? [-1, -1, -1, -1];
-    h += `<h3>${DOMAINS[d]} corps</h3>` + [0, 1, 2, 3].map((f) => row(0, d, f, (r[f] ?? -1) as number, 'the default', POLICY_DEFAULT[f] as number)).join('');
+    const r = rec.get(corpsKey(0, d)) ?? [-1, -1, -1, -1, -1];
+    h += `<h3>${DOMAINS[d]} corps</h3>` + [0, 1, 2, 3, 4].map((f) => row(0, d, f, (r[f] ?? -1) as number, 'the default', POLICY_DEFAULT[f] as number)).join('');
   }
   for (const dv of s.divs ?? []) {
-    const first = dv.units[0], dom = first !== undefined ? domainOf(s.kind[first] as number) : 0, cr = rec.get(corpsKey(0, dom)) ?? [-1, -1, -1, -1], r = rec.get(dv.id) ?? [-1, -1, -1, -1];
-    h += `<h3>${esc(dv.name)}</h3>` + [0, 1, 2, 3].map((f) => { const c0 = (cr[f] ?? -1) as number, up = c0 >= 0 ? c0 : (POLICY_DEFAULT[f] as number); return row(1, dv.id, f, (r[f] ?? -1) as number, c0 >= 0 ? `${DOMAINS[dom]} corps` : 'the default', up); }).join('');
+    const first = dv.units[0], dom = first !== undefined ? domainOf(s.kind[first] as number) : 0, cr = rec.get(corpsKey(0, dom)) ?? [-1, -1, -1, -1], r = rec.get(dv.id) ?? [-1, -1, -1, -1, -1];
+    h += `<h3>${esc(dv.name)}</h3>` + [0, 1, 2, 3, 4].map((f) => { const c0 = (cr[f] ?? -1) as number, up = c0 >= 0 ? c0 : (POLICY_DEFAULT[f] as number); return row(1, dv.id, f, (r[f] ?? -1) as number, c0 >= 0 ? `${DOMAINS[dom]} corps` : 'the default', up); }).join('');
   }
   return h;
 }
