@@ -94,6 +94,8 @@ Reference pace at 1:1: a main battle tank (35 to 40 km/h on roads) takes about 3
 
 **Away mode (Justin: include it as an optional mode so alerts can work).** The world keeps running while the app is closed. On return the sim catches up using macro-ticks of 30 game seconds with aggregated combat, and shows a summary of events. Your nation runs on **standing orders only** (posture, readiness, production queues you set) and never starts a war or an attack while you are away; it does defend, accept ceasefires and refuse ultimatums that would hand over nodes unless you set a standing answer. This is why standing posture is a first-class feature and not a convenience.
 
+**Attacks while away (Justin, 2026-12-02: a setting, on or off at any time).** A game setting, `attacksWhileAway`, decides whether AI nations may start attacks while the app is closed. Off: they still build up and climb the escalation ladder, and the phone alert says so, but they hold fire until you return. On: real attacks can land, against your standing orders. It can be switched in Intel at any time and is set by the game mode (section 15.3).
+
 **Phone alerts (Justin wants them).** Alerts for border build-ups (an AI reaching Mobilization against you), ultimatums, incidents, attacks and arrivals work with Away mode on.
 - **Lookahead alerts (primary design):** the sim is deterministic and the world is closed (single player), so when the app is closed or backgrounded it simulates forward on standing orders up to the cap, finds the moments that trigger an alert, and schedules them as exact local notifications (Capacitor Local Notifications with the Android alarm manager). No background process needs to run. On reopen, all pending notifications are cancelled and the real catch-up produces the same events. If an over-the-air update or an order change makes the prediction wrong, the cost is a missed or wrong alert, never a wrong game state.
 - **Fallback:** a periodic background job (WorkManager style) that runs short macro-ticks about every 15 minutes, used only if lookahead proves unreliable on some devices.
@@ -640,6 +642,7 @@ At any step the AI can back down if its utility drops (for example because you s
 - The bar utility must clear is 0.05 + 0.25 x caution + 0.15 x (1 - aggression): about 0.16 for a Hawk, 0.31 for an Opportunist, 0.36 for a Fortress.
 - The ladder climbs one step per strategic think at most, after two thinks above the bar, with at least 3.6 game hours on every step scaled 0.85 (aggressive) to 1.3 (gentle): so Tension to War is never under 12 hours. Utility below 0.8 of the bar drops a step. Falling from Mobilization or higher is a stand-down and a ledger line; a calm nation that wanted the prize (aggression x win chance x gain over the bar) but was held back by costs records a near-miss, once a day per target. The blocker is whichever of forces, defences, allies, treaties or too-little-to-gain cost the most utility.
 - Mobilization sets the nation's units to Alert (visible, costs upkeep). Ultimatum demands tribute of a quarter of the prize in millions (at least 5) with a 6 hour deadline: pay (`answer` command) and the climb resets with 2 days of calm; refuse or let it lapse and the ladder may go on. AI targets pay when their power over the demander's perceived power is below 0.5 + pride and they can afford it. Incident raises the target's grudge. War is recorded in `w.wars`; combat is unchanged (units of different owners always fight), the operational layer that acts on war comes in 5.3.
+- Opening peace length (Justin, 2026-12-02): **14 days in the Guided start, 7 days in Standard, longer in other modes** (3 in Hardline, 30 in the peaceful sandbox), set by the game mode (section 15.3). There is also a **Provocation rule**: AI nations attack normally, or only when provoked (section 15.3).
 - The opening peace (`peace` command, default 7 game days) keeps every AI at Cold. The demo map sets it to 2 hours when you place the first enemy unit, and makes the enemy an Opportunist computer nation, so the ladder can be watched at 60:1.
 - Intent meter: 0, 25, 50, 70, 85, 100 at the start of each step, plus up to 90 % of the way to the next by how far utility is over the bar. Steps are public. Refined intent and the reasons (covets what you hold, sees your forces as weak, bears a grudge) need contacts on that nation. The Neighbours card in Intel mode shows capability, intent, reasons, any ultimatum with Pay and Refuse buttons, the deterrence ledger and the last news. Save version 22.
 - Deterrence test (`ladder.test.ts`, 30 seeds of an Opportunist with 14 armoured columns against a player's 8): shown strength gets attacked 0 times, hidden strength 28 times; a Fortress rarely attacks either way; every war follows at least 12 hours of warning; showing force after mobilization makes the nation stand down with a ledger line.
@@ -729,6 +732,7 @@ So the player can hold several states by conquest, by union or by patient influe
 - **Real leaders:** AI nations can be led by real leaders (Justin: fine). Leader names and portraits are display only; the personality archetype (section 12.2) is assigned by the design and never claims to describe a real person's conduct. A setting turns real names off for a generic title, and the doc recommends keeping a short in-game note that traits are fictional.
 - **Local opinion:** every node has an opinion of its owner and of the candidates who could own it, from 0 to 100, shaped by tax rate, services and Integrity, culture and distance from the capital, military presence, past treatment (occupation, rebuild), trade ties, and your Influence there. It sets taxes, unrest, how hard a conquest is to hold, and whether a town accepts a sale.
 - **Towns can be sold by their state.** A state may sell a town to you when its opinion of you and its budget needs justify it, the price follows population, Integrity and strategic value, and the **locals have a say**: a town whose people dislike you refuses or becomes restless after the sale, and a popular buyer gets a discount. You can also sell towns to others.
+- **Releasing, trading and selling your own towns (Justin, 2026-12-02).** A town that is a liability (unhappy, costly to hold) can be **released** to its original state or a neighbour (free, a small opinion gain), **traded** for a town, money, a treaty or a supply deal, or **sold** as a low-key option that is only offered when the town is a liability. Justin would not sell a healthy town himself, so the sell button stays hidden on those. Core cities and the capital cannot be released, traded or sold. Each is logged in the Chronicle as a choice, not a failure.
 
 ### 13.5 Coalitions and the late game
 
@@ -766,6 +770,28 @@ Milestones are optional signposts, grouped:
 Rewards never add power. They unlock scenarios, harder AI settings, cosmetic map themes, entries in the **Chronicle** (a readable timeline of the game, shareable as text) and new region packs to download. This keeps the no pay-to-win and no forced-ending pillars intact.
 
 Scenario setup: region pack, starting state (with its profile), number and personality mix of AI nations, difficulty (AI competence), sandbox tuning options, default speed, opening peace length, real-leader names on or off, and an optional seed. Several save slots hold several games at once.
+
+### 15.1 Story and main goal (Justin, 2026-12-02: yes, the game needs a story and a goal)
+
+Each scenario has a **Chapter**: an opening briefing, one **main goal** and three to five optional milestones. The main goal is a signpost, never a finish line: reaching it shows a Chronicle entry and play simply continues. The sandbox with no chapter stays available. Premises are modern day, original and free of real people and real-party politics. Options written up for Justin are in `/mnt/project-files/design/story-and-modes-options.md`; the proposed default is **A1, "The Quiet Border"** (keep the borders intact for ten game years in an unsettled region; war is allowed and only resets the streak), with **A2 The Reunion** (a peaceful union by consent), **A3 The Long Watch** (identify every neighbour and deter attacks) and **A4 The Rebuild** (restore every city and balance the budget) as alternative chapters. A chapter is data: a briefing text plus a milestone list over the same sandbox. The first three milestones of every chapter are reachable in the first hours. The Chronicle of firsts continues underneath.
+
+### 15.2 Releasing and trading towns
+
+See section 13.4a: release, trade and a low-key sell option for towns that are liabilities.
+
+### 15.3 Game modes (settings presets)
+
+A **game mode** is a named preset of scenario settings (Justin, 2026-12-02: a mode selection that runs the game in different ways, to be added). Choosing a mode fills the settings and any later change shows the mode as **Custom**. Modes change world behaviour, never AI income or stock. New switches: `attacksWhileAway` (section 4), `provocationRule` (`normal` or `provokedOnly`: an AI escalates only after you attack or blockade it, break a treaty, take a place it claims, are caught with spies, or grow past the great-power line), `openingPeaceDays` and `tutorialHints`. A first set (seed values):
+
+| Mode | Opening peace | AI pace | Provocation | Attacks while away | Hints | Milestones |
+|---|---|---|---|---|---|---|
+| Guided start (first game) | 14 days | slow | normal | off | step by step | count |
+| Standard | 7 days | slow | normal | on, after opening peace | one-tap help | count |
+| Hardline AI | 3 days | aggressive | normal | on | off | count, marked Hardline |
+| Peaceful sandbox | 30 days, then the rule | slow | provoked only | off | off | count, marked Peaceful |
+| Tuned sandbox | your choice | sliders | sliders | your choice | off | do not count (Tuned) |
+
+Even in the peaceful sandbox an AI that is provoked, or a coalition against a runaway great power, can still act. Modes ship after the AI phase; the setting fields can land earlier.
 
 **Debug and sandbox mode (Justin, 2026-12-01: yes).** A mode can grant resources, skip time or change values. Any game that uses it is permanently flagged **Tuned** (as with the tuning sliders), shown on the save slot and Chronicle, and Tuned games do not count for milestones or comparisons.
 
