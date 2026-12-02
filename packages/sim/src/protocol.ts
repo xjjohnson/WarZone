@@ -38,6 +38,12 @@ export type Command =
   | { type: 'peace'; hours: number }
   /** Answer an ultimatum from nation `from` aimed at `owner`: pay its demand or refuse. */
   | { type: 'answer'; owner: number; from: number; pay: boolean }
+  /** Propose a deal to another nation (design 13.1): 1 non-aggression pact, 2 trade pact, 3 alliance, 4 ceasefire. A computer nation answers at once. */
+  | { type: 'propose'; owner: number; to: number; kind: number }
+  /** Answer a proposal a computer nation made to you. */
+  | { type: 'reply'; owner: number; from: number; kind: number; accept: boolean }
+  /** Cancel a treaty you hold with a nation (it costs trust: a pact broken in order to attack is remembered). */
+  | { type: 'breakTreaty'; owner: number; with: number }
   | { type: 'hold'; owner: number; state: number; held: boolean }
   /** Set the locals' reputation (0 to 100) of a nation in a state; it sets how much they tell it. */
   | { type: 'reputation'; nation: number; state: number; value: number }
@@ -130,6 +136,8 @@ export interface Snapshot {
   deterred: { tick: number; nation: number; blocker: number; step: number }[];
   /** News: kind (0 tension, 1 mobilization, 2 ultimatum, 3 incident, 4 war, 5 stand-down, 6 tribute paid, 7 refused), the two nations and a number. */
   news: { tick: number; kind: number; a: number; b: number; x: number }[];
+  /** Diplomacy: your treaties as [nation, kind, since tick], proposals waiting for your answer as [from, kind, ticks left], answers to what you proposed as [tick, nation, kind, accepted, reason], and what each nation thinks of you as [nation, total, ...[term, value]] where you have intelligence on it. */
+  treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][];
   /** Nations at war with you. */
   wars: number[];
   missions: { kind: number; have: number; need: number; reward: number }[];

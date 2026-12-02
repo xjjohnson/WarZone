@@ -4,6 +4,9 @@
 import { KINDS, CATS } from '../nav.js';
 import { unitCost } from '../production.js';
 import { placeTier, CORE, MID, SMALL, AIRFIELD, PORT, BASE } from '../places.js';
+import { warKey, pairKey } from '../pairs.js';
+import { perceive } from './perception.js';
+import { alliesOf, type Diplo } from './diplomacy.js';
 import type { World } from '../world.js';
 import { TECHS, researchWhy } from '../research.js';
 import type { Knowledge, Sighting, Tables, Own } from './perception.js';
@@ -74,5 +77,27 @@ export function knowledgeOf(w: World, me: number): Knowledge {
   for (let i = 0; i < w.count; i++) if (w.owner[i] === me && (w.str[i] as number) > 0 && (w.carrier[i] as number) < 0) own.units.push({ id: i, kind: w.kind[i] as number, x: w.x[i] as number, y: w.y[i] as number, node: w.node[i] as number, str: w.str[i] as number, moving: !!w.routes[i] || (w.dest[i] as number) >= 0 || w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i], fallback: w.fallback[i] as number });
   if (nav) for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) if (p.owner === me) own.places.push({ node: n, x: nav.nodeX[n] as number, y: nav.nodeY[n] as number, tier: placeTier(nav, n), levels: [...(p.b ?? [0, 0, 0, 0, 0, 0, 0])], building: !!p.bq, queued: Object.values(p.q ?? {}).reduce((a, q) => a + q.length, 0), integrity: p.integrity });
   for (let i = 0; i < TECHS.length; i++) if (!researchWhy(w, me, i)) own.techOptions.push(i);
-  return { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t, places, allyPower: new Map(), own };
+const diplo: Diplo = {
+    treaties: [...w.treaties].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v.kind, v.since] as [number, number, number, number]),
+    wars: [...w.wars].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v] as [number, number, number]),
+    grudge: new Map(), breakers: new Map(w.breakers), step: new Map(), tick: w.tick,
+    lastDeal: new Map(), gap: new Map(), ratio: new Map(),
+  };
+  for (const o of nations) {
+    if (o === me) continue;
+    const pr = w.ladder.get(pairKey(me, o)); diplo.grudge.set(o, pr?.grudge ?? 0); diplo.step.set(o, pr?.step ?? 0);
+    const d = w.deals.get(warKey(me, o)); if (d !== undefined) diplo.lastDeal.set(o, d);
+    let gap = Infinity; for (const a of places) if (a.owner === me) for (const b of places) if (b.owner === o) gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
+    diplo.gap.set(o, gap);
+  }
+  const k: Knowledge = { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t, places, allyPower: new Map(), own, diplo };
+  for (const o of nations) {
+    if (o === me) continue;
+    const p = perceive(k, o, 0.5);
+    diplo.ratio.set(o, p.perceived > 0 ? ownPower / p.perceived : 10);
+  }
+  // allies: their strength as we read it adds to ours (halved) and to a target's allies' own (a discounted fear)
+  for (const a of alliesOf(diplo, me)) k.ownPower += 0.5 * perceive(k, a, 0.5).perceived;
+  for (const o of nations) { if (o === me) continue; let f = 0; for (const a of alliesOf(diplo, o)) if (a !== me) f += 0.6 * perceive(k, a, 0.5).perceived; if (f) k.allyPower.set(o, f / 100); }
+  return k;
 }

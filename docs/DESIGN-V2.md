@@ -669,6 +669,13 @@ V1's lesson was that passive AI is "useless" in single-player. Therefore AI nati
 
 The AI plays by the same rules: same fog, same supply, same money. Difficulty changes AI **competence** (decision quality, reaction time, information accuracy), never its income or stock. Justin wants selectable difficulty and AI personalities plus a **sandbox tuning mode**: before or during a sandbox game, sliders set AI aggression, competence, personality mix per nation, starting resources and income multipliers for the player or for AIs. These are explicit player choices; a game that uses them is marked "Tuned" in the Chronicle and does not earn milestones.
 
+**Built in 5.4a (defaults, Claude's numbers).** `ai/diplomacy.ts` (pure: opinion and the answer to a proposal, each with its reasons) and the treaty handling in `nations.ts`. Save version 23.
+- Treaties: non-aggression pact, trade pact, alliance (public to everyone), and ceasefires. Commands `propose`, `reply` and `breakTreaty`. A computer nation answers at once with a reason (`REASONS`); a computer nation's offer to you waits 2 game hours (7200 ticks) for Accept or Decline.
+- Opinion terms: treaty, common enemy (+15), old grudge, at war (-40), broke a treaty (-20 scaled by honor, for 10 days), neighbour friction, temperament, ladder pressure. The Neighbours card shows the total and every term where you have intelligence on that nation.
+- Rules: no deal while at war (except a ceasefire, after 1 day of war; accepted when worn down, 10 days, or when the proposer is stronger), a deal needs half a day since the last one, none while it is climbing the ladder against you, an alliance needs a pact at least 3 days old, an opinion of 25 and a common cause. A known breaker is refused by nations with honor over 0.4.
+- Effects: war breaks the treaties between the sides (the breaker is remembered; honorable nations pay more). Allies join a war against their ally's attacker. Allies' strength adds half to a nation's own power and a discounted share to a target's fear. A treaty costs the attacker `0.15 + 0.5 x honor` in the attack utility. Computer nations offer pacts now and then and ask for ceasefires when weary or losing.
+- Not yet (5.4b): the Influence score and actions, peaceful union of states, coalitions against hegemons, restorations, war goals in peace talks, trade pact income.
+
 ## 13. Diplomacy and influence
 
 ### 13.1 Instruments

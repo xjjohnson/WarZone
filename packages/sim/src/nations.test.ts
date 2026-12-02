@@ -52,7 +52,7 @@ describe('personalities', () => {
 
 describe('perceived strength', () => {
   const sight = (over: Partial<Sighting>): Sighting => ({ x: 0, y: 0, age: 0, level: 3, cat: -1, kind: ARMOUR, nation: 1, ...over });
-  const know = (sightings: Sighting[]): Knowledge => ({ me: 0, tick: 0, nations: [0, 1], mine: [], ownPower: 10, sightings, tables: tablesOf(), places: [], allyPower: new Map(), own: { units: [], places: [], funds: 0, depots: [], techOptions: [], researching: false, taxRate: 1, broke: false } });
+  const know = (sightings: Sighting[]): Knowledge => ({ me: 0, tick: 0, nations: [0, 1], mine: [], ownPower: 10, sightings, tables: tablesOf(), places: [], allyPower: new Map(), own: { units: [], places: [], funds: 0, depots: [], techOptions: [], researching: false, taxRate: 1, broke: false }, diplo: { treaties: [], wars: [], grudge: new Map(), breakers: new Map(), step: new Map(), lastDeal: new Map(), gap: new Map(), ratio: new Map(), tick: 0 } });
   it('reads exactly what it has identified, and a band for what it has only classified or detected', () => {
     const t = tablesOf();
     const exact = perceive(know([sight({}), sight({})]), 1, 0.5);
@@ -110,7 +110,7 @@ describe('perceived strength', () => {
       const src = readFileSync(new URL(f, dir), 'utf8');
       const imports = [...src.matchAll(/from '([^']+)'/g)].map((m) => m[1] as string);
       if (f === 'knowledge.ts') continue;
-      for (const i of imports) expect(['./personality.js', './perception.js', './utility.js', './ladder.js', './operations.js', '../rng.js']).toContain(i);
+      for (const i of imports) expect(['./personality.js', './perception.js', './utility.js', './ladder.js', './operations.js', './diplomacy.js', '../rng.js']).toContain(i);
       expect(src).not.toMatch(/\bw\.(x|y|owner|str|contacts|places)\b/);
     }
   });

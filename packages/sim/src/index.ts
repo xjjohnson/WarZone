@@ -45,3 +45,5 @@ export { evaluate, thresholdOf, BLOCKERS, BLOCK_FORCES, BLOCK_DEFENCES, BLOCK_AL
 export { STEP_NAMES, STEP_METER, MIN_DWELL, COLD, TENSION, MOBILIZATION, ULTIMATUM, INCIDENT, WAR } from './ai/ladder.js';
 export type { AiNation, Assessment } from './nations.js';
 export { capabilityOf } from './capability.js';
+export { NAP, TRADE, ALLIANCE, PEACE, TREATY_NAMES, OPINION_NAMES, REASONS, opinion, evalProposal, treatyOf, ALLIANCE_AFTER } from './ai/diplomacy.js';
+export { proposeTo, replyTo, breakTreaty, makePeace, N_TREATY, N_PEACE, N_BREAK } from './nations.js';
