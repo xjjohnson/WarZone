@@ -181,6 +181,7 @@ export function enqueue(w: World, c: Command): void { w.queue.push(c); }
 
 /** One fixed step. Order: commands, AI intents (none yet), orders, movement. */
 export function step(w: World): void {
+  thinkTick(w); // computer nations decide first, so what they order is applied this tick and the queue is empty between ticks
   for (const c of w.queue) {
     // a unit aboard a transport takes no orders of its own until it is unloaded
     if ('unit' in c && c.unit >= 0 && c.unit < w.count && aboard(w, c.unit)) continue;
@@ -304,7 +305,6 @@ export function step(w: World): void {
   workTick(w);
   if (w.tick % SUPPLY_EVERY === 0) { supplyTick(w); repairTick(w, SUPPLY_EVERY); }
   modulesTick(w);
-  thinkTick(w);
   economyTick(w);
   productionTick(w);
   researchTick(w);

@@ -5,7 +5,8 @@ import { KINDS, CATS } from '../nav.js';
 import { unitCost } from '../production.js';
 import { placeTier, CORE, MID, SMALL, AIRFIELD, PORT, BASE } from '../places.js';
 import type { World } from '../world.js';
-import type { Knowledge, Sighting, Tables } from './perception.js';
+import { TECHS, researchWhy } from '../research.js';
+import type { Knowledge, Sighting, Tables, Own } from './perception.js';
 
 /** What a place is worth to whoever takes it, by tier, in the same units as gain (a core city is a prize, a town almost nothing). */
 export const WORTH: Record<number, number> = { [CORE]: 30, [MID]: 10, [SMALL]: 2, [AIRFIELD]: 6, [PORT]: 6, [BASE]: 12 };
@@ -67,7 +68,11 @@ export function knowledgeOf(w: World, me: number): Knowledge {
   }
   // who holds what is public
   const places: Knowledge['places'] = [];
-  if (nav) for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) { const worth = WORTH[placeTier(nav, n)] ?? 0; if (worth > 0) places.push({ x: nav.nodeX[n] as number, y: nav.nodeY[n] as number, owner: p.owner, worth }); }
+  if (nav) for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) { const worth = WORTH[placeTier(nav, n)] ?? 0; if (worth > 0) places.push({ node: n, x: nav.nodeX[n] as number, y: nav.nodeY[n] as number, owner: p.owner, worth, tier: placeTier(nav, n) }); }
   const nations = [...new Set([...holder.values(), ...places.map((p) => p.owner)])].sort((a, b) => a - b);
-  return { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t, places, allyPower: new Map() };
+  const own: Own = { units: [], places: [], funds: w.funds.get(me) ?? 0, depots: w.depots.filter((d) => d[0] === me).map((d) => d[1]), techOptions: [], researching: (w.research.get(me)?.cur ?? -1) >= 0, taxRate: w.taxRate.get(me) ?? 1, broke: (w.broke.get(me) ?? 0) > 0 };
+  for (let i = 0; i < w.count; i++) if (w.owner[i] === me && (w.str[i] as number) > 0 && (w.carrier[i] as number) < 0) own.units.push({ id: i, kind: w.kind[i] as number, x: w.x[i] as number, y: w.y[i] as number, node: w.node[i] as number, str: w.str[i] as number, moving: !!w.routes[i] || (w.dest[i] as number) >= 0 || w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i], fallback: w.fallback[i] as number });
+  if (nav) for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) if (p.owner === me) own.places.push({ node: n, x: nav.nodeX[n] as number, y: nav.nodeY[n] as number, tier: placeTier(nav, n), levels: [...(p.b ?? [0, 0, 0, 0, 0, 0, 0])], building: !!p.bq, queued: Object.values(p.q ?? {}).reduce((a, q) => a + q.length, 0), integrity: p.integrity });
+  for (let i = 0; i < TECHS.length; i++) if (!researchWhy(w, me, i)) own.techOptions.push(i);
+  return { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t, places, allyPower: new Map(), own };
 }
