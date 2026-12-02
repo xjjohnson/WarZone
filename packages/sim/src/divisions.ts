@@ -4,6 +4,7 @@
 // units between divisions at any time, anywhere, for free.
 import { KINDS } from './nav.js';
 import { topOf, ordinal } from './formations.js';
+import { applyUnit } from './policy.js';
 import type { World } from './world.js';
 
 export interface Division { id: number; owner: number; /** Arm group (index into DIV_ARMS). */ arm: number; ord: number; name: string }
@@ -25,6 +26,7 @@ export function divTick(w: World): void {
     for (const d of [...w.divs.values()].sort((a, b) => a.id - b.id)) { if (d.owner === owner && d.arm === arm) { top = Math.max(top, d.ord); if (!pick && (counts.get(d.id) ?? 0) < DIV_MAX) pick = d; } }
     if (!pick) { pick = { id: w.divNext++, owner, arm, ord: top + 1, name: '' }; w.divs.set(pick.id, pick); }
     w.divOf.set(u, pick.id); counts.set(pick.id, (counts.get(pick.id) ?? 0) + 1);
+    if (w.policy.size) applyUnit(w, u);
   }
   for (const u of [...w.divOf.keys()]) if (u >= w.count || (w.str[u] as number) <= 0) w.divOf.delete(u);
 }
@@ -42,7 +44,7 @@ export function moveToDivision(w: World, owner: number, units: number[], to: num
     if (!(u >= 0 && u < w.count) || w.owner[u] !== owner || (w.str[u] as number) <= 0) return 'Pick only your own units.';
     for (const m of topOf(w, u)?.units ?? [u]) all.add(m);
   }
-  for (const u of [...all].sort((a, b) => a - b)) w.divOf.set(u, to);
+  for (const u of [...all].sort((a, b) => a - b)) { w.divOf.set(u, to); if (w.policy.size) applyUnit(w, u); }
   return null;
 }
 /** Units of a division, in unit order. */

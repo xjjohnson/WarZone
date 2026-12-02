@@ -13,6 +13,9 @@ export type Command =
   /** Divisions: rename one, or move units (with their whole company or battalion) to another. */
   | { type: 'divName'; owner: number; div: number; name: string }
   | { type: 'divMove'; owner: number; units: number[]; div: number }
+  /** Governor policy: scope 0 = corps (id = domain), 1 = division; field 0 readiness, 1 emission, 2 fall-back; value -1 clears. */
+  | { type: 'policy'; owner: number; scope: number; id: number; field: number; value: number }
+  | { type: 'unitReset'; owner: number; unit: number; field: number }
   | { type: 'formBattalion'; owner: number; node: number }
   /** A unit on the road graph: appears at a node. kind indexes KINDS. */
   | { type: 'spawnAt'; owner: number; node: number; kind: number }
@@ -222,6 +225,8 @@ export interface Snapshot {
   /** Order marks per unit (Attack or Occupy: kind 0 none, target node) and what your latest orders were told as [tick, reason]. */
   /** 6.5: your divisions (id, arm group, name, whether renamed, member units) and each unit's division (-1 none). */
   divs: { id: number; arm: number; name: string; custom: boolean; units: number[] }[]; unitDiv: Int32Array;
+  /** 6.8: your policy records (corps key < 0, division id > 0; three settings each, -1 unset) and which settings each unit was set by hand. */
+  policy: { key: number; v: number[] }[]; setMask: Uint8Array;
   orderK: Uint8Array; orderNode: Int32Array; refused: [number, string][];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
   fuel: Float32Array; sup: Float32Array; work: Int32Array;

@@ -1,9 +1,9 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
-import { isGround, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
+import { isGround, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
 
-export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org';
-export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['spies', 'Spies'], ['forces', 'Forces'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['org', 'Organise'], ['story', 'Story']];
+export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org' | 'policy';
+export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['spies', 'Spies'], ['forces', 'Forces'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['org', 'Organise'], ['policy', 'Policy'], ['story', 'Story']];
 /** What the Spies and Forces tabs have open: the plant-agent steps and the roster pick. */
 export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number }
 export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1 });
@@ -298,6 +298,7 @@ export function hubHtml(c: HubCtx, tab: HubTab, nation = -1, place = -1): string
     case 'spies': return spiesTab(c) + (c.ui && c.ui.spyTarget < 0 ? `<h4>Plant in</h4><div class="row cats">${nationPick(c) || '<span class="muted">No rival land in view yet.</span>'}</div>` : '');
     case 'forces': return forcesTab(c);
     case 'org': return orgTab(c);
+    case 'policy': return policyTab(c);
     case 'money': return moneyTab(c);
     case 'build': return place >= 0 ? placeView(c, place) : buildTab(c);
     case 'story': return storyTab(c);
@@ -365,4 +366,31 @@ export function orgTab(c: HubCtx): string {
     divs += `<div class="orgf"><b>${esc(d.name)}</b> <span class="k">${d.units.length} unit${d.units.length === 1 ? '' : 's'}</span><div><button class="blow" data-h="divsel:${d.id}">Select all, to give one order</button> <button class="blow" data-h="divname:${d.id}">Rename</button>${pi >= 0 && !mine ? ` <button class="msel" data-h="divmove:${d.id}">Move ${esc(name(pi))}${pf ? ' and its company' : ''} here</button>` : ''}</div></div>`;
   }
   return head + body + `<h3>Divisions</h3><p class="k">Every unit belongs to a division, set by arm. A division is a tag for giving one order to the whole group: it does not move units together. Moving a unit between divisions is instant and free, anywhere.</p>` + (divs || '<p class="k">No divisions yet.</p>');
+}
+
+const FALL_STEPS = [0, 10, 25, 50, 75, 90];
+const fieldLabel = (f: number, v: number): string => (f === 0 ? (READINESS[v] ?? '?') : f === 1 ? (POSTURES[v] ?? '?') : v === 0 ? 'Never' : `${v} %`);
+/**
+ * Governor policy (6.8): the settings of each corps (Land, Air, Sea, Strategic), then of each division, which overrides its
+ * corps. Every row says where its value comes from. Units you set by hand keep their value until you reset them.
+ */
+export function policyTab(c: HubCtx): string {
+  const s = c.s, rec = new Map<number, number[]>((s.policy ?? []).map((p) => [p.key, p.v]));
+  const domains = new Set<number>(); for (let i = 0; i < s.count; i++) if (s.owner[i] === 0) domains.add(domainOf(s.kind[i] as number));
+  const row = (scope: number, id: number, f: number, own: number, from: string, inheritedV: number): string => {
+    const opts = f === 0 ? [0, 1, 2, 3] : f === 1 ? [0, 1, 2] : FALL_STEPS, shown = own >= 0 ? own : inheritedV;
+    const btns = opts.map((v) => `<button class="blow${own === v ? ' on' : ''}" data-h="pol:${scope}.${id}.${f}:${v}">${esc(fieldLabel(f, v))}</button>`).join(' ');
+    return `<div class="orgf"><b>${esc(FIELD_NAMES[f] as string)}: ${esc(fieldLabel(f, shown))}</b> <span class="k">${own >= 0 ? 'set here' : `from ${esc(from)}`}</span><div>${btns}${own >= 0 && scope === 1 ? ` <button class="blow" data-h="pol:${scope}.${id}.${f}:-1">Inherit from corps</button>` : ''}${own >= 0 && scope === 0 ? ` <button class="blow" data-h="pol:${scope}.${id}.${f}:-1">Clear</button>` : ''}</div></div>`;
+  };
+  let h = '<p class="k">You are the Governor. A corps holds the settings for every unit in its domain; a division can override its corps. A unit you set by hand keeps that value until you reset it. Readiness sets upkeep (Reserve units cannot move).</p>';
+  for (const d of [0, 1, 2, 3]) {
+    if (!domains.has(d)) continue;
+    const r = rec.get(corpsKey(0, d)) ?? [-1, -1, -1];
+    h += `<h3>${DOMAINS[d]} corps</h3>` + [0, 1, 2].map((f) => row(0, d, f, r[f] as number, 'the default', POLICY_DEFAULT[f] as number)).join('');
+  }
+  for (const dv of s.divs ?? []) {
+    const first = dv.units[0], dom = first !== undefined ? domainOf(s.kind[first] as number) : 0, cr = rec.get(corpsKey(0, dom)) ?? [-1, -1, -1], r = rec.get(dv.id) ?? [-1, -1, -1];
+    h += `<h3>${esc(dv.name)}</h3>` + [0, 1, 2].map((f) => { const up = (cr[f] as number) >= 0 ? (cr[f] as number) : (POLICY_DEFAULT[f] as number); return row(1, dv.id, f, r[f] as number, (cr[f] as number) >= 0 ? `${DOMAINS[dom]} corps` : 'the default', up); }).join('');
+  }
+  return h;
 }
