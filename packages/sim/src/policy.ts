@@ -6,16 +6,16 @@ import { isAir, isShip, KINDS } from './nav.js';
 import { readinessWhy, setReadiness } from './economy.js';
 import type { World } from './world.js';
 
-export const F_READY = 0, F_EMIT = 1, F_FALL = 2;
-export const FIELD_NAMES = ['Readiness', 'Emission posture', 'Fall back at'] as const;
+export const F_READY = 0, F_EMIT = 1, F_FALL = 2, F_ROE = 3;
+export const FIELD_NAMES = ['Readiness', 'Emission posture', 'Fall back at', 'Rules of engagement'] as const;
 export const DOMAINS = ['Land', 'Air', 'Sea', 'Strategic'] as const;
 /** What a setting is when no policy says otherwise. */
 /* literals, not imports: Ready, Normal (comms NORMAL) and 25 percent (supply FALLBACK_DEFAULT); an import here made a cycle that broke the bundle at start */
-export const POLICY_DEFAULT = [1, 1, 25] as const;
+export const POLICY_DEFAULT = [1, 1, 25, 2] as const;
 export const domainOf = (kind: number): number => ((KINDS[kind] as { cat: string } | undefined)?.cat === 'missile' ? 3 : isAir(kind) ? 1 : isShip(kind) ? 2 : 0);
 /** Key of a record: a corps (negative, by owner and domain) or a division (its id). */
 export const corpsKey = (owner: number, domain: number): number => -(owner * 4 + domain) - 1;
-const clampField = (f: number, v: number): number => (f === F_READY ? Math.max(0, Math.min(3, Math.round(v))) : f === F_EMIT ? Math.max(0, Math.min(2, Math.round(v))) : Math.max(0, Math.min(90, Math.round(v))));
+const clampField = (f: number, v: number): number => (f === F_READY ? Math.max(0, Math.min(3, Math.round(v))) : f === F_EMIT || f === F_ROE ? Math.max(0, Math.min(2, Math.round(v))) : Math.max(0, Math.min(90, Math.round(v))));
 
 /** The policy value that reaches a unit from above (-1 when none does), and which record it came from. */
 export function inherited(w: World, u: number, f: number): { v: number; from: number } {
@@ -40,11 +40,12 @@ export function applyOwner(w: World, owner: number): void { for (let u = 0; u < 
 
 /** Set (value >= 0) or clear (-1) a corps (scope 0, id = domain) or division (scope 1) setting. Returns why not, or null. */
 export function setPolicy(w: World, owner: number, scope: number, id: number, f: number, value: number): string | null {
-  if (!(f >= 0 && f < 3)) return 'No such setting.';
+  if (!(f >= 0 && f < 4)) return 'No such setting.';
   let key: number;
   if (scope === 0) { if (!(id >= 0 && id < 4)) return 'No such corps.'; key = corpsKey(owner, id); }
   else { const d = w.divs.get(id); if (!d || d.owner !== owner) return 'Pick one of your divisions.'; key = id; }
-  const rec = w.policy.get(key) ?? [-1, -1, -1];
+  const rec = w.policy.get(key) ?? [-1, -1, -1, -1];
+  while (rec.length < 4) rec.push(-1);
   rec[f] = value < 0 ? -1 : clampField(f, value);
   if (rec.every((x) => x < 0)) w.policy.delete(key); else w.policy.set(key, rec);
   // units that fall back to a default after a clear are left as they are; units with a value are updated now

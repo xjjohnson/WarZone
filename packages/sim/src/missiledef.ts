@@ -7,6 +7,7 @@ import { ammoAttack, AMMO_PER_SWEEP } from './supply.js';
 import { defMul } from './modules.js';
 import { lose } from './airwar.js';
 import { ready } from './arms.js';
+import { mayBombard } from './roe.js';
 import type { World } from './world.js';
 
 /** Interception: reach in metres and the chance per sweep (30 game seconds). A missile is in reach for about four sweeps, so 0.2 each is about 60 % overall. */
@@ -31,7 +32,7 @@ export function antiMissile(w: World): void {
 
 export function coastalFire(w: World): void {
   for (let a = 0; a < w.count; a++) {
-    if (w.kind[a] !== COASTAL_MISSILES || !ready(w, a)) continue;
+    if (w.kind[a] !== COASTAL_MISSILES || !ready(w, a) || !mayBombard(w, a)) continue;
     const ax = w.x[a] as number, ay = w.y[a] as number, owner = w.owner[a] as number;
     let best = -1, bestDmg = 0;
     for (const c of contactsOf(w, owner).values()) {

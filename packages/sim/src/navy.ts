@@ -7,6 +7,7 @@ import { ammoAttack, AMMO_PER_SWEEP } from './supply.js';
 import { defMul, atkMul } from './modules.js';
 import { lose, targetClass } from './airwar.js';
 import { ready, siegeFire, HARD_SHARE } from './arms.js';
+import { mayBombard } from './roe.js';
 import type { World } from './world.js';
 
 /** Shore bombardment by ship kind: reach in metres, attack points against ground units, integrity taken off a spotted place per sweep. */
@@ -21,6 +22,7 @@ export const SHORE: Record<number, { range: number; atk: number; siege: number }
 export function shoreFire(w: World): void {
   for (let a = 0; a < w.count; a++) {
     const spec = SHORE[w.kind[a] as number]; if (!spec || !isShip(w.kind[a] as number) || !ready(w, a)) continue;
+    if (!mayBombard(w, a)) continue;
     const ax = w.x[a] as number, ay = w.y[a] as number, owner = w.owner[a] as number;
     let best = -1, bestDmg = 0;
     for (const c of contactsOf(w, owner).values()) {
