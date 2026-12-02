@@ -3,8 +3,12 @@
 // state). The rest of the AI code takes a `Knowledge` and cannot reach the world; a test checks that.
 import { KINDS, CATS } from '../nav.js';
 import { unitCost } from '../production.js';
+import { placeTier, CORE, MID, SMALL, AIRFIELD, PORT, BASE } from '../places.js';
 import type { World } from '../world.js';
 import type { Knowledge, Sighting, Tables } from './perception.js';
+
+/** What a place is worth to whoever takes it, by tier, in the same units as gain (a core city is a prize, a town almost nothing). */
+export const WORTH: Record<number, number> = { [CORE]: 30, [MID]: 10, [SMALL]: 2, [AIRFIELD]: 6, [PORT]: 6, [BASE]: 12 };
 
 let tables: Tables | null = null;
 /** Price and speed tables, built once from the unit list. A decoy is priced like the thing it imitates. */
@@ -61,6 +65,9 @@ export function knowledgeOf(w: World, me: number): Knowledge {
     }
     sightings.push({ x: c.x, y: c.y, age: w.tick - c.t, level: c.level, cat: c.cat, kind: c.kind, nation });
   }
-  const nations = [...new Set([...holder.values()])].sort((a, b) => a - b);
-  return { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t };
+  // who holds what is public
+  const places: Knowledge['places'] = [];
+  if (nav) for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) { const worth = WORTH[placeTier(nav, n)] ?? 0; if (worth > 0) places.push({ x: nav.nodeX[n] as number, y: nav.nodeY[n] as number, owner: p.owner, worth }); }
+  const nations = [...new Set([...holder.values(), ...places.map((p) => p.owner)])].sort((a, b) => a - b);
+  return { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t, places, allyPower: new Map() };
 }

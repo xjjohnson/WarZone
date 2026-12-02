@@ -284,6 +284,8 @@ $('card').addEventListener('click', (e) => {
   if (ld && snap) { const p = Number(ld.dataset['load']), i = snap.id.indexOf(selUnit), k = i >= 0 ? (snap.kind[i] as number) : 0; post({ kind: 'command', command: { type: 'loadout', unit: selUnit, preset: p } }); toast(`Rearming with ${LOADOUTS[k]?.[p]?.name ?? 'the new loadout'}: ${REARM_HOURS[k] ?? 1} h on the ground.`); equipFor = -1; return; }
   const em = (e.target as HTMLElement).closest<HTMLElement>('[data-emit]');
   if (em && snap) { const i = snap.id.indexOf(selUnit); if (i >= 0) { const cur = snap.emit[i] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; post({ kind: 'command', command: { type: 'emit', unit: selUnit, posture: next } }); toast(POSTURE_TIP[next] as string); } return; }
+  const ul = (e.target as HTMLElement).closest<HTMLElement>('[data-ult]');
+  if (ul) { const [from, pay] = (ul.dataset['ult'] as string).split(':').map(Number) as [number, number]; post({ kind: 'command', command: { type: 'answer', owner: 0, from, pay: !!pay } }); setTimeout(() => { if (intelMode) showCard(budgetHtml() + missionsHtml() + neighboursHtml(), -1, taxBtn() + missionActs()); }, 500); return; }
   const sk = (e.target as HTMLElement).closest<HTMLElement>('[data-skip]');
   if (sk) { post({ kind: 'command', command: { type: 'skipMission', owner: 0, index: Number(sk.dataset['skip']) } }); setTimeout(() => { if (intelMode) showCard(budgetHtml() + missionsHtml(), -1, taxBtn() + missionActs()); }, 500); return; }
   const rsOpen = (e.target as HTMLElement).closest<HTMLElement>('[data-research]');
@@ -648,18 +650,38 @@ function missionsHtml(): string {
   if (!ms.length) return '<h3>Missions</h3><span class="k">None right now: a new one is offered within the hour.</span>';
   return `<h3>Missions</h3><table>${ms.map((m) => row(MISSION_KINDS[m.kind]?.name ?? 'Mission', `${m.have} / ${m.need}, pays $${m.reward}M`)).join('')}</table><span class="k">${ms.map((m) => MISSION_KINDS[m.kind]?.why).join(' ')} Rewards are only money, never power. Skip a mission you do not want; the next comes after a pause.</span>`;
 }
-/** Threat meter, capability (design 12.6): what you can see of what each other nation could bring against you within a day. */
+const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
+const DRIVE_TXT = ['covets what you hold', 'sees your forces as weak', 'bears a grudge'];
+const BLOCK_TXT = ['your visible forces', 'the cost of attacking your defences', 'your allies', 'the cost of breaking treaties', 'too little to gain'];
+const nationName = (s: Snapshot, n: number): string => {
+  const states = s.holders.filter((h) => h[1] === n).map((h) => g.header.states[h[0]] ?? '?').join(', ');
+  return (n === 1 ? 'Enemy' : 'Nation ' + n) + (states ? ' (' + states + ')' : '');
+};
+const hrs = (ticks: number): string => (ticks / 600).toFixed(1) + ' h';
+const NEWS_TXT = (n: { kind: number; a: number; b: number; x: number }, s: Snapshot): string => {
+  const a = nationName(s, n.a), b = n.b === 0 ? 'you' : nationName(s, n.b);
+  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`][n.kind] ?? '';
+};
+/** Threat meter (design 12.6), capability, intent and ultimatums, deterrence ledger (12.7) and news. */
 function neighboursHtml(): string {
   const s = snap as Snapshot, c = s.capability;
-  if (!c.length) return '';
+  if (!c.length && !s.intent.length && !s.deterred.length) return '';
   const rows: string[] = [];
   for (let i = 0; i < c.length; i += 4) {
     const n = c[i] as number, lo = c[i + 1] as number, hi = c[i + 2] as number, seen = c[i + 3] as number;
-    const states = s.holders.filter((h) => h[1] === n).map((h) => g.header.states[h[0]] ?? '?').join(', ');
-    const name = (n === 1 ? 'Enemy' : 'Nation ' + n) + (states ? ' (' + states + ')' : '');
-    rows.push(row(name, seen ? (lo === hi ? '$' + hi + 'M' : '$' + lo + ' to ' + hi + 'M') + ' in reach, ' + seen + ' contact' + (seen > 1 ? 's' : '') : 'No intelligence'));
+    const it = s.intent.find((x) => x.nation === n);
+    const cap = seen ? (lo === hi ? '$' + hi + 'M' : '$' + lo + ' to ' + hi + 'M') + ' in reach, ' + seen + ' contact' + (seen > 1 ? 's' : '') : 'No intelligence';
+    rows.push(row(nationName(s, n), cap));
+    if (it) {
+      rows.push(row('Intent', `${it.meter} / 100, ${STEP_TXT[it.step]}`));
+      if (it.reasons.length) rows.push(row('Why', it.reasons.map((r) => DRIVE_TXT[r]).join('; ')));
+      if (it.ultimatum === 1) rows.push(row('Ultimatum', `pay $${it.demand}M within ${hrs(it.left)}`) + `<tr><td colspan="2"><button class="blow" data-ult="${n}:1">Pay $${it.demand}M</button> <button class="blow" data-ult="${n}:0">Refuse</button></td></tr>`);
+    }
   }
-  return '<h3>Neighbours</h3><table>' + rows.join('') + '</table><span class="k">Capability: the price of the forces you can see that could reach you within a day, from your own contacts only. A wide band means you know little: units seen only as blips or categories, or old sightings. With no contacts you know nothing: scout, put radar up or plant a spy.</span>';
+  const led = s.deterred.slice(-5).reverse().map((l) => row(`Deterred ${nationName(s, l.nation)}`, `${BLOCK_TXT[l.blocker]}${l.step >= 2 ? ' (it had mobilized)' : ''}`)).join('');
+  const news = s.news.slice(-5).reverse().map((n) => `<div class="k">${NEWS_TXT(n, s)}</div>`).join('');
+  return '<h3>Neighbours</h3><table>' + rows.join('') + '</table>' + (led ? `<h3>Deterrence ledger (${s.deterred.length})</h3><table>${led}</table>` : '') + (news ? '<h3>News</h3>' + news : '') +
+    '<span class="k">Capability: the price of the forces you can see that could reach you within a day, from your own contacts only. Intent climbs a ladder (tension, mobilization, ultimatum, incident, war) with at least 12 hours of warning; show enough force and it backs down. With no contacts you know only the public steps: scout, put radar up or plant a spy.</span>';
 }
 const missionActs = (): string => (snap as Snapshot).missions.map((m, i) => `<button class="blow" data-skip="${i}">Skip ${MISSION_KINDS[m.kind]?.name.toLowerCase()}</button>`).join(' ');
 const taxBtn = (): string => ' <button class="blow" data-tax="1" title="Cycles 50, 75, 100, 125 and 150 %">Tax rate</button> <button class="blow" data-research="open">Research</button>';
@@ -866,7 +888,7 @@ function unitTap(sx: number, sy: number, node: number): void {
   if (isAir(kindSel) || isShip(kindSel)) post({ kind: 'command', command: { type: 'spawn', owner: sideSel, x: g.nodeX[node] as number, y: g.nodeY[node] as number, kind: kindSel } });
   else post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
   // demo: each side holds the state of the first place it puts a unit in
-  { const st = g.nodeState[node] as number; if (st !== NO_STATE && !homeSet.has(sideSel)) { homeSet.add(sideSel); post({ kind: 'command', command: { type: 'hold', owner: sideSel, state: st, held: true } }); post({ kind: 'command', command: { type: 'funds', owner: sideSel, value: START_FUNDS } }); toast(`${sideSel ? 'The enemy holds' : 'You hold'} ${g.header.states[st]} and its towns, with $${START_FUNDS.toLocaleString()}M to spend: ${sideSel ? 'it sees' : 'you see'} every unit there. Tap Intel to check, or to buy towns.`); } }
+  { const st = g.nodeState[node] as number; if (st !== NO_STATE && !homeSet.has(sideSel)) { homeSet.add(sideSel); post({ kind: 'command', command: { type: 'hold', owner: sideSel, state: st, held: true } }); post({ kind: 'command', command: { type: 'funds', owner: sideSel, value: START_FUNDS } }); if (sideSel) { post({ kind: 'command', command: { type: 'nation', nation: 1, archetype: 1 } }); post({ kind: 'command', command: { type: 'peace', hours: 2 } }); } toast(`${sideSel ? 'The enemy holds' : 'You hold'} ${g.header.states[st]} and its towns, with $${START_FUNDS.toLocaleString()}M to spend: ${sideSel ? 'it sees' : 'you see'} every unit there. Tap Intel to check, or to buy towns.`); } }
   showCard(`<h3>${KINDS[kindSel]?.name} placed${sideSel ? ' (enemy)' : ''}</h3><span class="k">${sideSel && !god ? 'Enemy units are hidden by fog: turn on All to see and order them, or find them with your own units. ' : ''}Tap a unit, then tap a destination.</span>`);
 }
 $('units').addEventListener('click', () => {
