@@ -370,6 +370,8 @@ How the game uses it:
 
 **Built (build plan wave 3, ground, `packages/sim/src/arms.ts`).** Four kinds after the wave 2 aircraft: Light tank (33, about 15M, no tech), Heavy tank (34, 39M, Heavy armour tech), Self-propelled howitzer (35, 33M, 35 km) and Rocket artillery (36, 45M, 70 km), both needing the Long-range fires tech. Indirect guns need a spotter; the howitzers and rockets also wear down the integrity of enemy places when a friendly unit stands within 8 km of the place (towed 0.3, self-propelled 0.6, rockets 1.0 per sweep).
 
+**Built (build plan wave 3, ships and missile defence, `navy.ts`, `missiledef.ts`).** Corvette (37), Frigate (38, Surface escorts tech), Cruiser (39, Heavy surface ships tech): ships may hit land within range (12, 25 and 40 km), needing a spotter at Classified or better, with armour taking half and places losing integrity. Anti-missile battery (40, Missile defence tech): each sweep it has a 20 percent chance to destroy a cruise missile within 15 km, about 60 percent over a pass, using ammo; it cannot touch aircraft. Coastal missiles (41, Coastal defence tech): hit spotted ships out to 60 km, never land.
+
 ### 8.2 Air defence, radar and electronic warfare
 
 | ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
