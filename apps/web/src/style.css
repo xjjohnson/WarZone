@@ -1,5 +1,6 @@
-:root { --bg: #f4f1ea; --fg: #14202e; --muted: #5b6673; --accent: #b3402a; --card: #ffffff; --line: #d8d2c4; }
-@media (prefers-color-scheme: dark) { :root { --bg: #07182b; --fg: #e8edf3; --muted: #93a1b1; --accent: #ff7a5c; --card: #0e2540; --line: #1f3b5c; } }
+/* Colour means one thing: blue is you, red is hostile, amber warns, green is fine. The accent is brass so it never reads as the enemy. */
+:root { --bg: #f4f1ea; --fg: #14202e; --muted: #5b6673; --accent: #8a6a1f; --accent-ink: #fff; --card: #ffffff; --line: #d8d2c4; --raised: #ece7da; --glass: rgba(16, 27, 24, .9); --glass-line: rgba(255, 255, 255, .14); }
+@media (prefers-color-scheme: dark) { :root { --bg: #0b1612; --fg: #e8ede9; --muted: #98a79f; --accent: #d9b04a; --accent-ink: #1a1405; --card: #13211c; --line: #26382f; --raised: #1b2c25; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Barlow Semi Condensed", system-ui, sans-serif; }
 main { max-width: 480px; margin: 0 auto; padding: 32px 16px; }
