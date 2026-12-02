@@ -368,6 +368,8 @@ How the game uses it:
 
 **Built (build plan chunk 2, wave 1, `packages/sim/src/arms.ts`).** Five new kinds after index 21: Anti-tank team (22, about 6M, hits armour six times as hard and soft targets at 0.4), Mortar team (23, 5M, indirect 5 km), Towed howitzer (24, 15M, indirect 25 km), MANPADS team (25, 4M, shoots aircraft below 3,500 m within 4 km) and Mobile AA gun (26, 18M, below 4,500 m within 5 km; unlocked by Air defence). Indirect fire needs a fresh classified contact (a spotter) and does half damage against armour; direct fire between kinds uses a Soft/Hard multiplier table (`VS`). The Mobile radar waits for the sensors thread.
 
+**Built (build plan wave 3, ground, `packages/sim/src/arms.ts`).** Four kinds after the wave 2 aircraft: Light tank (33, about 15M, no tech), Heavy tank (34, 39M, Heavy armour tech), Self-propelled howitzer (35, 33M, 35 km) and Rocket artillery (36, 45M, 70 km), both needing the Long-range fires tech. Indirect guns need a spotter; the howitzers and rockets also wear down the integrity of enemy places when a friendly unit stands within 8 km of the place (towed 0.3, self-propelled 0.6, rockets 1.0 per sweep).
+
 ### 8.2 Air defence, radar and electronic warfare
 
 | ID | Unit | Atk S/H/A/N | HP | Spd | Rng | Sight | Cost | Upk | T | Notes |
