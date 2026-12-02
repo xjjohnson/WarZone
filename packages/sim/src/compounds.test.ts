@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import { createWorld, enqueue, step, attachNav, hashWorld, toSave, fromSave, encodeSave, decodeSave, snapshot, type World } from './index.js';
 import { TOWER, BUNKER, DEPOT, UNIVERSITY, STRATCOM, STRUCTURES, buildWhy, buildCost, buildHours, unitTicks, maxLevel, hosts } from './production.js';
-import { compoundTick, compoundsOf, capitalOf, COMPOUND_CAP, grantCompound, REBUILD_PER_TICK } from './places.js';
+import { compoundTick, compoundsOf, capitalOf, COMPOUND_CAP, BASE_COMPOUND_CAP, grantCompound, REBUILD_PER_TICK } from './places.js';
+import { sizeOf } from './layout.js';
 import { researchRate } from './research.js';
 
 const KM = 1000, HOUR = 600, FOOT = 2;
@@ -78,6 +79,18 @@ describe('4B.0 structure catalogue and compounds', () => {
     expect(w.places.get(0)!.cap).toBe(2); // the old capital now carries its new owner's mark
     expect(capitalOf(w, 0)).toBe(2); // nation 0 still holds Core cities and picks the next one (the relocation rules come with 4B.7)
     expect(capitalOf(w, 1)).toBe(0);
+  });
+  it('military bases get their own kind of compound under a separate cap', () => {
+    const n = BASE_COMPOUND_CAP + 3;
+    const g = makeGraph(Array.from({ length: n + 1 }, (_, k) => [k * 50 * KM, 0] as [number, number]), Array.from({ length: n }, (_, k) => ({ a: k, b: k + 1, speed: 80 })));
+    (g.nodeKind as Uint8Array)[0] = 1; (g.nodePop as Uint32Array)[0] = 600000; for (let k = 1; k <= n; k++) (g.nodeKind as Uint8Array)[k] = 6;
+    const adj = buildAdjacency(g), w = createWorld(1);
+    attachNav(w, Object.assign(g, { adj, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
+    for (let k = 0; k <= n; k++) enqueue(w, { type: 'claim', owner: 0, node: k });
+    step(w); compoundTick(w);
+    expect(compoundsOf(w, 0, 1)).toBe(1); expect(compoundsOf(w, 0, 2)).toBe(BASE_COMPOUND_CAP);
+    expect(sizeOf(w.places.get(1)!)).toBe(12);
+    expect(w.places.get(BASE_COMPOUND_CAP)!.cmp).toBe(2); expect(w.places.get(BASE_COMPOUND_CAP + 1)!.cmp).toBeUndefined();
   });
   it('snapshot shows compound and capital marks, and saves keep them', () => {
     const w = world(3); compoundTick(w); step(w);

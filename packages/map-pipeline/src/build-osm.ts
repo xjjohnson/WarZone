@@ -17,6 +17,7 @@ for (const f of readdirSync(dir).filter((x) => x.endsWith('.geojsonseq')).sort()
   for await (const feat of readSeq(`${dir}/${f}`)) { reader.add(feat); n++; }
   console.log(`${f}: ${n} features, total lines ${reader.data.lines.length}, sites ${reader.data.sites.length}, named passes ${reader.data.passes.length}`);
 }
+reader.finish();
 const { lines, sites, passes } = reader.data;
 await assemble({
   region, dem, lines, sites, namedPasses: passes, out: out.endsWith('/') ? out : out + '/', quant: 2, snap: 0,

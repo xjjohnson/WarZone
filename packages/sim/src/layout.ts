@@ -20,11 +20,11 @@ export const OIL_PER_H = 1.2, OIL_STORE = 30;
 export const EXPLODE_R = 2, EXPLODE_DMG = 30;
 export const PAIR_TRAIN = 0.9, PAIR_REBUILD = 1.25;
 
-/** Grid side: the capital grows from 12 to 24 with the command post, a major city from 10 to 18. 0 when the place has no compound. */
+/** Grid side: the capital grows from 12 to 24 with the command post, a major city from 10 to 18, a military base from 12 to 20. 0 when the place has no compound. */
 export function sizeOf(p: Place): number {
   if (!p.cmp) return 0;
   const lvl = p.b?.[COMMAND_I] ?? 0;
-  return p.cap ? Math.min(24, 12 + 3 * lvl) : Math.min(18, 10 + 2 * lvl);
+  return p.cap ? Math.min(24, 12 + 3 * lvl) : p.cmp === 2 ? Math.min(20, 12 + 2 * lvl) : Math.min(18, 10 + 2 * lvl);
 }
 export const gateOf = (p: Place): [number, number] => { const n = sizeOf(p); return [n >> 1, n - 1]; };
 /** How many placed instances a structure level count stands for. */

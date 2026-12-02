@@ -112,6 +112,16 @@ let dirty = true;
 const css = (): { dark: boolean } => ({ dark: matchMedia('(prefers-color-scheme: dark)').matches });
 
 // ---------- drawing ----------
+/** Whether a place of this kind is drawn at this zoom; taps use the same rule so nothing invisible can be hit. */
+function placeShown(kind: number, pop: number, z: number, selected: boolean): boolean {
+  if (kind === NODE_KIND.pass) return z >= 0.9 || selected;
+  if (kind === NODE_KIND.airfield) return z >= 2;
+  if (kind === NODE_KIND.base || kind === NODE_KIND.port) return z >= 1.5;
+  if (kind === NODE_KIND.town) return z >= (pop > 50000 ? 1.4 : 2.6);
+  return true;
+}
+/** Places actually drawn in the last frame (after crowding), with their screen positions: the tap targets. */
+let drawnPlaces: { i: number; x: number; y: number }[] = [];
 const CLASS_STYLE: { w: number; col: string; minZ: number }[] = [
   { w: 3.2, col: '#b0302a', minZ: 0 }, { w: 2.2, col: '#d9822b', minZ: 1.3 }, { w: 1.3, col: '#6b5b45', minZ: 2.6 }, { w: 1.6, col: '#3b7ea1', minZ: 0 }, { w: 1, col: '#888', minZ: 3.5 },
 ];
@@ -156,6 +166,7 @@ function draw(): void {
   // nodes
   ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif';
   const placed: [number, number, number, number][] = [];
+  drawnPlaces = [];
   // collapse crowded places into the biggest one: a smaller place within a few pixels of a bigger one is skipped
   const dots = new Map<number, [number, number][]>();
   const crowded = (x: number, y: number, r: number): boolean => {
@@ -169,13 +180,14 @@ function draw(): void {
     const x = X(g.nodeX[i] as number), y = Y(g.nodeY[i] as number);
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     const kind = g.nodeKind[i] as number, pop = g.nodePop[i] as number;
+    if (!placeShown(kind, pop, z, selNode === i)) continue; // cheap checks first: most places are hidden when zoomed out
     if (kind !== NODE_KIND.pass) { if (crowded(x, y, kind === NODE_KIND.city ? 22 : 16)) continue; markDot(x, y); }
-    if (kind === NODE_KIND.pass) { if (z < 0.9 && selNode !== i) continue; tri(x, y, 6); }
-    else if (kind === NODE_KIND.airfield) { if (z < 2) continue; ctx.fillStyle = '#556'; ctx.fillRect(x - 3, y - 3, 6, 6); }
-    else if (kind === NODE_KIND.base) { if (z < 1.5) continue; ctx.fillStyle = '#4b5d23'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    else if (kind === NODE_KIND.port) { if (z < 1.5) continue; ctx.fillStyle = '#1b5e8c'; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke(); }
+    drawnPlaces.push({ i, x, y });
+    if (kind === NODE_KIND.pass) { tri(x, y, 6); }
+    else if (kind === NODE_KIND.airfield) { ctx.fillStyle = '#556'; ctx.fillRect(x - 3, y - 3, 6, 6); }
+    else if (kind === NODE_KIND.base) { ctx.fillStyle = '#4b5d23'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    else if (kind === NODE_KIND.port) { ctx.fillStyle = '#1b5e8c'; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke(); }
     else {
-      if (kind === NODE_KIND.town && z < (pop > 50000 ? 1.4 : 2.6)) continue;
       const r = kind === NODE_KIND.city ? 3.5 + Math.min(4, Math.log10(Math.max(1e5, pop) / 1e5) * 4) : 2.5;
       ctx.fillStyle = (g.nodeFlag[i] as number) & NODE_FLAG.capital ? '#ffd24a' : '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
@@ -212,18 +224,19 @@ const up = (e: PointerEvent): void => { const had = pts.has(e.pointerId); pts.de
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = 0; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomAt(sx: number, sy: number, f: number): void {
-  const ns = Math.max(fitScale, Math.min(fitScale * 40, cam.scale * f)), wx = (sx - W / 2) / cam.scale + cam.cx, wy = cam.cy - (sy - H / 2) / cam.scale;
+  const ns = Math.max(fitScale, Math.min(fitScale * 160, cam.scale * f)), wx = (sx - W / 2) / cam.scale + cam.cx, wy = cam.cy - (sy - H / 2) / cam.scale;
   cam.scale = ns; cam.cx = wx - (sx - W / 2) / ns; cam.cy = wy + (sy - H / 2) / ns; clampCam(); dirty = true;
 }
 
 // ---------- selection ----------
 function tap(sx: number, sy: number): void {
   let bestN = -1, bd = 26;
-  const cand = zoomF() < 4 ? placeOrder : [...Array(g.header.nodes).keys()];
-  for (const i of cand) {
-    const k = g.nodeKind[i] as number;
-    if (k === NODE_KIND.town && zoomF() < 1.4) continue;
-    if (k === NODE_KIND.airfield && zoomF() < 2 || (k === NODE_KIND.port || k === NODE_KIND.base) && zoomF() < 1.5 || k === NODE_KIND.pass && zoomF() < 1.2) continue;
+  // only what was drawn can be hit: below 4x every place shown last frame, above it also plain junctions (to place units)
+  const z = zoomF();
+  if (dirty) draw();
+  for (const p of drawnPlaces) { const d = Math.hypot(p.x - sx, p.y - sy); if (d < bd) { bd = d; bestN = p.i; } }
+  if (z >= 4) for (let i = 0; i < g.header.nodes; i++) {
+    if (g.nodeKind[i] !== NODE_KIND.junction) continue;
     const d = Math.hypot(X(g.nodeX[i] as number) - sx, Y(g.nodeY[i] as number) - sy);
     if (d < bd) { bd = d; bestN = i; }
   }

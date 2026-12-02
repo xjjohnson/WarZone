@@ -13,7 +13,7 @@ export interface Place {
   /** Structures (production.ts): level of each kind, the one being built, and a queue of units per producing structure. */
   b?: number[]; bq?: { s: number; left: number; x?: number; y?: number }; q?: Record<number, { kind: number; left: number }[]>;
   /** 4B.0: the place has a walled compound (design 16.7), and `cap` is the owner + 1 when it is that nation's national capital. */
-  cmp?: 1; cap?: number;
+  cmp?: 1 | 2; cap?: number;
   /** 4B.1: placed structure instances in the compound (only places with a compound). */
   lay?: Item[];
 }
@@ -83,12 +83,15 @@ export function buy(w: World, buyer: number, node: number): void {
   w.funds.set(buyer, (w.funds.get(buyer) ?? 0) - price); w.funds.set(p.owner, (w.funds.get(p.owner) ?? 0) + price);
   p.owner = buyer; p.first = buyer; p.occ = 0; p.empty = 0;
   // a bought city gets a walled compound if the nation has room for one (design 16.7, about a dozen in all)
-  if (placeTier(w.nav as Nav, node) === MID) grantCompound(w, buyer, node);
+  if (placeTier(w.nav as Nav, node) === MID || placeTier(w.nav as Nav, node) === BASE) grantCompound(w, buyer, node);
 }
 
 /** About a dozen compounds in all per nation (Justin, 2026-12-02): the capital, the biggest Core cities and bought mid cities. */
 export const COMPOUND_CAP = 12;
-export const compoundsOf = (w: World, owner: number): number => { let n = 0; for (const p of w.places.values()) if (p.owner === owner && p.cmp) n++; return n; };
+/** Military bases are their own kind of compound (Justin, 2026-12-02: one base per installation) and count separately from the city dozen. */
+export const BASE_COMPOUND_CAP = 6;
+/** Compounds a nation holds: kind 1 = city compounds, kind 2 = base compounds. */
+export const compoundsOf = (w: World, owner: number, kind: 1 | 2 = 1): number => { let n = 0; for (const p of w.places.values()) if (p.owner === owner && p.cmp === kind) n++; return n; };
 /** The nation's national capital: the place that carries its mark, or undefined. */
 export function capitalOf(w: World, owner: number): number | undefined {
   for (const [n, p] of w.places) if (p.owner === owner && p.cap === owner + 1) return n;
@@ -98,8 +101,9 @@ export function capitalOf(w: World, owner: number): number | undefined {
 export function grantCompound(w: World, owner: number, node: number): boolean {
   const p = w.places.get(node); if (!p || p.owner !== owner) return false;
   if (p.cmp) return true;
-  if (compoundsOf(w, owner) >= COMPOUND_CAP) return false;
-  p.cmp = 1; return true;
+  const kind: 1 | 2 = w.nav && placeTier(w.nav, node) === BASE ? 2 : 1;
+  if (compoundsOf(w, owner, kind) >= (kind === 2 ? BASE_COMPOUND_CAP : COMPOUND_CAP)) return false;
+  p.cmp = kind; return true;
 }
 /**
  * Once a game hour: every nation that holds a Core city has a national capital (the state capital with most people to
@@ -117,6 +121,8 @@ export function compoundTick(w: World): void {
     if (capitalOf(w, o) === undefined) { const c = w.places.get(core[0] as number) as Place; c.cap = o + 1; c.cmp = 1; }
     for (const n of core) if (!grantCompound(w, o, n)) break;
   }
+  // every nation's bases, in node order, up to the base cap (bought bases get theirs on purchase)
+  for (const n of nodes) { const p = w.places.get(n) as Place; if (placeTier(nav, n) === BASE && !p.cmp) grantCompound(w, p.owner, n); }
   for (const n of nodes) { const p = w.places.get(n) as Place; if (p.cmp) { syncLayout(p); layoutHour(p, p.occ > 0); } }
 }
 /** Hand a place to another nation for nothing (letting an unhappy town go can cost less than holding it). */

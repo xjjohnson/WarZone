@@ -54,15 +54,27 @@ const centre = (g: { type: string; coordinates: unknown }): Pt | null => {
 export class OsmReader {
   data: OsmData = { lines: [], sites: [], passes: [] };
   private seen = new Set<string>();
+  private milAir = new Set<Site>();
   private stateAt: (lon: number, lat: number) => number;
   constructor(stateAt: (lon: number, lat: number) => number) { this.stateAt = stateAt; }
 
   /** Adds a base unless one installation already stands within BASE_MERGE_M; then the better name wins (a main base name, else the shorter). */
   private addBase(b: Site): void {
-    const near = this.data.sites.findIndex((x) => x.kind === NODE_KIND.base && (x.name === b.name || Math.hypot(x.p[0] - b.p[0], x.p[1] - b.p[1]) < BASE_MERGE_M));
+    const near = this.data.sites.findIndex((x) => x.kind === NODE_KIND.base && (x.name === b.name || baseStem(x.name) === baseStem(b.name) ? Math.hypot(x.p[0] - b.p[0], x.p[1] - b.p[1]) < SAME_BASE_M : Math.hypot(x.p[0] - b.p[0], x.p[1] - b.p[1]) < BASE_MERGE_M));
     if (near < 0) { this.data.sites.push(b); return; }
     const old = this.data.sites[near] as Site, rank = (n: string): number => (MAIN_BASE.test(n) ? 0 : 1);
     if (rank(b.name) < rank(old.name) || (rank(b.name) === rank(old.name) && b.name.length < old.name.length)) this.data.sites[near] = b;
+  }
+  /**
+   * Call once after every feature is read (design 6.0c, Justin 2026-12-02: one base per installation). A military airfield,
+   * or an airport named for the base, within AIR_ABSORB_M of a base belongs to it and is dropped as a separate place.
+   */
+  finish(): void {
+    const bases = this.data.sites.filter((x) => x.kind === NODE_KIND.base);
+    this.data.sites = this.data.sites.filter((a) => {
+      if (a.kind !== NODE_KIND.airfield) return true;
+      return !bases.some((b) => Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]) < AIR_ABSORB_M && (this.milAir.has(a) || a.name.toLowerCase().includes(baseStem(b.name))));
+    });
   }
   add(f: OsmFeature): void {
     const t = f.properties ?? {}, g = f.geometry;
@@ -96,7 +108,7 @@ export class OsmReader {
       this.data.sites.push({ p, kind: place === 'city' || size >= 100000 ? NODE_KIND.city : NODE_KIND.town, name, pop: size, flag: t['capital'] === '4' ? NODE_FLAG.capital : 0, state: st });
       return;
     }
-    if (t['aeroway'] === 'aerodrome' && name && (t['iata'] || t['military'] === 'airfield')) { this.data.sites.push({ p, kind: NODE_KIND.airfield, name, pop: 0, flag: 0, state: st }); return; }
+    if (t['aeroway'] === 'aerodrome' && name && (t['iata'] || t['military'] === 'airfield')) { const a: Site = { p, kind: NODE_KIND.airfield, name, pop: 0, flag: 0, state: st }; this.data.sites.push(a); if (t['military'] === 'airfield') this.milAir.add(a); return; }
     // military bases (design 6.0c: they can be bought): named installations, not armouries or offices
     if (name && (t['military'] === 'base' || t['military'] === 'barracks' || t['landuse'] === 'military' || t['boundary'] === 'military') && isBase(name, g.type !== 'Point')) { this.addBase({ p, kind: NODE_KIND.base, name, pop: 0, flag: 0, state: st }); return; }
     if (name && (t['harbour'] === 'yes' || t['landuse'] === 'port' || t['industrial'] === 'port' || t['military'] === 'naval_base')) this.data.sites.push({ p, kind: NODE_KIND.port, name, pop: 0, flag: 0, state: st });
@@ -112,5 +124,15 @@ export const NOT_BASE = /Armory|Recruit|Reserve Center|Memorial|Museum|Cemetery|
 export const isBase = (name: string, area: boolean): boolean => !NOT_BASE.test(name) && (MAIN_BASE.test(name) || (area && BASE_NAME.test(name)));
 /** Bases closer than this are one installation (its ranges, cantonment and airfield are mapped separately). */
 export const BASE_MERGE_M = 10000;
+/** Pieces that carry the same installation name (Main, North, Cantonment, a renamed post) are one base within this distance. */
+export const SAME_BASE_M = 60000;
+/** A military airfield this close to a base is part of it. */
+export const AIR_ABSORB_M = 25000;
+/** The installation a name stands for: direction and area words dropped, and the Hood and Cavazos names treated as one. */
+export const baseStem = (name: string): string => {
+  let n = name.toLowerCase().replace(/\b(north|south|east|west|main|upper|lower|cantonment|post|gate|annex)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (n === 'fort cavazos') n = 'fort hood';
+  return n;
+};
 
 export { fromMerc };
