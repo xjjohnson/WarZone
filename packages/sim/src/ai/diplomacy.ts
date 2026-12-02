@@ -19,6 +19,8 @@ export interface Diplo {
   gap: Map<number, number>; ratio: Map<number, number>;
   /** Aid each other nation has sent this one, and the nation that holds more than two fifths of the world's places (or -1). */
   pull?: Map<number, number>; hegemon?: number;
+  /** Nations that keep an Embassy (a public structure): everyone thinks a little better of them. */
+  embassy?: Set<number>;
   /** The tick each other nation was caught using decoys on this one (design 6.4: your word is hollow). */
   hollow?: Map<number, number>;
 }
@@ -29,7 +31,8 @@ const enemiesOf = (d: Diplo, a: number): number[] => d.wars.flatMap((w) => (w[0]
 export const alliesOf = (d: Diplo, a: number): number[] => d.treaties.filter((t) => t[2] === ALLIANCE && (t[0] === a || t[1] === a)).map((t) => (t[0] === a ? t[1] : t[0]));
 
 /** Opinion terms (design 13.2), as [code, value]: what `me` thinks of `other`. */
-export const OPINION_NAMES = ['Treaty', 'Fought a common enemy', 'Old grudge', 'At war', 'Broke a treaty', 'Neighbour friction', 'Temperament', 'Pressure', 'Their aid', 'Great power', 'Your word is hollow'] as const;
+export const OPINION_NAMES = ['Treaty', 'Fought a common enemy', 'Old grudge', 'At war', 'Broke a treaty', 'Neighbour friction', 'Temperament', 'Pressure', 'Their aid', 'Great power', 'Your word is hollow', 'Their embassy'] as const;
+export const EMBASSY_OPINION = 8;
 export const HOLLOW_TICKS = 10 * 14400;
 export const DAY = 14400;
 export function opinion(d: Diplo, t: readonly number[], me: number, other: number): { total: number; terms: [number, number][] } {
@@ -52,6 +55,7 @@ export function opinion(d: Diplo, t: readonly number[], me: number, other: numbe
   const pull = d.pull?.get(other) ?? 0;
   if (pull >= 4) terms.push([8, Math.round(pull / 4)]);
   if (d.hegemon !== undefined && d.hegemon >= 0 && d.hegemon === other && other !== me) terms.push([9, -12]);
+  if (d.embassy?.has(other) && other !== me) terms.push([11, EMBASSY_OPINION]);
   return { total: terms.reduce((a, x) => a + x[1], 0), terms };
 }
 

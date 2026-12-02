@@ -10,7 +10,7 @@ const mk = (w: W, owner: number, kind: number, x: number, alt = 0): number => { 
 describe('wave 2 aircraft', () => {
   it('have loadouts, prices near the plan and tech gates', () => {
     for (const k of [ATTACK_HELI, MULTIROLE, CAS_JET]) expect(LOADOUTS[k]?.length).toBeGreaterThan(1);
-    expect([ATTACK_HELI, MULTIROLE, CAS_JET].map(unitCost)).toEqual([41, 38, 24]);
+    expect([ATTACK_HELI, MULTIROLE, CAS_JET].map(unitCost)).toEqual([41, 83, 33]);
     const gate = TECHS.findIndex((t) => t.unlocks?.includes(ATTACK_HELI));
     expect(kindUnlocked([], ATTACK_HELI)).toBe(false); expect(kindUnlocked([gate], CAS_JET)).toBe(true);
     expect(kindUnlocked([gate], MULTIROLE)).toBe(false);

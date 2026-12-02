@@ -15,7 +15,7 @@ export const FOOT: [number, number][] = [
 export const MULTI = new Set([9, 10, 11, 20, 21]);
 export const COMMAND_I = 8, DEPOT_I = 13, RECRUIT_I = 14, YARD_I = 15, BARRACKS_I = 0, OIL_I = 21;
 /** Money a working oil well adds to its store each game hour, and the most a well holds (design 16.7: tap to collect). */
-export const OIL_PER_H = 1.2, OIL_STORE = 30;
+export const OIL_PER_H = 0.3, OIL_STORE = 15;
 /** Depots are explosive: when one is destroyed its neighbours within EXPLODE_R tiles take EXPLODE_DMG. */
 export const EXPLODE_R = 2, EXPLODE_DMG = 30;
 export const PAIR_TRAIN = 0.9, PAIR_REBUILD = 1.25;

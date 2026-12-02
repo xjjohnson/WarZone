@@ -25,7 +25,7 @@ describe('budget and upkeep', () => {
     expect(placeTax(w, 0)).toBeCloseTo(2, 5); // 100 thousand x 0.02
     expect(l.tax).toBeCloseTo(2, 5);
     expect(l.units).toBeCloseTo(upkeepKind(ARMOUR) + upkeepKind(FOOT), 5); // 1.5 + 0.3
-    expect(l.net).toBeCloseTo(2 - 1.8, 5);
+    expect(l.net).toBeCloseTo(2 - (upkeepKind(ARMOUR) + upkeepKind(FOOT)), 5);
     const before = w.funds.get(0) as number;
     run(w, 24 * HOUR);
     expect(w.funds.get(0)).toBeCloseTo(before + l.net, 1);

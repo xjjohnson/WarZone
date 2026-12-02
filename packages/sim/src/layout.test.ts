@@ -3,7 +3,7 @@ import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import { createWorld, enqueue, step, attachNav, hashWorld, toSave, fromSave, encodeSave, decodeSave, snapshot, type World } from './index.js';
 import { STRUCTURES, BARRACKS, TOWER, DEPOT, RECRUIT, OILWELL, buildWhy, buildHours, unitTicks, MOVE_COST } from './production.js';
 import { compoundTick } from './places.js';
-import { FOOT, MULTI, sizeOf, fitsAt, instances, hitArea, adjacent, stored, OIL_PER_H } from './layout.js';
+import { FOOT, MULTI, sizeOf, fitsAt, instances, hitArea, adjacent, stored, OIL_PER_H, OIL_STORE } from './layout.js';
 
 const KM = 1000, HOUR = 600, FOOT_U = 2;
 const run = (w: World, ticks: number): void => { for (let i = 0; i < ticks; i++) step(w); };
@@ -75,9 +75,9 @@ describe('4B.1 compound layout', () => {
     const f = w.funds.get(0)!; run(w, 3 * HOUR);
     expect(stored(p)).toBeCloseTo(2 * 4 * OIL_PER_H, 1); // three hours of the run plus the hour of the manual tick above
     enqueue(w, { type: 'collect', owner: 0, node: 1 }); step(w);
-    expect(stored(p)).toBe(0); expect(w.funds.get(0)!).toBeGreaterThan(f + 6);
-    run(w, 40 * HOUR); expect(stored(p)).toBeLessThanOrEqual(60);
-    const before = w.funds.get(0)!; enqueue(w, { type: 'collectAll', owner: 0 }); step(w); expect(w.funds.get(0)!).toBeGreaterThan(before + 50);
+    expect(stored(p)).toBe(0); expect(w.funds.get(0)!).toBeGreaterThan(f + 2);
+    run(w, 80 * HOUR); expect(stored(p)).toBeLessThanOrEqual(2 * OIL_STORE);
+    const before = w.funds.get(0)!; enqueue(w, { type: 'collectAll', owner: 0 }); step(w); expect(w.funds.get(0)!).toBeGreaterThan(before + 20);
   });
   it('barracks next to a recruiting office train faster', () => {
     const w = world(); const p = w.places.get(1)!;
