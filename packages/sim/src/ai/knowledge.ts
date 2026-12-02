@@ -45,6 +45,9 @@ function gapBetween(as: readonly { x: number; y: number }[], bs: readonly { x: n
   return Math.sqrt(best);
 }
 
+/** Each silo (up to 3) makes a nation look this much stronger to every other nation (deterrence). */
+export const SILO_SHOW = 0.2;
+
 /** The state under a point, from the public map (255 when unknown). */
 const stateUnder = (w: World, x: number, y: number): number => w.nav?.stateAt?.(x, y) ?? 255;
 
@@ -98,7 +101,7 @@ const diplo: Diplo = {
     treaties: [...w.treaties].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v.kind, v.since] as [number, number, number, number]),
     wars: [...w.wars].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v] as [number, number, number]),
     grudge: new Map(), breakers: new Map(w.breakers), step: new Map(), tick: w.tick,
-    lastDeal: new Map(), gap: new Map(), ratio: new Map(), pull: new Map(), hegemon: -1, hollow: new Map(),
+    lastDeal: new Map(), gap: new Map(), ratio: new Map(), pull: new Map(), hegemon: -1, hollow: new Map(), embassy: new Set(),
   };
   { const tot = new Map<number, number>(); let all = 0; for (const a of places) if (a.owner >= 0) { tot.set(a.owner, (tot.get(a.owner) ?? 0) + a.worth); all += a.worth; } for (const [o, v] of [...tot].sort((x, y) => x[0] - y[0])) if (all > 0 && v / all > 0.4) diplo.hegemon = o; }
   const byOwner = new Map<number, { x: number; y: number }[]>();
@@ -122,6 +125,10 @@ const diplo: Diplo = {
     if (!seenIt) for (const pl of places) if (pl.owner === me && Math.hypot(pl.x - px, pl.y - py) <= 40000) { seenIt = true; break; }
     if (seenIt) show.set(pr.owner, 1 + PARADE_BOOST * ((pr.until - w.tick) / PARADE_TICKS));
   }
+  // embassies and silos are public structures: every nation knows who keeps them
+  const silos = new Map<number, number>();
+  for (const p of w.places.values()) { if (p.owner < 0) continue; if ((p.b?.[18] ?? 0) > 0) diplo.embassy?.add(p.owner); const sl = p.b?.[20] ?? 0; if (sl > 0) silos.set(p.owner, (silos.get(p.owner) ?? 0) + sl); }
+  for (const [o, n] of [...silos].sort((a, b) => a[0] - b[0])) show.set(o, (show.get(o) ?? 1) * (1 + SILO_SHOW * Math.min(3, n)));
   const k: Knowledge = { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t, places, allyPower: new Map(), own, diplo, show };
   for (const o of nations) {
     if (o === me) continue;

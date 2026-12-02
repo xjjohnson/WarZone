@@ -79,16 +79,20 @@ export function emitReach(w: World, i: number): number {
 interface Net { units: [number, number, number, number][]; cells: Map<number, [number, number][]> }
 const CELL = PLACE_LINK_M, key = (cx: number, cy: number): number => cx * 100003 + cy;
 
+/** Strategic command (structure 16, capital only) stretches every HQ and relay link of its nation by this factor. */
+export const STRATCOM_LINK = 1.5;
 function nets(w: World): Map<number, Net> {
-  const m = new Map<number, Net>();
+  const m = new Map<number, Net>(), sc = new Set<number>();
+  for (const p of w.places.values()) if (p.owner >= 0 && p.occ === 0 && (p.b?.[16] ?? 0) > 0 && p.integrity >= PLACE_LINK_INTEGRITY) sc.add(p.owner);
+  const lk = (o: number, r: number): number => (sc.has(o) ? r * STRATCOM_LINK : r);
   const get = (o: number): Net => { let n = m.get(o); if (!n) { n = { units: [], cells: new Map() }; m.set(o, n); } return n; };
   for (let i = 0; i < w.count; i++) {
     if (!live(w, i)) continue;
     const k = w.kind[i] as number;
-    if (k === HQ) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, HQ_LINK_M, LINK_RELAY]);
-    else if (k === RELAY) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, RELAY_LINK_M, LINK_RELAY]);
+    if (k === HQ) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, lk(w.owner[i] as number, HQ_LINK_M), LINK_RELAY]);
+    else if (k === RELAY) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, lk(w.owner[i] as number, RELAY_LINK_M), LINK_RELAY]);
     else if (k === AWACS) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, AWACS_LINK_M, LINK_NOW]);
-    else if (has(w, i, RELAY_KIT)) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, MODULE_RELAY_M, LINK_RELAY]);
+    else if (has(w, i, RELAY_KIT)) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, lk(w.owner[i] as number, MODULE_RELAY_M), LINK_RELAY]);
   }
   for (const k of workSenses(w)) if (k.relay > 0) get(k.owner).units.push([k.x, k.y, k.relay, LINK_RELAY]);
   if (w.nav) for (const [node, p] of w.places) {

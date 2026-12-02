@@ -89,8 +89,9 @@ export function perceive(k: Knowledge, target: number, caution: number): Perceiv
     const [lo, hi] = band(k.tables, s); low += lo; high += hi;
   }
   // no intelligence at all: hidden strength looks like uncertainty (design 12.3), a band from nothing up to what the target's places could field
-  if (seen === 0) high = capacityOf(k, target);
-  else { const f = k.show?.get(target) ?? 1; low *= f; high *= f; }
+  const f = k.show?.get(target) ?? 1;
+  if (seen === 0) high = capacityOf(k, target) * (f > 1 ? f : 1);
+  else { low *= f; high *= f; }
   return { low, high, perceived: high - (1 - caution) * (high - low) * 0.5, seen, intel: seen > 0 };
 }
 /** Same reading for a personality (an array of the six weights). */
