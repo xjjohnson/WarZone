@@ -2,7 +2,7 @@
 // cannot pay is bankrupt. Money is in millions, rates are per game day, and everything is settled once an hour.
 // Only nations with a treasury (a `funds` entry) are on the books; the others are free, as in tests and sandbox setups.
 import { upkeepOf } from './modules.js';
-import { placeRep, placeTier, CORE, MID, SMALL, PORT, AIRFIELD, BASE } from './places.js';
+import { placeRep, placeTier, CORE, MID, SMALL } from './places.js';
 import { fxOf } from './research.js';
 import { financeMul } from './production.js';
 import type { World } from './world.js';
@@ -29,7 +29,8 @@ export const upkeepKind = (kind: number): number => UNIT_UPKEEP[kind] ?? 0.5;
 
 /** Taxes: millions per game day per thousand people in a city or town, and a flat sum for each kind of site. */
 export const TAX_PER_1000 = 0.02;
-export const SITE_TAX: Record<number, number> = { [PORT]: 1.5, [AIRFIELD]: 0.5, [BASE]: 0 };
+// literal tiers (PORT 4, AIRFIELD 3, BASE 5): places.ts is part of an import cycle and may not be initialised yet
+export const SITE_TAX: Record<number, number> = { 4: 1.5, 3: 0.5, 5: 0 };
 /** Tax-rate settings (design 11.3): income scales with the rate, and locals are angered by high rates and soothed by low ones. */
 export const TAX_RATES = [0.5, 0.75, 1, 1.25, 1.5] as const;
 /** Local reputation points lost per game hour at a tax rate above 1, per 1.0 above (and gained below it, at 60 %). */

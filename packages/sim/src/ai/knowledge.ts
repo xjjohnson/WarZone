@@ -3,7 +3,7 @@
 // state). The rest of the AI code takes a `Knowledge` and cannot reach the world; a test checks that.
 import { KINDS, CATS } from '../nav.js';
 import { unitCost } from '../production.js';
-import { placeTier, CORE, MID, SMALL, AIRFIELD, PORT, BASE } from '../places.js';
+import { placeTier } from '../places.js';
 import { warKey, pairKey } from '../pairs.js';
 import { perceive } from './perception.js';
 import { alliesOf, type Diplo } from './diplomacy.js';
@@ -12,7 +12,8 @@ import { TECHS, researchWhy } from '../research.js';
 import type { Knowledge, Sighting, Tables, Own } from './perception.js';
 
 /** What a place is worth to whoever takes it, by tier, in the same units as gain (a core city is a prize, a town almost nothing). */
-export const WORTH: Record<number, number> = { [CORE]: 30, [MID]: 10, [SMALL]: 2, [AIRFIELD]: 6, [PORT]: 6, [BASE]: 12 };
+// literal tiers (CORE 0, MID 1, SMALL 2, AIRFIELD 3, PORT 4, BASE 5): places.ts is part of an import cycle
+export const WORTH: Record<number, number> = { 0: 30, 1: 10, 2: 2, 3: 6, 4: 6, 5: 12 };
 
 let tables: Tables | null = null;
 /** Price and speed tables, built once from the unit list. A decoy is priced like the thing it imitates. */
