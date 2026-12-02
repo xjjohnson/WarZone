@@ -5,7 +5,7 @@ import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNea
 import type { Place } from './places.js';
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
-import { claimState, buyWhy, buy, cede, placeRep, compoundTick, placeTier, CORE } from './places.js';
+import { claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
 import { setPosts, commitReserve, relocate, relocateWhy, assaultsView, garrisonOf, garrisonMax } from './assault.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
@@ -34,6 +34,8 @@ const SPEED = 0.01;
 /** Share of its road speed a ground unit keeps when it moves across country in a battle. */
 export const OFFROAD_K = 0.4;
 /** A ground unit can move across country (it has a speed and is neither an aircraft, a ship nor a missile). */
+/** Fixed emplacements (SAM battery, ground radar) have no speed: they never take a move order. */
+export const immobile = (kind: number): boolean => ((KINDS[kind] as { kmh: number } | undefined)?.kmh ?? 0) <= 0;
 export const canManeuver = (kind: number): boolean => !isAir(kind) && !isShip(kind) && kind !== MISSILE && ((KINDS[kind] as { kmh: number } | undefined)?.kmh ?? 0) > 0;
 const MODE_INDEX: Record<string, number> = { observe: 0, penetrate: 1, sabotage: 2, subvert: 3, steal: 4 };
 const CAP = 4096;
@@ -172,7 +174,9 @@ function drive(w: World, u: number, dt: number): void {
     if (e === undefined) { w.routes[u] = null; w.dest[u] = -1; w.node[u] = r.nodes[r.nodes.length - 1] as number; return; }
     if (blockedFor(w, u).has(e)) { plan(w, u, r.nodes[leg] as number); continue; }
     if ((w.fuel[u] as number) <= 0) return; // out of fuel: stalled until supply reaches it
-    const v = edgeSpeedMs(nav, e, w.kind[u] as number) * partsSpeed(w.parts[u] as number) * speedMul(w, u) * fxOf(w, w.owner[u] as number, 'speed') * (w.blown.has(e) ? 0.25 : 1), left = (nav.edgeLen[e] as number) - (w.along[u] as number), need = left / v;
+    const v = edgeSpeedMs(nav, e, w.kind[u] as number) * partsSpeed(w.parts[u] as number) * speedMul(w, u) * fxOf(w, w.owner[u] as number, 'speed') * (w.blown.has(e) ? 0.25 : 1), left = (nav.edgeLen[e] as number) - (w.along[u] as number);
+    if (!(v > 0)) return; // no speed on this road (an emplacement, or a total stall): wait instead of dividing by zero
+    const need = left / v;
     const burn = burnPerM(w.kind[u] as number, nav.edgeUp[e] as number, nav.edgeLen[e] as number) * burnMul(w, u) * (READY_BURN[w.ready[u] as number] ?? 1) * fxOf(w, w.owner[u] as number, 'fuel');
     // run out of fuel part-way along the edge when the tank cannot cover what remains of the step
     const reach = burn > 0 ? Math.max(0, w.fuel[u] as number) / burn : Infinity;
@@ -221,7 +225,7 @@ export function step(w: World): void {
     if (c.type === 'unite') { unite(w, c.owner, c.nation, c.state); continue; }
     if (c.type === 'answer') { if (c.pay) payUltimatum(w, c.owner, c.from); else refuseUltimatum(w, c.owner, c.from); continue; }
     if (c.type === 'nation') { setNation(w, c.nation, c.archetype); continue; }
-    if (c.type === 'hold') { const s = w.held.get(c.owner) ?? new Set<number>(); if (c.held) { s.add(c.state); claimState(w, c.owner, c.state); } else s.delete(c.state); w.held.set(c.owner, s); continue; }
+    if (c.type === 'hold') { const s = w.held.get(c.owner) ?? new Set<number>(); if (c.held) { s.add(c.state); claimState(w, c.owner, c.state); designate(w); } else s.delete(c.state); w.held.set(c.owner, s); continue; }
     if (c.type === 'restock') {
       // buy stock for a depot with the treasury (until the economy brings production and convoys from cities)
       const i = w.depots.findIndex((d) => d[0] === c.owner && d[1] === c.node), cost = Math.max(0, c.millions), have = w.funds.get(c.owner) ?? 0;
@@ -291,11 +295,13 @@ export function step(w: World): void {
       const u = c.unit, r = w.routes[u];
       if ((w.node[u] as number) >= 0) { if (r) { const next = r.nodes[(w.leg[u] as number) + 1]; if (next !== undefined) { r.nodes.length = (w.leg[u] as number) + 2; r.edges.length = (w.leg[u] as number) + 1; w.dest[u] = next; } } }
       else { w.tx[u] = w.x[u] as number; w.ty[u] = w.y[u] as number; w.seaPath.delete(u); if (w.xc[u]) w.dest[u] = -1; }
-    } else if (c.type === 'move' && c.unit >= 0 && c.unit < w.count) {
+    } else if (c.type === 'move' && c.unit >= 0 && c.unit < w.count && !immobile(w.kind[c.unit] as number)) {
       w.tx[c.unit] = c.x; w.ty[c.unit] = c.y;
     } else if (c.type === 'spawnAt' && w.nav && w.count < CAP && c.node >= 0 && c.node < w.nav.nodeX.length) {
       const i = w.count++;
       w.node[i] = c.node; w.kind[i] = c.kind; w.owner[i] = c.owner; if (c.kind === 0) w.cargo[i] = CARGO_MAX; w.x[i] = w.tx[i] = w.nav.nodeX[c.node] as number; w.y[i] = w.ty[i] = w.nav.nodeY[c.node] as number;
+    } else if (c.type === 'moveTo' && immobile(w.kind[c.unit] as number)) {
+      // a SAM battery or radar cannot move: ignoring the order keeps its position finite
     } else if (c.type === 'moveTo' && w.nav && c.unit >= 0 && c.unit < w.count && (w.node[c.unit] as number) >= 0) {
       const at = w.routes[c.unit] ? (w.routes[c.unit] as { nodes: number[] }).nodes[w.leg[c.unit] as number] as number : w.node[c.unit] as number;
       w.dest[c.unit] = c.node; plan(w, c.unit, at); w.fellBack[c.unit] = 0;

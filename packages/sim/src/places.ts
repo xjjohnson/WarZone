@@ -115,6 +115,12 @@ export function grantCompound(w: World, owner: number, node: number): boolean {
  */
 export function compoundTick(w: World): void {
   const nav = w.nav; if (!nav) return;
+  const nodes = designate(w);
+  for (const n of nodes) { const p = w.places.get(n) as Place; if (p.cmp) { syncLayout(p); layoutHour(p, p.occ > 0); garrisonHour(p); } }
+}
+/** The marking half of compoundTick: capitals, compounds and base compounds, without advancing any layout hour. Returns the place nodes in order. */
+export function designate(w: World): number[] {
+  const nav = w.nav; if (!nav) return [];
   const nodes = [...w.places.keys()].sort((a, b) => a - b), owners = new Set<number>();
   for (const n of nodes) { const p = w.places.get(n) as Place; if (p.cap !== undefined && p.cap !== p.owner + 1) delete p.cap; owners.add(p.owner); }
   for (const o of [...owners].sort((a, b) => a - b)) {
@@ -133,7 +139,7 @@ export function compoundTick(w: World): void {
   }
   // every nation's bases, in node order, up to the base cap (bought bases get theirs on purchase)
   for (const n of nodes) { const p = w.places.get(n) as Place; if (placeTier(nav, n) === BASE && !p.cmp) grantCompound(w, p.owner, n); }
-  for (const n of nodes) { const p = w.places.get(n) as Place; if (p.cmp) { syncLayout(p); layoutHour(p, p.occ > 0); garrisonHour(p); } }
+  return nodes;
 }
 /** Hand a place to another nation for nothing (letting an unhappy town go can cost less than holding it). */
 export function cede(w: World, owner: number, node: number, to: number): boolean {

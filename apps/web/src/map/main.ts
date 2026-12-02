@@ -1,3 +1,4 @@
+import { isTap, startsPan } from './gesture.js';
 import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
@@ -105,6 +106,8 @@ const zoomF = (): number => cam.scale / coverScale;
 // ---------- state ----------
 let view: 'terrain' | 'sat' | 'dash' = 'terrain';
 const homeSet = new Set<number>();
+/** Full state name for a state index (the pack lists postal codes). */
+const stateName = (i: number): string => overlay.states.find((x) => x.postal === g.header.states[i])?.name ?? g.header.states[i] ?? '?';
 let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60, sideSel = 0, god = false, showSupply = false;
 let supplyKey = '', supplyEdges: number[] = [];
 /** Intel mode, and who holds each place (design 6.0c), drawn as rings in Intel mode. */
@@ -150,8 +153,11 @@ function drawBase(c: CanvasRenderingContext2D, v: Cam, dark: boolean): void {
   c.globalAlpha = view === 'dash' ? 0.28 : 1;
   c.drawImage(view === 'sat' ? reliefSat : relief, bx(m.x0), by(m.y1), m.w * m.cell * v.scale, m.h * m.cell * v.scale);
   c.globalAlpha = 1;
-  c.strokeStyle = view === 'dash' ? (dark ? '#6f89a8' : '#44607f') : '#33271c'; c.lineWidth = 1.2; c.setLineDash([6, 3]);
-  for (const b of overlay.borders) { c.beginPath(); for (let i = 0; i < b.length; i += 2) { const x = bx(b[i] as number), y = by(b[i + 1] as number); if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke(); }
+  // state borders: a pale halo under a darker dashed line, so they read on both dark and bright ground
+  for (const pass of [0, 1]) {
+    c.strokeStyle = pass === 0 ? (view === 'dash' && !dark ? '#ffffffaa' : '#ffffff66') : view === 'dash' ? (dark ? '#9db6d4' : '#44607f') : '#2a1f14'; c.lineWidth = pass === 0 ? 4 : 1.8; c.setLineDash(pass === 0 ? [] : [7, 3]);
+    for (const b of overlay.borders) { c.beginPath(); for (let i = 0; i < b.length; i += 2) { const x = bx(b[i] as number), y = by(b[i + 1] as number); if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke(); }
+  }
   c.setLineDash([]);
   // roads, minor first; segments too short to see are skipped and points under a pixel apart are merged
   const hair = 1.5 / v.scale;
@@ -199,6 +205,7 @@ function draw(): void {
   paintBase(dark);
   if (route) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 5; ctx.beginPath(); for (const e of route.edges) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); }
   drawUnits();
+  updateWhere();
   // state names
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (z < 2.2) { ctx.font = '600 15px "Barlow Semi Condensed", system-ui, sans-serif'; for (const s of overlay.states) label(s.name.toUpperCase(), X(s.x), Y(s.y), 0.65); }
@@ -255,22 +262,37 @@ function label(t: string, x: number, y: number, alpha: number): void {
   ctx.fillStyle = view === 'dash' && !css().dark ? '#12202e' : '#fff'; ctx.fillText(t, x, y); ctx.globalAlpha = 1;
 }
 function tri(x: number, y: number, r: number): void { ctx.fillStyle = '#7a2d7a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-(function loop(): void { if (dirty) draw(); requestAnimationFrame(loop); })();
+/** One bad frame must never stop the map: report it once and carry on drawing. */
+let lastDrawError = 0;
+(function loop(): void {
+  requestAnimationFrame(loop);
+  if (!dirty) return;
+  try { draw(); } catch (err) {
+    dirty = false;
+    if (performance.now() - lastDrawError > 5000) { lastDrawError = performance.now(); console.error(err); toast(`The map hit a drawing error (${(err as Error).message}). It keeps running.`); }
+  }
+})();
 
 // ---------- gestures ----------
 const pts = new Map<number, { x: number; y: number }>();
-let pinch = 0, moved = 0, downAt = 0;
-canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { moved = 0; downAt = performance.now(); } });
+let pinch = 0, downAt = 0, panning = false;
+let downX = 0, downY = 0;
+canvas.addEventListener('pointerdown', (e) => { try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer that already ended */ } pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { panning = false; downAt = performance.now(); downX = e.clientX; downY = e.clientY; } });
 canvas.addEventListener('pointermove', (e) => {
   const p = pts.get(e.pointerId); if (!p) return;
-  const dx = e.clientX - p.x, dy = e.clientY - p.y; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved += Math.abs(dx) + Math.abs(dy);
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pts.size === 2) {
     const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
     const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d;
-  } else { cam.cx -= dx / cam.scale; cam.cy += dy / cam.scale; clampCam(); dirty = true; }
+  } else {
+    // the map stays put until the finger has clearly left the spot it touched, so a shaky tap does not nudge it
+    if (!panning && !startsPan(downX, downY, e.clientX, e.clientY)) return;
+    if (!panning) { panning = true; return; }
+    cam.cx -= dx / cam.scale; cam.cy += dy / cam.scale; clampCam(); dirty = true;
+  }
   lastTouch = performance.now();
 });
-const up = (e: PointerEvent): void => { const had = pts.has(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (had && pts.size === 0 && moved < 8 && performance.now() - downAt < 600) tap(e.clientX, e.clientY); };
+const up = (e: PointerEvent): void => { const had = pts.has(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (had && pts.size === 0 && isTap(downX, downY, e.clientX, e.clientY, performance.now() - downAt)) tap(e.clientX, e.clientY); };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = 0; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomAt(sx: number, sy: number, f: number): void {
@@ -280,7 +302,7 @@ function zoomAt(sx: number, sy: number, f: number): void {
 
 // ---------- selection ----------
 function tap(sx: number, sy: number): void {
-  let bestN = -1, bd = 26;
+  let bestN = -1, bd = 32;
   // only what was drawn can be hit: below 4x every place shown last frame, above it also plain junctions (to place units)
   const z = zoomF();
   if (dirty) draw();
@@ -311,7 +333,7 @@ function tap(sx: number, sy: number): void {
     }
     selEdge = be;
   }
-  if (selNode >= 0) showNode(selNode); else if (selEdge >= 0) showEdge(selEdge); else $('card').hidden = true;
+  if (selNode >= 0) { if (snap && placeTierOf(selNode) >= 0) placeCard(selNode); else showNode(selNode); } else if (selEdge >= 0) showEdge(selEdge); else $('card').hidden = true;
   dirty = true;
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
@@ -370,6 +392,10 @@ $('card').addEventListener('click', (e) => {
     else showCard(researchHtml(), -1, researchActs());
     return;
   }
+  const hs = (e.target as HTMLElement).closest<HTMLElement>('[data-start]');
+  if (hs) { startAs(Number(hs.dataset['start'])); return; }
+  const lk = (e.target as HTMLElement).closest<HTMLElement>('[data-look]');
+  if (lk && snap) { const n = Number(lk.dataset['look']); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; placeCard(n); dirty = true; return; }
   const rl = (e.target as HTMLElement).closest<HTMLElement>('[data-reloc]');
   if (rl) { const n = Number(rl.dataset['reloc']); post({ kind: 'command', command: { type: 'relocate', owner: 0, node: n } }); setTimeout(() => placeCard(n), 500); return; }
   const en = (e.target as HTMLElement).closest<HTMLElement>('[data-enter]');
@@ -423,6 +449,7 @@ let toastTimer = 0;
 function toast(text: string): void { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true; }, 4000); }
 /** The compound view (4B.3) opens over the map from the worker's snapshots and sends its commands to the worker. */
 let cityView: import('../city/view.js').CityView | null = null;
+const workerErrors: string[] = [];
 async function openCity(node: number): Promise<void> {
   if (cityView || !snap) return;
   $('card').hidden = true; cardFor = -1;
@@ -438,14 +465,46 @@ async function openCity(node: number): Promise<void> {
   cityView = new CityView(host);
   await cityView.open(node);
 }
+// ---------- home and HQ: the way into your cities ----------
+/** Choose a home state: you hold it, get the starting money, and its biggest city becomes your capital at once. */
+function startAs(st: number): void {
+  startSim(); homeSet.add(0);
+  post({ kind: 'command', command: { type: 'hold', owner: 0, state: st, held: true } }); post({ kind: 'command', command: { type: 'funds', owner: 0, value: START_FUNDS } });
+  toast(`You hold ${stateName(st)} and its towns, with $${START_FUNDS.toLocaleString()}M to spend.`);
+  setTimeout(hqCard, 700);
+}
+/** The HQ card: pick a home state when you have none, else list your capital and compounds with a way in. */
+function hqCard(): void {
+  intelMode = false; $('intel').classList.remove('on');
+  const starting = '<h3>HQ</h3><span class="k">Starting the simulation…</span>';
+  if (!sim) { startSim(); showCard(starting); setTimeout(hqCard, 700); return; }
+  const s = snap; if (!s) { showCard(starting); setTimeout(hqCard, 500); return; }
+  const mine = s.industry.filter((x) => x.size > 0 && x.cmp === 1 && placeInfo(s, x.node)?.owner === 0).sort((a, b) => b.cap - a.cap || a.node - b.node);
+  if (mine.length) {
+    const rows = mine.map((x) => `<div class="hqrow"><b>${placeName(x.node)}</b> <span class="k">${x.cap ? 'Capital (your HQ)' : 'City compound'} · ${stateName(g.nodeState[x.node] as number)}</span><br><button class="blow" data-enter="${x.node}">Enter compound</button> <button class="blow" data-look="${x.node}">Show on map</button></div>`).join('');
+    showCard(`<h3>Your HQ and cities</h3><span class="k">Your capital is your HQ: its compound holds your national structures. Tap Enter compound to go inside, build and train; Deploy brings you back out to the map.</span>${rows}`);
+    return;
+  }
+  if (s.held.length) { showCard('<h3>HQ</h3><span class="k">You hold land but no city of yours has a compound yet. One appears when you hold a core city.</span>'); return; }
+  const btns = g.header.states.map((_n, i) => `<button class="blow" data-start="${i}">${stateName(i)}</button>`).join(' ');
+  showCard(`<h3>Pick your home state</h3><span class="k">You hold the state you start in, with its towns and $${START_FUNDS.toLocaleString()}M. Its biggest city becomes your capital and HQ, with a walled compound you can enter. The home state is safe for a while.</span><div class="hqpick">${btns}</div>`);
+}
+$('hq').addEventListener('click', () => { if (!$('card').hidden && $('card').querySelector('.hqrow, .hqpick')) { $('card').hidden = true; return; } hqCard(); });
 /** Test hook: hold a named city's state, give money, run game hours and open its compound. */
 (window as unknown as { __dbg: unknown }).__dbg = {
+  /** Test hooks: find a named place, where it is on screen, and the camera. */
+  find(name: string): number { for (let i = 0; i < g.header.nodes; i++) if (g.nodeKind[i] !== NODE_KIND.junction && g.header.names[g.nodeName[i] as number] === name) return i; return -1; },
+  screen(n: number): [number, number] { return [X(g.nodeX[n] as number), Y(g.nodeY[n] as number)]; },
+  unitScreen(i: number): [number, number] | null { const a = snap ? markerLayout(snap) : null; return a ? [a[i * 2] as number, a[i * 2 + 1] as number] : null; },
+  look(n: number, scale: number): void { cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = scale; clampCam(); dirty = true; },
+  post, workerErrors, camera: () => ({ ...cam, fitScale, W, H }), stateAt: (n: number) => g.nodeState[n],
   snap: () => snap, openCity, cmd: (command: unknown) => { startSim(); post({ kind: 'command', command } as ToWorker); }, select: (id: number) => { selUnit = id; dirty = true; }, nodeAt: (name: string) => { for (let i = 0; i < g.header.nodes; i++) if (g.nodeKind[i] === NODE_KIND.city && g.header.names[g.nodeName[i] as number] === name) return i; return -1; }, view: (x: number, y: number, z: number) => { cam.cx = x; cam.cy = y; cam.scale = coverScale * z; clampCam(); dirty = true; }, speed: (r: number) => post({ kind: 'speed', ratio: r }),
   prepare(name: string, hours: number): number { for (let i = 0; i < g.header.nodes; i++) if (g.nodeKind[i] === NODE_KIND.city && g.header.names[g.nodeName[i] as number] === name) { startSim(); post({ kind: 'command', command: { type: 'hold', owner: 0, state: g.nodeState[i] as number, held: true } }); post({ kind: 'command', command: { type: 'funds', owner: 0, value: START_FUNDS } }); for (let k = 0; k < hours; k++) post({ kind: 'advance', ticks: 600 }); return i; } return -1; },
 };
 function startSim(): void {
   if (sim) return;
   sim = new Worker(new URL('../sim.worker.ts', import.meta.url), { type: 'module' });
+  sim.onerror = (e): void => { workerErrors.push(e.message); toast(`The simulation hit an error: ${e.message}`); };
   sim.onmessage = (ev: MessageEvent<FromWorker>): void => {
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true; cityView?.update();
@@ -476,8 +535,9 @@ function drawFog(s: Snapshot): void {
   f.fillStyle = 'rgba(8,14,28,0.5)'; f.fillRect(0, 0, W, H);
   f.globalCompositeOperation = 'destination-out';
   for (let i = 0; i < s.count; i++) {
-    const r = (s.sight[i] as number) * cam.scale; if (r <= 0) continue;
-    const x = X(s.pos[i * 2] as number), y = Y(s.pos[i * 2 + 1] as number), gr = f.createRadialGradient(x, y, r * 0.7, x, y, r);
+    const r = (s.sight[i] as number) * cam.scale; if (!(r > 0) || !isFinite(r)) continue;
+    const x = X(s.pos[i * 2] as number), y = Y(s.pos[i * 2 + 1] as number); if (!isFinite(x) || !isFinite(y)) continue;
+    const gr = f.createRadialGradient(x, y, r * 0.7, x, y, r);
     gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     f.fillStyle = gr; f.beginPath(); f.arc(x, y, r, 0, 7); f.fill();
   }
@@ -545,6 +605,22 @@ function drawBorders(s: Snapshot): void {
     ctx.setLineDash([]);
   }
 }
+/** The chip under the top bar says which state you are looking at (or your selected unit is in) and who holds it. */
+let whereKey = '';
+function updateWhere(): void {
+  const el = $('where');
+  if (!sg) { el.hidden = true; return; }
+  let st = sg.at(cam.cx, cam.cy), prefix = '';
+  if (snap && selUnit >= 0) {
+    const i = snap.id.indexOf(selUnit);
+    if (i >= 0) { const n = snap.node[i] as number, ux = snap.pos[i * 2] as number, uy = snap.pos[i * 2 + 1] as number, us = n >= 0 && !snap.dest[i] ? (g.nodeState[n] as number) : sg.at(ux, uy); if (us !== NO_STATE) { st = us; prefix = 'Your unit is in '; } }
+  }
+  if (st === NO_STATE) { if (whereKey !== 'none') { whereKey = 'none'; el.textContent = 'Outside the pilot region'; } el.hidden = false; return; }
+  const holder = snap ? snap.holders.find((h) => h[0] === st) : undefined, who = !holder ? 'unclaimed' : holder[1] === 0 ? 'yours' : 'held by the enemy';
+  const key = `${prefix}|${st}|${who}`; el.hidden = false;
+  if (key === whereKey) return;
+  whereKey = key; el.innerHTML = `<i style="background:${holder ? OWNER_COL[holder[1]] ?? '#888' : '#7d8794'}"></i>${prefix}${stateName(st)} · ${who}`;
+}
 let indFor: Snapshot | null = null, indMap = new Map<number, Industry>();
 /** The viewer's own places by node, rebuilt once per snapshot. */
 function indOf(s: Snapshot): Map<number, Industry> { if (indFor !== s) { indFor = s; indMap = new Map(s.industry.map((x) => [x.node, x])); } return indMap; }
@@ -587,7 +663,7 @@ function drawUnits(): void {
   const selIdx = snap.id.indexOf(selUnit), at = markerLayout(snap);
   for (let i = 0; i < snap.count; i++) {
     const x = at[i * 2] as number, y = at[i * 2 + 1] as number, x0 = X(snap.pos[i * 2] as number), y0 = Y(snap.pos[i * 2 + 1] as number);
-    if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    if (!isFinite(x) || !isFinite(y) || !isFinite(x0) || !isFinite(y0) || x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     // a marker pushed aside to keep a crowd tappable keeps a thin line to where the unit really is
     if (x !== x0 || y !== y0) { ctx.strokeStyle = '#fffc'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x0, y0, 2.5, 0, 7); ctx.fill(); }
     const edge = i === selIdx ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 25 || (snap.fuel[i] as number) < 15 || (snap.ammo[i] as number) < 25 || (snap.parts[i] as number) < PARTS_LOW ? '#ffb020' : '#fff';
@@ -1040,7 +1116,7 @@ function unitTap(sx: number, sy: number, node: number): void {
   if (intelMode && sg) { intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
   const at = snap ? markerLayout(snap) : null;
   // the nearest marker within reach wins, so a tap in a crowd picks the one under the finger
-  let hit = -1, hd = 24;
+  let hit = -1, hd = 30;
   if (snap && at) for (let i = 0; i < snap.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
   if (snap && hit >= 0) { selUnit = snap.id[hit] as number; unitCard(hit); dirty = true; return; }
   if (xcMode && selUnit >= 0 && snap && snap.id.indexOf(selUnit) >= 0) {
@@ -1049,6 +1125,8 @@ function unitTap(sx: number, sy: number, node: number): void {
     post({ kind: 'command', command: { type: 'maneuver', unit: selUnit, x, y } }); xcMode = false;
     const i = snap.id.indexOf(selUnit); unitCard(i); dirty = true; return;
   }
+  // a unit is selected and the tap missed every town: take the nearest road junction within reach, so an order never needs a pixel-perfect tap
+  if (node < 0 && snap && snap.id.indexOf(selUnit) >= 0) { let bd = 44; for (let i = 0; i < g.header.nodes; i++) { const dx = X(g.nodeX[i] as number) - sx; if (dx > bd || dx < -bd) continue; const d = Math.hypot(dx, Y(g.nodeY[i] as number) - sy); if (d < bd) { bd = d; node = i; } } }
   if (node < 0) { showCard('<h3>Units</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); return; }
   const si = snap ? snap.id.indexOf(selUnit) : -1;
   if (selUnit >= 0 && snap && si >= 0) {
