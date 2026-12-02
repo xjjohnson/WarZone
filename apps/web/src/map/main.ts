@@ -2,7 +2,8 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { marchPoints, etaText, placeLevel, drawPlate, drawBanner, drawFigures, FIGURE_ZOOM } from './present';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -112,6 +113,7 @@ const PLACE_CARD = 1 << 20, START_FUNDS = 2000;
 let routeMode = false, routeFrom = -1, route: Route | null = null;
 let selNode = -1, selEdge = -1;
 let dirty = true;
+const pills: [string, number, number][] = [];
 const css = (): { dark: boolean } => ({ dark: matchMedia('(prefers-color-scheme: dark)').matches });
 
 // ---------- drawing ----------
@@ -231,11 +233,17 @@ function draw(): void {
     }
     const nm = g.header.names[g.nodeName[i] as number] as string;
     const showLabel = nm && (kind === NODE_KIND.city || (kind === NODE_KIND.town && z > (pop > 50000 ? 1.8 : 3)) || (kind === NODE_KIND.pass && z > 1.3) || ((kind === NODE_KIND.port || kind === NODE_KIND.airfield) && z > 3.5) || (kind === NODE_KIND.base && z > 2.5));
-    if (showLabel) { const w = ctx.measureText(nm).width + 6; if (free(x, y - 12, w)) { label(nm, x, y - 12, 1); placed.push([x - w / 2, y - 20, x + w / 2, y - 4]); } }
+    const mine = intelMode && snap ? indOf(snap).get(i) : undefined;
+    if (mine && nm && kind !== NODE_KIND.pass && z > 0.8) { // own places carry a nameplate with the owner colour and the place level
+      const w = ctx.measureText(nm).width + 48; if (free(x, y - 16, w)) { const pw = drawPlate(ctx, x, y - 17, nm, placeLevel(mine), mine.cap === 1, OWNER_COL[0] as string, css().dark); placed.push([x - pw / 2, y - 27, x + pw / 2, y - 7]); ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif'; ctx.textAlign = 'center'; }
+    }
+    else if (showLabel) { const w = ctx.measureText(nm).width + 6; if (free(x, y - 12, w)) { label(nm, x, y - 12, 1); placed.push([x - w / 2, y - 20, x + w / 2, y - 4]); } }
     if (intelMode && kind !== NODE_KIND.pass) { const o = placeOwner.get(i); if (o !== undefined) { ctx.strokeStyle = o === 0 ? '#1e90ff' : '#d33'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, kind === NODE_KIND.city ? 11 : 8, 0, 7); ctx.stroke(); } }
     if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
   }
   if (routeFrom >= 0) { const x = X(g.nodeX[routeFrom] as number), y = Y(g.nodeY[routeFrom] as number); ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
+  for (const [t, px, py] of pills) paintPill(t, px, py); // arrival times sit above the place names
+  pills.length = 0;
   dirty = false; perf.frames++; perf.drawMs.push(performance.now() - t0); if (perf.drawMs.length > 600) perf.drawMs.shift(); if (perf.baseMs.length > 600) perf.baseMs.shift();
 }
 function label(t: string, x: number, y: number, alpha: number): void {
@@ -425,7 +433,7 @@ async function openCity(node: number): Promise<void> {
 }
 /** Test hook: hold a named city's state, give money, run game hours and open its compound. */
 (window as unknown as { __dbg: unknown }).__dbg = {
-  snap: () => snap, openCity,
+  snap: () => snap, openCity, cmd: (command: unknown) => { startSim(); post({ kind: 'command', command } as ToWorker); }, select: (id: number) => { selUnit = id; dirty = true; }, nodeAt: (name: string) => { for (let i = 0; i < g.header.nodes; i++) if (g.nodeKind[i] === NODE_KIND.city && g.header.names[g.nodeName[i] as number] === name) return i; return -1; }, view: (x: number, y: number, z: number) => { cam.cx = x; cam.cy = y; cam.scale = coverScale * z; clampCam(); dirty = true; }, speed: (r: number) => post({ kind: 'speed', ratio: r }),
   prepare(name: string, hours: number): number { for (let i = 0; i < g.header.nodes; i++) if (g.nodeKind[i] === NODE_KIND.city && g.header.names[g.nodeName[i] as number] === name) { startSim(); post({ kind: 'command', command: { type: 'hold', owner: 0, state: g.nodeState[i] as number, held: true } }); post({ kind: 'command', command: { type: 'funds', owner: 0, value: START_FUNDS } }); for (let k = 0; k < hours; k++) post({ kind: 'advance', ticks: 600 }); return i; } return -1; },
 };
 function startSim(): void {
@@ -528,6 +536,18 @@ function drawBorders(s: Snapshot): void {
     ctx.setLineDash([]);
   }
 }
+let indFor: Snapshot | null = null, indMap = new Map<number, Industry>();
+/** The viewer's own places by node, rebuilt once per snapshot. */
+function indOf(s: Snapshot): Map<number, Industry> { if (indFor !== s) { indFor = s; indMap = new Map(s.industry.map((x) => [x.node, x])); } return indMap; }
+/** Travel heading of each unit (radians, 0 = east, world axes), kept from its last noticeable move. */
+const heading = new Map<number, { x: number; y: number; hd: number }>();
+function headingOf(id: number, x: number, y: number, goal?: [number, number]): number {
+  const h = heading.get(id);
+  if (!h) { heading.set(id, { x, y, hd: Math.PI / 2 }); return Math.PI / 2; }
+  if (Math.hypot(x - h.x, y - h.y) > 8) { h.hd = Math.atan2(y - h.y, x - h.x); h.x = x; h.y = y; }
+  else if (goal && Math.hypot(goal[0] - x, goal[1] - y) > 8) h.hd = Math.atan2(goal[1] - y, goal[0] - x);
+  return h.hd;
+}
 const ageText = (s: number): string => (s < 90 ? 'now' : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
 function drawUnits(): void {
   if (!snap) return;
@@ -538,15 +558,20 @@ function drawUnits(): void {
   if (snap.closed.length) { ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 6; ctx.setLineDash([2, 5]); ctx.beginPath(); for (const e of snap.closed) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
   ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const n of snap.depots) { const x = X(g.nodeX[n] as number), y = Y(g.nodeY[n] as number); ctx.fillStyle = '#2e9e5b'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.fillRect(x - 9, y - 9, 18, 18); ctx.strokeRect(x - 9, y - 9, 18, 18); ctx.fillStyle = '#fff'; ctx.fillText('D', x, y + 0.5); }
+  drawMarches(snap);
   // what the player's sensors know about the enemy: blips, categories, identified units, fading with age
   for (const c of snap.contacts) {
     const x = X(c.x), y = Y(c.y); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     const age = snap.seconds - c.t * 6, fresh = age < 90;
     ctx.globalAlpha = fresh ? 1 : Math.max(0.3, 1 - age / 14400);
-    ctx.fillStyle = c.level >= 3 ? OWNER_COL[c.owner] ?? '#888' : '#7d8794'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash(fresh ? [] : [3, 3]);
-    ctx.beginPath(); if (c.level === 1) { ctx.moveTo(x, y - 9); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 9, y); ctx.closePath(); } else ctx.arc(x, y, 9, 0, 7);
-    ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#fff'; ctx.fillText(c.level === 1 ? '?' : c.level === 2 ? CAT_LETTER[c.cat] ?? '?' : KIND_LETTER[c.kind] ?? '?', x, y + 0.5);
+    if (c.level === 1) { // an unknown blip stays a grey diamond: nothing but "something is there"
+      ctx.fillStyle = '#7d8794'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash(fresh ? [] : [3, 3]);
+      ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 9, y); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#fff'; ctx.fillText('?', x, y + 0.5);
+    } else { // hostile contacts are hexagons too, with a red edge (dashed when only last known), so they read as a different kind of thing than yours
+      drawBanner(ctx, x, y, { col: c.level >= 3 ? OWNER_COL[c.owner] ?? '#888' : '#7d8794', edge: '#ff5a4d', letter: c.level === 2 ? CAT_LETTER[c.cat] ?? '?' : KIND_LETTER[c.kind] ?? '?', str: 100, fuel: 100, broken: false, moving: false, known: false, ghost: !fresh }, 10);
+      ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    }
     if (!fresh) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(ageText(age), x, y + 20); ctx.fillText(ageText(age), x, y + 20); }
     ctx.globalAlpha = 1;
   }
@@ -556,17 +581,47 @@ function drawUnits(): void {
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     // a marker pushed aside to keep a crowd tappable keeps a thin line to where the unit really is
     if (x !== x0 || y !== y0) { ctx.strokeStyle = '#fffc'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x0, y0, 2.5, 0, 7); ctx.fill(); }
-    ctx.fillStyle = OWNER_COL[snap.owner[i] as number] ?? '#888'; ctx.strokeStyle = i === selIdx ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 25 || (snap.fuel[i] as number) < 15 || (snap.ammo[i] as number) < 25 || (snap.parts[i] as number) < PARTS_LOW ? '#ffb020' : '#fff'; ctx.lineWidth = i === selIdx ? 3.5 : 2.5;
-    ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.stroke();
-    { const st = snap.str[i] as number; if (st < 99.5) { ctx.strokeStyle = st > 50 ? '#3ccf6e' : st > 25 ? '#f2b631' : '#ef4b3c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + (2 * Math.PI * st) / 100); ctx.stroke(); } }
-    if ((snap.mor[i] as number) <= BROKEN) { ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.stroke(); }
-    ctx.fillStyle = '#fff'; ctx.fillText(KIND_LETTER[snap.kind[i] as number] ?? '?', x, y + 0.5);
+    const edge = i === selIdx ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 25 || (snap.fuel[i] as number) < 15 || (snap.ammo[i] as number) < 25 || (snap.parts[i] as number) < PARTS_LOW ? '#ffb020' : '#fff';
+    if (zoomF() >= FIGURE_ZOOM && (snap.carrier[i] as number) < 0) { // zoomed right in, the unit's figures open out behind its banner
+      const own = snap.owner[i] === 0, hd = headingOf(snap.id[i] as number, snap.pos[i * 2] as number, snap.pos[i * 2 + 1] as number, goalOf(snap, i));
+      drawFigures(ctx, x, y, snap.kind[i] as number, snap.str[i] as number, hd, own ? '#4aa3ff' : '#e0645c', own ? '#0d3b66' : '#7a1010');
+    }
+    drawBanner(ctx, x, y, { col: OWNER_COL[snap.owner[i] as number] ?? '#888', edge, letter: KIND_LETTER[snap.kind[i] as number] ?? '?', str: snap.str[i] as number, fuel: snap.fuel[i] as number, broken: (snap.mor[i] as number) <= BROKEN, moving: snap.state[i] === 1, known: true, ghost: false }, i === selIdx ? 12 : 11);
+    ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if ((snap.disabled[i * 4] as number) + (snap.disabled[i * 4 + 1] as number) + (snap.disabled[i * 4 + 2] as number) + (snap.disabled[i * 4 + 3] as number) > 0) { ctx.fillStyle = '#ef4b3c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fillRect(x + 6, y + 6, 7, 7); ctx.strokeRect(x + 6, y + 6, 7, 7); }
     { const l = snap.link[i] as number; if (l >= LINK_CUT) { ctx.fillStyle = l === LINK_JAMMED ? '#ef4b3c' : '#6b7480'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x - 10, y - 10, 4, 0, 7); ctx.fill(); ctx.stroke(); } }
     if (i === selIdx) { const r = linkReach(snap.kind[i] as number, snap.emit[i] as number) * cam.scale; if (r > 0) { ctx.setLineDash([6, 6]); ctx.strokeStyle = snap.kind[i] === EW ? '#ef4b3ccc' : '#7fd1ffcc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x0, y0, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); } }
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
     { const n = aboardOf(snap, snap.id[i] as number).length; if (n) { ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(`+${n}`, x + 13, y + 10); ctx.fillText(`+${n}`, x + 13, y + 10); } }
   }
+}
+const goalOf = (s: Snapshot, i: number): [number, number] | undefined => { const gx = s.goal[i * 2] as number; return Number.isNaN(gx) ? undefined : [gx, s.goal[i * 2 + 1] as number]; };
+const etaPill = (t: string, x: number, y: number): void => { pills.push([t, x, y]); };
+function paintPill(t: string, x: number, y: number): void {
+  ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(t).width + 10; ctx.fillStyle = '#101820e0'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 16, w, 16, 8); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(t, x, y - 7.5);
+}
+/** Persistent dotted march paths for your moving units, each with its arrival time at the far end (every unit when few, else the selected one). */
+function drawMarches(s: Snapshot): void {
+  let moving = 0; for (let i = 0; i < s.count; i++) if ((s.eta[i] as number) > 0) moving++;
+  if (!moving) return;
+  const selIdx = s.id.indexOf(selUnit), all = moving <= 12;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 0; i < s.count; i++) {
+    if ((s.eta[i] as number) <= 0 || (s.carrier[i] as number) >= 0) continue;
+    const sel = i === selIdx; if (!sel && !all && zoomF() < 3) continue;
+    const pts = marchPoints(g, s, i); if (pts.length < 2) continue;
+    const col = OWNER_COL[s.owner[i] as number] ?? '#888';
+    ctx.beginPath(); pts.forEach(([wx, wy], k) => { if (k) ctx.lineTo(X(wx), Y(wy)); else ctx.moveTo(X(wx), Y(wy)); });
+    ctx.strokeStyle = '#000a'; ctx.lineWidth = sel ? 6 : 4.5; ctx.setLineDash([1, 9]); ctx.stroke(); // dark under-stroke so dots read on every map view
+    ctx.strokeStyle = sel ? '#ffd24a' : col; ctx.lineWidth = sel ? 3.5 : 2.5; ctx.stroke(); ctx.setLineDash([]);
+    const end = pts[pts.length - 1] as [number, number], ex = X(end[0]), ey = Y(end[1]);
+    const far = ex < -40 || ey < -40 || ex > W + 40 || ey > H + 40; // destination off screen: the time rides above the unit instead
+    if (far) { if (sel || all) { const ux = X(pts[0]![0]), uy = Y(pts[0]![1]); if (ux > 0 && uy > 0 && ux < W && uy < H) etaPill(`${etaText(s.eta[i] as number)} to go`, ux, uy - 22); } continue; }
+    ctx.fillStyle = sel ? '#ffd24a' : col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(ex, ey, 4, 0, 7); ctx.fill(); ctx.stroke();
+    if (sel || all) etaPill(etaText(s.eta[i] as number), ex, ey - 9);
+  }
+  ctx.restore();
 }
 /**
  * Screen positions for unit markers. Units closer than CROWD_PX on screen are gathered and fanned out on a small ring

@@ -116,6 +116,8 @@ export interface Snapshot {
   sight: Float32Array;
   /** Enemy units the viewer's sensors know about. */
   contacts: Contact[];
+  /** March guide per unit (4B.5): seconds left at today's speed (0 idle), the road edges still ahead (`rtEdges` from `rtOff[i]` to `rtOff[i + 1]`, the first part-driven) and the goal point x,y of free movers (NaN otherwise). */
+  eta: Float32Array; rtOff: Int32Array; rtEdges: Int32Array; goal: Float32Array;
   /** Positions x0,y0,x1,y1,... (copied, transferable). */
   pos: Float32Array;
   owner: Int32Array;

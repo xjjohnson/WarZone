@@ -131,6 +131,9 @@ export const AIR_ABSORB_M = 25000;
 /** The installation a name stands for: direction and area words dropped, and the Hood and Cavazos names treated as one. */
 export const baseStem = (name: string): string => {
   let n = name.toLowerCase().replace(/\b(north|south|east|west|main|upper|lower|cantonment|post|gate|annex)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  // an installation's parts all start with its name ("Fort Hood Ammunition Storage Area", "Fort Cavazos Shoothouse"): keep Fort or Camp plus one word
+  const lead = /^(fort|camp) [a-z.']+/.exec(n);
+  if (lead) n = lead[0];
   if (n === 'fort cavazos') n = 'fort hood';
   return n;
 };

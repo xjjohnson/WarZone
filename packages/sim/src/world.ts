@@ -180,6 +180,27 @@ function drive(w: World, u: number, dt: number): void {
   }
 }
 
+/**
+ * What a moving unit still has to do (design 4B.5): the road edges left on its route (the first one partly driven), the free-moving goal point
+ * for aircraft, ships and cross-country marches, and the seconds the march should take at today's speed (a guide: fuel stops and blocked bridges
+ * are not predicted).
+ */
+export function marchOf(w: World, u: number): { eta: number; edges: number[]; goal: [number, number] | null } {
+  const nav = w.nav, r = w.routes[u];
+  if ((w.node[u] as number) >= 0 && nav && r) {
+    const leg = w.leg[u] as number, edges = r.edges.slice(leg);
+    let eta = 0;
+    edges.forEach((e, k) => { const v = edgeSpeedMs(nav, e, w.kind[u] as number) * partsSpeed(w.parts[u] as number) * speedMul(w, u) * fxOf(w, w.owner[u] as number, 'speed') * (w.blown.has(e) ? 0.25 : 1); eta += ((nav.edgeLen[e] as number) - (k === 0 ? (w.along[u] as number) : 0)) / Math.max(0.1, v); });
+    return { eta, edges, goal: null };
+  }
+  const dx = (w.tx[u] as number) - (w.x[u] as number), dy = (w.ty[u] as number) - (w.y[u] as number), len = Math.hypot(dx, dy);
+  if (len < 1) return { eta: 0, edges: [], goal: null };
+  const free = isAir(w.kind[u] as number) || isShip(w.kind[u] as number), kmh = (KINDS[w.kind[u] as number] as { kmh: number }).kmh / 3.6;
+  const v = free ? kmh : w.xc[u] ? kmh * OFFROAD_K * envAt(w, u).speed * partsSpeed(w.parts[u] as number) * speedMul(w, u) * offroadMul(w, u) : SPEED;
+  if (!free && !w.xc[u]) return { eta: 0, edges: [], goal: null };
+  return { eta: len / Math.max(0.1, v), edges: [], goal: [w.tx[u] as number, w.ty[u] as number] };
+}
+
 /** Commands are applied at the start of the next tick, in arrival order. */
 export function enqueue(w: World, c: Command): void { w.queue.push(c); }
 
@@ -410,12 +431,15 @@ function industryView(w: World, me: number): Industry[] {
 export function snapshot(w: World, viewer = 0): Snapshot {
   const ids: number[] = [];
   for (let i = 0; i < w.count; i++) if ((viewer < 0 || w.owner[i] === viewer) && (w.str[i] as number) > 0) ids.push(i);
+  const marches = ids.map((i) => (aboard(w, i) ? { eta: 0, edges: [] as number[], goal: null } : marchOf(w, i))), rtOff = new Int32Array(ids.length + 1);
+  marches.forEach((m, k) => { rtOff[k + 1] = (rtOff[k] as number) + m.edges.length; });
   const n = ids.length, pick = <T extends { [i: number]: number }>(a: T): number[] => ids.map((i) => a[i] as number);
   const contacts = viewer < 0 ? [] : [...(w.contacts.get(viewer)?.values() ?? [])].map((c) => ({ ...c }));
   return {
     tick: w.tick, seconds: w.tick * TICK_SECONDS, count: n,
     id: Int32Array.from(ids),
     pos: Float32Array.from({ length: n * 2 }, (_, k) => (k % 2 ? w.y : w.x)[ids[k >> 1] as number] as number),
+    eta: Float32Array.from(marches, (m) => m.eta), rtOff, rtEdges: Int32Array.from(marches.flatMap((m) => m.edges)), goal: Float32Array.from(marches.flatMap((m) => (m.goal ? m.goal : [NaN, NaN]))),
     owner: Int32Array.from(pick(w.owner)), kind: Uint8Array.from(pick(w.kind)), dest: Int32Array.from(pick(w.dest)), node: Int32Array.from(pick(w.node)),
     state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] || ((isAir(w.kind[i] as number) || isShip(w.kind[i] as number) || w.xc[i]) && (w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i])) ? 1 : 0)),
     sight: Float32Array.from(ids, (i) => sightOf(w, i) * (w.routes[i] ? 1 : 0.6) * envAt(w, i).lift * (aboard(w, i) ? 0 : 1)),
