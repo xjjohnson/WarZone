@@ -7,6 +7,7 @@ import { placesTick } from './places.js';
 import { ammoAttack, AMMO_PER_SWEEP, PARTS_PER_DAMAGE } from './supply.js';
 import { hit, isOut, WEAPONS } from './systems.js';
 import { formAttack } from './formations.js';
+import { airWar, airVuln } from './airwar.js';
 import { defMul, moraleMul, blastMul } from './modules.js';
 import type { World } from './world.js';
 
@@ -30,7 +31,7 @@ const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAG
 /** What the battle report shows (design 3.1 and the combat mockups): why a unit left the fight and what it cost. */
 export interface BattleEvent {
   tick: number; unit: number; owner: number; kind: number;
-  reason: 'destroyed' | 'morale' | 'flanked' | 'out of supply' | 'disabled' | 'captured';
+  reason: 'destroyed' | 'shot down' | 'morale' | 'flanked' | 'out of supply' | 'disabled' | 'captured';
   /** For 'disabled': which system was knocked out (SYSTEM_NAMES). */
   system?: number;
   /** Multipliers that applied to the unit when it fell: entrenchment, frontage (1 = one side only, up to 2.5 when surrounded), supply (1 supplied, 0.5 starved). */
@@ -47,6 +48,7 @@ export const dugIn = (w: World, i: number): number => 1 + (ENTRENCH_MAX - 1) * M
 
 export function engage(w: World): void {
   samFire(w);
+  airWar(w);
   const n = w.count, grid = new Map<number, number[]>(), key = (cx: number, cy: number): number => cx * 100003 + cy;
   for (let i = 0; i < n; i++) {
     const idle = !w.routes[i] && w.x[i] === w.tx[i] && w.y[i] === w.ty[i];
@@ -115,7 +117,7 @@ export function samFire(w: World): void {
     for (const c of contactsOf(w, w.owner[s] as number).values()) {
       const u = c.unit;
       if (!alive(w, u) || !isAir(w.kind[u] as number) || w.tick - c.t > ENGAGE_EVERY + 1) continue;
-      if (Math.hypot((w.x[u] as number) - (w.x[s] as number), (w.y[u] as number) - (w.y[s] as number)) <= SAM_RANGE_M) w.str[u] = Math.max(0, (w.str[u] as number) - SAM_DAMAGE);
+      if (Math.hypot((w.x[u] as number) - (w.x[s] as number), (w.y[u] as number) - (w.y[s] as number)) <= SAM_RANGE_M) w.str[u] = Math.max(0, (w.str[u] as number) - SAM_DAMAGE * airVuln(w.kind[u] as number));
     }
   }
 }

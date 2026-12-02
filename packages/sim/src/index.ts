@@ -65,3 +65,4 @@ export { AWAY_CAPS_H, AWAY_CAP_DEFAULT_H, TICKS_PER_HOUR, awayTicks, catchUp, al
 
 export { GAME_MODES, CHAPTERS, TUNED, GUIDED, GREAT_STATES, planNations, startScenario, scenarioTick, scnView, progressOf, streakDays, provokedNow, chronicleLine, chronicleText, hasMilestone } from './scenario.js';
 export type { ModeDef, Chapter, Milestone, Scn, ScnView, ScenarioCfg } from './scenario.js';
+export { AIR_K, AIR_REACH_M, STRIKE_M, BLIND_SHARE, HELI_VULN, SITE_AA_DAMAGE, SITE_AA_M, targetClass, airWar } from './airwar.js';

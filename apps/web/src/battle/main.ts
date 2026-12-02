@@ -228,7 +228,7 @@ function banner(s: Snapshot): void {
   const left = s.count - [...Array(s.count).keys()].filter((i) => isOut(i)).length;
   $('objtx').innerHTML = `${objText}<span class="p">Enemy units broken: ${foes} · yours lost: ${own} · ${left} fighting · ${s.contacts.length} contacts</span>`;
 }
-const REASON: Record<BattleEvent['reason'], string> = { destroyed: 'destroyed', morale: 'morale broke', flanked: 'flanked and broke', 'out of supply': 'out of supply', disabled: 'hit', captured: 'taken prisoner' };
+const REASON: Record<BattleEvent['reason'], string> = { destroyed: 'destroyed', 'shot down': 'shot down', morale: 'morale broke', flanked: 'flanked and broke', 'out of supply': 'out of supply', disabled: 'hit', captured: 'taken prisoner' };
 function report(): void {
   const el = $('report');
   if (!el.hidden) { el.hidden = true; return; }

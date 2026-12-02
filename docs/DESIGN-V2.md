@@ -477,6 +477,8 @@ Morale falls with damage taken, supply loss, encirclement, enemy air superiority
 
 Aircraft fly sorties from airfields with a sortie limit and refit time. Missions: patrol (CAP), escort, strike, close support, recon, interdiction, transport. Air superiority is contested per airspace cell using fighters' A-values, radar cover and SAM presence; the side with more cover gets the air modifier over that cell's nodes. Bomber losses come from fighters and SAMs along the route, so planning a route around known air defence is part of the game.
 
+- **Built (build plan chunk 1, `packages/sim/src/airwar.ts`).** Armed aircraft (fighter, bomber) read the attack numbers of their loadout against Soft, Hard, Air and Naval targets, once per combat sweep, while airborne. Air-to-air reaches 40 km; strikes need the aircraft within 4 km of a target the side holds a fresh contact on (a mere blip takes a fifth). Bombers also wear down the integrity of enemy places they overfly. Counters: fighters kill bombers, SAM batteries and anti-air sites in held places shoot aircraft, and helicopters take 1.5 times the damage from every anti-air source. Plan: `docs/BUILD-PLAN-VEHICLE-WAVES.md`.
+
 ### 9.4 Naval
 
 Ships fight in sea cells by the same engagement rule with sea sensors. Submarines are detected by sonar from ships and patrol aircraft with a probability that falls with depth. Ships can bombard coastal nodes, escort convoys, blockade ports and carry troops. They cannot capture.
