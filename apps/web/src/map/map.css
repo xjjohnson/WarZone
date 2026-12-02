@@ -170,3 +170,7 @@
 #hub .orgf { margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
 #hub .orgf .blow, #hub .orgf .msel { margin: 3px 3px 0 0; min-height: 40px; }
 #hub .orgf .blow.on { outline: 2px solid var(--accent); font-weight: 600; }
+
+#card .mod { margin: 6px 0; padding: 6px 8px; border: 1px solid #8884; border-radius: 8px; }
+#card .mod i { font-style: normal; font-size: 12px; margin-right: 4px; padding: 1px 6px; border-radius: 8px; background: #8882; }
+#card i.up, #card b.up { color: #2f8f46; } #card i.dn, #card b.dn { color: #b0302a; }

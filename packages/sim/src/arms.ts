@@ -8,7 +8,7 @@ import { contactsOf, CLASSIFIED } from './sense.js';
 import { isAir, SP_HOWITZER, ROCKET_ARTY } from './nav.js';
 import { isOut, WEAPONS } from './systems.js';
 import { ammoAttack, AMMO_PER_SWEEP } from './supply.js';
-import { defMul } from './modules.js';
+import { defMul, atkMul } from './modules.js';
 import { lose, targetClass, airVuln } from './airwar.js';
 import type { World } from './world.js';
 
@@ -57,7 +57,7 @@ export function indirectFire(w: World): void {
     }
     siegeFire(w, a, spec.range, SIEGE[w.kind[a] as number] ?? 0);
     if (best < 0) continue;
-    lose(w, best, RATE * ENGAGE_EVERY * spec.atk * bestDmg * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number), 'destroyed');
+    lose(w, best, RATE * ENGAGE_EVERY * spec.atk * atkMul(w, a) * bestDmg * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number), 'destroyed');
     w.ammo[a] = Math.max(0, (w.ammo[a] as number) - AMMO_PER_SWEEP * 2);
   }
 }

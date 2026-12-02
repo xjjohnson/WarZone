@@ -4,7 +4,7 @@ import { RATE, ENGAGE_EVERY, DEF, dugIn, alive } from './combat.js';
 import { contactsOf, CLASSIFIED } from './sense.js';
 import { isAir, isShip, PATROL_BOAT, DESTROYER, CORVETTE, FRIGATE, CRUISER } from './nav.js';
 import { ammoAttack, AMMO_PER_SWEEP } from './supply.js';
-import { defMul } from './modules.js';
+import { defMul, atkMul } from './modules.js';
 import { lose, targetClass } from './airwar.js';
 import { ready, siegeFire, HARD_SHARE } from './arms.js';
 import type { World } from './world.js';
@@ -32,7 +32,7 @@ export function shoreFire(w: World): void {
     }
     siegeFire(w, a, spec.range, spec.siege);
     if (best < 0) continue;
-    lose(w, best, RATE * ENGAGE_EVERY * spec.atk * bestDmg * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number), 'destroyed');
+    lose(w, best, RATE * ENGAGE_EVERY * spec.atk * atkMul(w, a) * bestDmg * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number), 'destroyed');
     w.ammo[a] = Math.max(0, (w.ammo[a] as number) - AMMO_PER_SWEEP * 2);
   }
 }

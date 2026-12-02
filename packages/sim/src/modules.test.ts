@@ -94,3 +94,15 @@ describe('equipment modules and loadouts', () => {
     expect([m.mods.length, m.load[0], m.fitLeft[0]]).toEqual([2, 0, 0]);
   });
 });
+
+describe('stat sheet and attack gear', () => {
+  it('shows default stats and the fitted change', async () => {
+    const { unitSheet } = await import('./sheet.js');
+    const { HEAVY_WEAPONS, ENGINE_KIT, fits } = await import('./modules.js');
+    const base = unitSheet(1, 0, 0), kit = unitSheet(1, HEAVY_WEAPONS, ENGINE_KIT);
+    const f = (r: ReturnType<typeof unitSheet>, n: string) => r.find((x) => x.name === n)!;
+    expect(f(kit, 'Firepower').fitted).toBeCloseTo(f(base, 'Firepower').base * 1.25, 5);
+    expect(f(kit, 'Road speed').fitted).toBeCloseTo(40 * 1.15, 5);
+    expect(fits(0, HEAVY_WEAPONS)).toBe(false); // a truck column has no gun to upgrade
+  });
+});
