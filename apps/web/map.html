@@ -9,24 +9,52 @@
 <body class="mapbody">
 <canvas id="map"></canvas>
 <div id="loading" style="position:fixed;inset:0;display:grid;place-items:center;color:#fff;font:600 15px system-ui;background:#28507a">Loading map data</div>
-<div id="bar">
-  <div class="seg" id="views"><button data-v="terrain" class="on" title="Terrain view">Land</button><button data-v="sat" title="Satellite view (stylised for now; real imagery comes as an art pack)">Sat</button><button data-v="dash" title="Dashboard view">Dash</button></div>
-  <div class="seg"><button id="hq" title="Your HQ and cities: the way into a city compound">HQ</button><button id="hubbtn" title="Nations, intel, money, production and market">Hub<i id="hubbadge" hidden></i></button><button id="inbox" title="Alerts: what happened and where">Inbox<i id="inbadge" hidden></i></button><button id="menubtn" aria-haspopup="true" aria-expanded="false" title="More tools">&#8943;</button></div>
+<div id="strip">
+  <div id="where" hidden></div>
+  <span id="clk"></span>
+  <button id="more" class="pill" aria-haspopup="true" aria-expanded="false" title="Game speed">&#9654; 60:1</button>
+  <button id="inbox" class="ibtn" title="Alerts: what happened and where" aria-label="Inbox"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21a2 2 0 0 0 4 0"/></svg><i id="inbadge" hidden></i></button>
+  <button id="menubtn" class="ibtn" aria-haspopup="true" aria-expanded="false" title="More: how to play, new game, away mode" aria-label="More">&#8943;</button>
+</div>
+<div id="speedmenu" hidden>
+  <div class="spd"><button data-r="1">1:1</button><button data-r="4">4:1</button><button data-r="15">15:1</button><button data-r="60">60:1</button><button data-r="240">240:1</button><button data-r="0">Pause</button></div>
+  <button id="autoslow" class="on" title="Drop to a slower speed when a contact, a fight or an assault needs you">Auto-slow</button>
+  <small>1:1 is real time: a two hour drive takes two hours. Auto-slow drops the speed when something needs you.</small>
 </div>
 <div id="menu" hidden>
-  <button id="fit">Fit map</button><button id="route">Route tool</button><button id="intel" title="Extra lens: rings for who holds each place, and tap an area for its intel">Intel lens</button><button id="counties" class="on" title="Counties: shade by who holds most, draw their borders, tap one for info">Counties</button><button id="supply" title="Show where units are in supply">Supply lines</button><button id="key">Key</button><button id="howto" title="Short answers and the step-by-step hints">How to play</button><button id="newgame" title="Pick a state, a chapter and a mode and start over">New game</button><button id="away" title="Away mode: what the world does while the app is closed, and phone alerts">Away mode</button><button id="autoslow" class="on" title="Drop to a slower speed when a contact, a fight or an assault needs you">Auto-slow</button>
+  <button id="howto" title="Short answers and the step-by-step hints">How to play</button><button id="away" title="Away mode: what the world does while the app is closed, and phone alerts">Away mode</button><button id="newgame" title="Pick a state, a chapter and a mode and start over">New game</button><a id="backlink" href="./">Back to start page</a>
   <small>Test tools</small><button id="units" title="Developer tool: tap the map to place test units">Place units</button>
 </div>
-<div id="where" hidden></div>
-<div id="sim"><button data-r="1">1:1</button><button data-r="4">4:1</button><button data-r="15">15:1</button><button id="more" aria-haspopup="true" aria-expanded="false" class="on">60:1 ▾</button><div id="speedmenu" hidden><button data-r="60">60:1</button><button data-r="240">240:1</button><button data-r="0">Pause</button></div><button id="kind" class="dev" hidden>Armoured</button><button id="side" class="dev" hidden title="Which side the next placed unit belongs to">You</button><button id="god" class="dev" hidden title="Debug: show every unit, ignoring fog">All</button><span id="clk"></span></div>
+<div id="rail">
+  <button id="layersbtn" aria-haspopup="true" aria-expanded="false" title="Map style, lenses and tools"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></svg><span>Layers</span></button>
+  <button id="hq" title="Your HQ and cities: the way into a city compound"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20V9l8-5 8 5v11z"/><path d="M10 20v-6h4v6"/></svg><span>HQ</span></button>
+  <button id="fit" title="Fit the whole map"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span></button>
+  <button id="selall" hidden title="Select every unit of yours"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.5" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/></svg><span>Select</span></button>
+</div>
+<div id="layers" hidden>
+  <b>Map style</b>
+  <div class="seg" id="views"><button data-v="terrain" class="on" title="Terrain view">Land</button><button data-v="sat" title="Satellite view (stylised for now; real imagery comes as an art pack)">Sat</button><button data-v="dash" title="Dashboard view">Dash</button></div>
+  <b>Lenses</b>
+  <div class="lens"><button id="counties" class="on" title="Counties: shade by who holds most, draw their borders, tap one for info">Counties</button><button id="supply" title="Show where units are in supply">Supply lines</button><button id="intel" title="Extra lens: rings for who holds each place, and tap an area for its intel">Intel rings</button></div>
+  <b>Tools</b>
+  <div class="lens"><button id="route">Route tool</button><button id="key">Key</button></div>
+  <small><span id="attr"></span><br><span id="stats"></span></small>
+</div>
+<div id="dock" role="tablist" aria-label="Screens">
+  <button data-screen="map" class="on" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></button>
+  <button data-screen="forces" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/></svg><span>Forces</span><i id="fcount" hidden></i></button>
+  <button data-screen="nations" role="tab" aria-selected="false" id="hubbtn"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Nations</span><i id="hubbadge" hidden></i></button>
+  <button data-screen="economy" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.6-.8-1.5-1.2-2.5-1.2-1.4 0-2.5.8-2.5 2 0 3 5 1.5 5 4.200 0 1.200-1.100 2-2.500 2-1 0-2-.4-2.600-1.200M12 6.500V8m0 8v1.500"/></svg><span>Economy</span></button>
+  <button data-screen="intel" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M7.500 7.500a6.400 6.400 0 0 0 0 9M16.500 7.500a6.400 6.400 0 0 1 0 9M4.500 4.500a10.500 10.500 0 0 0 0 15M19.500 4.500a10.500 10.500 0 0 1 0 15"/></svg><span>Intel</span></button>
+</div>
+<div id="credit"></div>
+<div id="sim"><button id="kind" class="dev" hidden>Armoured</button><button id="side" class="dev" hidden title="Which side the next placed unit belongs to">You</button><button id="god" class="dev" hidden title="Debug: show every unit, ignoring fog">All</button></div>
 <div id="legend" hidden><b>Key</b><div><i class="d city"></i> City (yellow: state capital)</div><div><i class="d town"></i> Town</div><div><i class="d pass"></i> Mountain pass</div><div><i class="d port"></i> Port</div><div><i class="d air"></i> Airfield &nbsp;<i class="d base"></i> Military base</div><div><i class="d blip"></i> Enemy blip (detected) &nbsp;<i class="d cls"></i> category &nbsp;<i class="d idt"></i> identified</div><div>Dashed with an age = last known position</div><div><i class="d cut"></i> Cannot report (cut off, jammed or silent) &nbsp;<i class="d dmg"></i> System knocked out</div><div><i class="d dep"></i> Depot &nbsp;<i class="l sn"></i> Closed by snow &nbsp;<i class="l sp"></i> In supply</div><div><i class="l tn"></i> Tunnel &nbsp;<i class="l br"></i> Long bridge</div><div>Counties (⋯, Counties): <b style="color:#1e90ff">blue</b> = you hold a quarter or more of its places, <b style="color:#0b5cad">darker blue</b> = more than half, faint blue = a county in a state you hold where you own less than a quarter of its places (land alone never counts)</div><div><i class="l ih"></i> Interstate &nbsp;<i class="l hw"></i> Highway &nbsp;<i class="l st"></i> State road</div></div>
 <div id="start" hidden role="dialog" aria-label="New game"></div>
 <div id="hint" hidden></div>
 <div id="hub" hidden role="dialog" aria-label="Hub"></div>
 <div id="card" hidden></div>
-<button id="selall" hidden title="Select every unit of yours">Select all</button>
 <div id="toast" hidden role="status"></div>
-<div id="foot"><a href="./">Back</a> · <span id="stats"></span> · <span id="attr"></span></div>
 <script type="module" src="./src/map/main.ts"></script>
 </body>
 </html>
