@@ -2,7 +2,7 @@
 // Ground units and ships carry 1 or 2 module slots; a module is fitted at a place their nation holds (a city or
 // military base, a port for ships), costs money, takes game hours and adds upkeep. Aircraft pick a named loadout
 // preset at an airfield, which takes rearm time. Generic role names only.
-import { isShip, FIGHTER, BOMBER, SUBMARINE } from './nav.js';
+import { isShip, FIGHTER, BOMBER, SUBMARINE, ATTACK_HELI, MULTIROLE, CAS_JET } from './nav.js';
 import type { World } from './world.js';
 import { formSpeed } from './formations.js';
 import { placeTier, CORE, MID, BASE, PORT } from './places.js';
@@ -54,7 +54,20 @@ export const LOADOUTS: Record<number, Loadout[]> = {
     { name: 'Long range', atk: [18, 14, 0, 4], sight: 1, range: 1.5, why: 'Extra fuel: range +50 %, lighter load.' },
   ],
 };
-export const REARM_HOURS: Record<number, number> = { [FIGHTER]: 1, [BOMBER]: 2 };
+LOADOUTS[ATTACK_HELI] = [
+  { name: 'Anti-armour', atk: [8, 20, 2, 4], sight: 1, range: 1, why: 'Guided missiles for vehicles; weak against infantry and ships.' },
+  { name: 'Support', atk: [16, 10, 3, 2], sight: 1, range: 1, why: 'Rockets and guns for troops in the open.' },
+];
+LOADOUTS[MULTIROLE] = [
+  { name: 'Air-to-air', atk: [0, 0, 20, 4], sight: 1, range: 1, why: 'Missiles for air combat.' },
+  { name: 'Strike', atk: [10, 10, 6, 6], sight: 1, range: 0.9, why: 'A mixed load for ground targets and some self-defence.' },
+  { name: 'Anti-ship', atk: [2, 2, 2, 16], sight: 1, range: 0.9, why: 'Anti-ship missiles.' },
+];
+LOADOUTS[CAS_JET] = [
+  { name: 'Close support', atk: [18, 16, 2, 4], sight: 1, range: 1, why: 'Bombs and cannon for troops and vehicles near the front.' },
+  { name: 'Anti-armour', atk: [8, 22, 0, 2], sight: 1, range: 1, why: 'Heavy anti-vehicle load.' },
+];
+export const REARM_HOURS: Record<number, number> = { [FIGHTER]: 1, [BOMBER]: 2, [ATTACK_HELI]: 1, [MULTIROLE]: 1, [CAS_JET]: 1 };
 
 export const slotsOf = (kind: number): number => SLOTS[kind] ?? 0;
 export const has = (w: World, u: number, m: number): boolean => w.mods[u * 2] === m || w.mods[u * 2 + 1] === m;

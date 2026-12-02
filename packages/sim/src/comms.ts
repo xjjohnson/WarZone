@@ -23,7 +23,7 @@ export const RELAY_DELAY = 30;
 /** A place keeps working as a link while its integrity is at least this. */
 export const PLACE_LINK_INTEGRITY = 25;
 /** Units with a radar: Silent turns it off (eyes only, EYE_M), Active runs it at full power (ACTIVE_RANGE times farther). */
-export const RADAR = new Set<number>([SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER, MOBILE_RADAR, SURVEILLANCE]);
+export const RADAR = new Set<number>([SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER, 31, MOBILE_RADAR, SURVEILLANCE]);
 /** A mobile radar must stand still this long (15 game minutes) before its radar is on; it goes blind the moment it moves. */
 export const DEPLOY_TICKS = 150;
 /** Game ticks left before a mobile radar is deployed (0 when it is, -1 for any other unit). */

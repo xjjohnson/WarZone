@@ -63,6 +63,9 @@ export const KINDS = [
   { name: 'Mobile radar', kmh: 40, sight: 50000, cat: 'defence', decoy: false, rangeKm: 400 },
   { name: 'Recon drone', kmh: 150, sight: 12000, cat: 'air', decoy: false, rangeKm: 600 },
   { name: 'Surveillance aircraft', kmh: 550, sight: 120000, cat: 'air', decoy: false, rangeKm: 4000 },
+  { name: 'Attack helicopter', kmh: 250, sight: 8000, cat: 'air', decoy: false, rangeKm: 500 },
+  { name: 'Multirole fighter', kmh: 1000, sight: 20000, cat: 'air', decoy: false, rangeKm: 1800 },
+  { name: 'Close air support jet', kmh: 700, sight: 12000, cat: 'air', decoy: false, rangeKm: 1000 },
 ] as const;
 export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence', 'naval', 'missile'] as const;
 
@@ -83,6 +86,7 @@ export const PORT_REACH_M = 20000;
 
 /** Aircraft (design 2.4): they fly straight lines at the altitude they were ordered to (metres above sea level) and never use roads. */
 export const MISSILE = 13, GROUND_RADAR = 14, AWACS = 15, MOBILE_RADAR = 27, RECON_DRONE = 28, SURVEILLANCE = 29;
+export const ATTACK_HELI = 30, MULTIROLE = 31, CAS_JET = 32;
 export const TRANSPORT_HELI = 6, FIGHTER = 7, BOMBER = 8, SAM = 9, TRANSPORT_AIR = 16;
 export const AIR: Record<number, { ceilingM: number; hoverM: number }> = {
   [TRANSPORT_HELI]: { ceilingM: 4500, hoverM: 2800 }, // cannot lift off or land above the hover ceiling, thin air
@@ -93,6 +97,9 @@ export const AIR: Record<number, { ceilingM: number; hoverM: number }> = {
   [RECON_DRONE]: { ceilingM: 5000, hoverM: Infinity },
   [SURVEILLANCE]: { ceilingM: 10000, hoverM: Infinity },
   [TRANSPORT_AIR]: { ceilingM: 12000, hoverM: Infinity },
+  [30]: { ceilingM: 4500, hoverM: 2800 }, // attack helicopter: same thin-air limits as the transport
+  [31]: { ceilingM: 15000, hoverM: Infinity }, // multirole fighter
+  [32]: { ceilingM: 10000, hoverM: Infinity }, // close air support jet
 };
 export const isAir = (kind: number): boolean => kind in AIR;
 /** Radars that only look for aircraft: they see nothing on the ground. */

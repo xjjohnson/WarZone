@@ -2,9 +2,9 @@
 // Naval targets (modules.ts LOADOUTS). Fighters hunt aircraft, bombers and strikers hit ground units, ships and places.
 // Like artillery, a strike needs a spotter: the owner's contact list must hold a fresh sighting of the target. Anti-air
 // sites in held places and helicopters' weak skins are the other counters (SAM fire is in combat.ts).
-import { isAir, isShip, FIGHTER, BOMBER, TRANSPORT_HELI, KINDS } from './nav.js';
+import { isAir, isShip, BOMBER, TRANSPORT_HELI, ATTACK_HELI, KINDS } from './nav.js';
 import { contactsOf, CLASSIFIED } from './sense.js';
-import { loadoutOf } from './modules.js';
+import { loadoutOf, LOADOUTS } from './modules.js';
 import { isOut, WEAPONS } from './systems.js';
 import { ammoAttack, AMMO_PER_SWEEP } from './supply.js';
 import { emitReach, RADAR } from './comms.js';
@@ -34,9 +34,9 @@ export function targetClass(kind: number): 0 | 1 | 2 | 3 {
   return KINDS[kind]?.cat === 'armour' ? 1 : 0;
 }
 /** Damage multiplier on a target that is an aircraft (helicopters are soft-skinned). */
-export const airVuln = (kind: number): number => (kind === TRANSPORT_HELI ? HELI_VULN : 1);
+export const airVuln = (kind: number): number => (kind === TRANSPORT_HELI || kind === ATTACK_HELI ? HELI_VULN : 1);
 
-const armed = (kind: number): boolean => kind === FIGHTER || kind === BOMBER;
+const armed = (kind: number): boolean => kind in LOADOUTS;
 
 export function lose(w: World, u: number, by: number, reason: 'destroyed' | 'shot down'): void {
   const was = alive(w, u);

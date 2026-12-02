@@ -1587,7 +1587,7 @@ function multiOrder(node: number): void {
     const q = s.id.indexOf(id); if (q < 0 || s.owner[q] !== 0 || (s.carrier[q] as number) >= 0) continue;
     const kind = s.kind[q] as number, tx = g.nodeX[node] as number, ty = g.nodeY[node] as number; n++;
     if (isShip(kind)) post({ kind: 'command', command: { type: 'sail', unit: id, x: tx, y: ty } });
-    else if (isAir(kind)) { const ground = g.nodeElev[node] as number, alt = kind === 6 ? Math.min(4500, ground + 300) : kind === 13 ? Math.min(3000, ground + 150) : 8000; post({ kind: 'command', command: { type: 'fly', unit: id, x: tx, y: ty, alt } }); }
+    else if (isAir(kind)) { const ground = g.nodeElev[node] as number, alt = kind === 6 || kind === 30 ? Math.min(4500, ground + 300) : kind === 13 ? Math.min(3000, ground + 150) : 8000; post({ kind: 'command', command: { type: 'fly', unit: id, x: tx, y: ty, alt } }); }
     else {
       post({ kind: 'command', command: { type: 'moveTo', unit: id, node } });
       const from = s.node[q] as number, r = from >= 0 ? findRoute(g, adj, from, node, blocked) : null;
@@ -1704,7 +1704,7 @@ function unitTap(sx: number, sy: number, node: number): void {
       dirty = true; return;
     }
     if (isAir(kind)) {
-      const ground = g.nodeElev[node] as number, alt = kind === 6 ? Math.min(4500, ground + 300) : kind === 13 ? Math.min(3000, ground + 150) : 8000, tx = g.nodeX[node] as number, ty = g.nodeY[node] as number, dist = Math.hypot(tx - (snap.pos[si * 2] as number), ty - (snap.pos[si * 2 + 1] as number)), kmh = (KINDS[kind] as { kmh: number }).kmh;
+      const ground = g.nodeElev[node] as number, alt = kind === 6 || kind === 30 ? Math.min(4500, ground + 300) : kind === 13 ? Math.min(3000, ground + 150) : 8000, tx = g.nodeX[node] as number, ty = g.nodeY[node] as number, dist = Math.hypot(tx - (snap.pos[si * 2] as number), ty - (snap.pos[si * 2 + 1] as number)), kmh = (KINDS[kind] as { kmh: number }).kmh;
       post({ kind: 'command', command: { type: 'fly', unit: selUnit, x: tx, y: ty, alt } });
       showCard(`<h3>${KINDS[kind]?.name} on its way</h3><table>${row('Distance', `${(dist / 1000).toFixed(0)} km straight`)}${row('Flight time at 1:1', hmin(dist / (kmh / 3.6)))}${row('Altitude', `${alt} m`)}</table><span class="k">Aircraft fly straight over any terrain. A helicopter refuses to lift off or land above 2,800 m.</span>`);
       dirty = true; return;
@@ -1750,7 +1750,7 @@ const setSpeed = (b: HTMLElement): void => {
 };
 document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) => b.addEventListener('click', () => setSpeed(b)));
 moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
-$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Anti-tank', 'Mortar', 'Howitzer', 'MANPADS', 'AA gun', 'Mobile radar', 'Drone', 'Surveil', 'Depot'][kindSel] as string; });
+$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Anti-tank', 'Mortar', 'Howitzer', 'MANPADS', 'AA gun', 'Mobile radar', 'Drone', 'Surveil', 'Attack heli', 'Multirole', 'CAS jet', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard(budgetHtml() + missionsHtml() + neighboursHtml() + '<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>', -1, taxBtn() + missionActs()); else $('card').hidden = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });

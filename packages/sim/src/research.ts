@@ -32,6 +32,8 @@ export const TECHS: Tech[] = [
   { name: 'Signals intelligence', branch: 4, tier: 3, cost: 150, req: 13, fx: { sight: 1.1 }, why: 'Every unit sees 10 % farther.' },
   { name: 'Phased-array radar', branch: 3, tier: 3, cost: 150, req: 8, fx: { radar: 1.2 }, why: 'Every radar (posts, ground radar, SAM, AWACS) reaches 20 % farther, and radar posts can reach level 3.' },
   { name: 'Over-the-horizon radar', branch: 3, tier: 4, cost: 300, req: 15, fx: { radar: 1.25 }, why: 'Every radar reaches another 25 % farther. Louder too: enemy receivers hear it from as far as it sees.' },
+  { name: 'Attack aviation', branch: 1, tier: 2, cost: 60, unlocks: [30, 32], why: 'Unlocks attack helicopters and close air support jets.' },
+  { name: 'Multirole aircraft', branch: 1, tier: 3, cost: 150, req: 17, unlocks: [31], why: 'Unlocks multirole fighters.' },
 ];
 /** Tech index that lets a radar post reach level 3. */
 export const PHASED_ARRAY = 15;
