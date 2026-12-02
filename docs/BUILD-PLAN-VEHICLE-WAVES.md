@@ -57,11 +57,11 @@ Acceptance checks:
 - The table-length guard test passes; `npm run typecheck`, lint and the full test run are green.
 - The mobile radar is done only after the sensors thread confirms the radar interface (see Questions).
 
-## Wave 2 (planned, not built here)
+## Wave 2 (built)
 
 Attack helicopter, multirole fighter, close air support jet, recon drone and surveillance aircraft, anti-radar loadouts with a counter (Silent posture, decoy emitters, SAM cover, pack and move). Needs chunk 1. Sensors-owned pieces are built by the sensors thread.
 
-## Wave 3 (planned, not built here)
+## Wave 3 (built: ground, ships, missile defence)
 
 Light and heavy tank ladder, self-propelled howitzer and rocket artillery, corvette, frigate and cruiser, ships hitting land within range (decided), anti-missile battery and coastal missiles. After Justin's chart changes.
 
