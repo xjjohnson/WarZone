@@ -1,4 +1,5 @@
 # Builds the game and the Android app on every push and pull request.
+# Branch pushes (claude/**) also run the build: pull_request runs have been starting late or not at all, and the required "build" check needs a run on the head commit.
 # On main, when CHANGELOG.md has a version that has no release yet, it publishes a GitHub release
 # (the APK, index.html and version.json) that the V1 game's Updates screen finds, and puts the web version on GitHub Pages:
 # V2 at the root and V1 (Classic) at /classic/. The APK still carries V1 until V2 is ready to ship.
@@ -6,7 +7,7 @@ name: Build and release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
   workflow_dispatch:
 
@@ -17,7 +18,7 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
