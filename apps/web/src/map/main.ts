@@ -7,12 +7,14 @@ import { Inbox, autoSlowTo, clockText, type NoteKind } from './inbox';
 import { newPicker, pickerCard, summary } from './orders';
 import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, ANDROID_NOTE, type AwaySettings } from './away';
 import { Saves } from '../saves';
-import { STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
+import { chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
 import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
-import { hubHtml, HUB_TABS, type HubTab, type HubCtx } from './hub';
+import { hubHtml, HUB_TABS, nationName as hubNationName, type HubTab, type HubCtx } from './hub';
+import { profiles, adjacency, defaultChoice, pickMode, toCfg, startHtml, PEACE_STEPS, type StartChoice, type StateProfile } from './onboarding';
+import { GUIDED_HINTS, HELP_TOPICS, advanceHints, initialHints, type HintState } from './hints';
 
 // The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => { const urls = [location.href, ...performance.getEntriesByType('resource').map((r) => r.name)]; reg.active?.postMessage({ cache: urls }); }).catch(() => {});
@@ -502,7 +504,7 @@ function showRoute(a: number, b: number): void {
 }
 
 // ---------- units: road movement from the simulation (chunk 2.1 demo) ----------
-const OWNER_COL = ['#1e90ff', '#d23b3b', '#2e9e5b'];
+const OWNER_COL = ['#1e90ff', '#d23b3b', '#2e9e5b', '#d98c1f', '#8e5bd1', '#17a2a2', '#c24b8f', '#7a8a2a', '#b5651d', '#4f6bd8', '#8d8d8d', '#d1b000'];
 const post = (m: ToWorker): void => { sim?.postMessage(m); };
 const seenReports = new Set<string>(), seenAssault = new Set<string>(), seenContacts = new Set<number>();
 const inbox = new Inbox();
@@ -587,7 +589,7 @@ $('hq').addEventListener('click', () => { if (!$('card').hidden && $('card').que
   snap: () => snap, openCity, cmd: (command: unknown) => { startSim(); post({ kind: 'command', command } as ToWorker); }, select: (id: number) => { selUnit = id; dirty = true; }, nodeAt: (name: string) => { for (let i = 0; i < g.header.nodes; i++) if (g.nodeKind[i] === NODE_KIND.city && g.header.names[g.nodeName[i] as number] === name) return i; return -1; }, view: (x: number, y: number, z: number) => { cam.cx = x; cam.cy = y; cam.scale = coverScale * z; clampCam(); dirty = true; }, speed: (r: number) => post({ kind: 'speed', ratio: r }),
   prepare(name: string, hours: number): number { for (let i = 0; i < g.header.nodes; i++) if (g.nodeKind[i] === NODE_KIND.city && g.header.names[g.nodeName[i] as number] === name) { startSim(); post({ kind: 'command', command: { type: 'hold', owner: 0, state: g.nodeState[i] as number, held: true } }); post({ kind: 'command', command: { type: 'funds', owner: 0, value: START_FUNDS } }); for (let k = 0; k < hours; k++) post({ kind: 'advance', ticks: 600 }); return i; } return -1; },
 };
-function startSim(saved?: Uint8Array, catchTicks = 0): void {
+function startSim(saved?: Uint8Array, catchTicks = 0, seed = 1): void {
   if (sim) return;
   sim = new Worker(new URL('../sim.worker.ts', import.meta.url), { type: 'module' });
   sim.onerror = (e): void => { workerErrors.push(e.message); toast(`The simulation hit an error: ${e.message}`); };
@@ -597,7 +599,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0): void {
     if (ev.data.kind === 'alerts') { onAlerts(ev.data); return; }
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true; cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
-    $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap);
+    $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap); hintTick();
     { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (selSet.size) { for (const id of [...selSet]) if (snap.id.indexOf(id) < 0 || snap.owner[snap.id.indexOf(id)] !== 0) selSet.delete(id); if (snap.id.indexOf(selUnit) < 0 && selSet.size) { selUnit = [...selSet][0] as number; selSet.delete(selUnit); } }
@@ -610,7 +612,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0): void {
     $('clk').textContent = `${dateText(snap.day)} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
   };
   const copy = gbytes.slice(); // the worker decodes its own copy of the road network
-  sim.postMessage({ kind: 'init', seed: 1, ...(saved ? { saved } : {}) } satisfies ToWorker);
+  sim.postMessage({ kind: 'init', seed, ...(saved ? { saved } : {}) } satisfies ToWorker);
   if (saved) homeSet.add(0);
   const hz = pack.horizon?.slice(), sb = pack.sea?.slice(), cb = pack.counties?.slice();
   const tg = elev.slice(), tm = man.terrain; // the worker gets its own copy of the elevation grid for terrain effects
@@ -1043,9 +1045,11 @@ const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident
 const DRIVE_TXT = ['covets what you hold', 'sees your forces as weak', 'bears a grudge'];
 const BLOCK_TXT = ['your visible forces', 'the cost of attacking your defences', 'your allies', 'the cost of breaking treaties', 'too little to gain'];
 const nationName = (s: Snapshot, n: number): string => {
+  if (s.scn && n > 0) return hubNationName(s, n, stateNames());
   const states = s.holders.filter((h) => h[1] === n).map((h) => g.header.states[h[0]] ?? '?').join(', ');
   return (n === 1 ? 'Enemy' : 'Nation ' + n) + (states ? ' (' + states + ')' : '');
 };
+const stateNames = (): string[] => g.header.states.map((_, i) => stateName(i));
 const hrs = (ticks: number): string => (ticks / 600).toFixed(1) + ' h';
 const NEWS_TXT = (n: { kind: number; a: number; b: number; x: number }, s: Snapshot): string => {
   const a = nationName(s, n.a), b = n.b === 0 ? 'you' : nationName(s, n.b);
@@ -1582,7 +1586,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { di
 
 // ---------- the Hub (Phase 6.2): Nations, Intel, Money, Build, Market ----------
 let hubOpen = false, hubTab: HubTab = 'nations', hubNation = -1, hubPlace = -1, hubDepot = 0, hubHtmlLast = '', hubTouch = 0;
-const hubCtx = (): HubCtx => ({ s: snap as Snapshot, states: g.header.states, placeName, tier: placeTierOf, hour: 600, depot: hubDepot });
+const hubCtx = (): HubCtx => ({ s: snap as Snapshot, states: stateNames(), placeName, tier: placeTierOf, hour: 600, depot: hubDepot });
 function renderHub(force = false): void {
   if (!snap) return;
   const el = $('hub');
@@ -1613,6 +1617,7 @@ $('hub').addEventListener('click', (e) => {
   const h = t.closest<HTMLElement>('[data-h]'); if (!h) return;
   const [kind, a, b] = (h.dataset['h'] as string).split(':') as [string, string | undefined, string | undefined];
   if (kind === 'close') closeHub();
+  else if (kind === 'chron') chronicleOut(a === 'save');
   else if (kind === 'nation') { hubNation = Number(a); renderHub(true); }
   else if (kind === 'back') { hubNation = -1; hubPlace = -1; renderHub(true); }
   else if (kind === 'tax') { const r = TAX_RATES[Number(a)]; if (r !== undefined) { send({ type: 'taxRate', owner: 0, rate: r }); again(); } }
@@ -1655,7 +1660,9 @@ async function resumeSession(): Promise<void> {
       }
     }
   } catch { /* no saved game, or storage blocked: start fresh */ }
-  startSim(saved, ticks); resumeDone = true;
+  resumeDone = true;
+  if (!saved && !SANDBOX) { openStart(false); return; }
+  startSim(saved, ticks);
 }
 function onCaughtUp(m: Extract<FromWorker, { kind: 'caughtUp' }>): void {
   for (const a of m.items) { const x = a.node >= 0 ? (g.nodeX[a.node] as number) : undefined, y = a.node >= 0 ? (g.nodeY[a.node] as number) : undefined; inbox.add(m.seconds, a.kind === 'assault' ? 'assault' : a.kind === 'contact' ? 'contact' : a.kind === 'lost' ? 'capital' : 'info', alertText(a, placeName, awayNation), x, y); }
@@ -1701,3 +1708,105 @@ menuBtn.addEventListener('click', () => { menuEl.hidden = !menuEl.hidden; menuBt
 menuEl.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('button')) { menuEl.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); } });
 $('autoslow').classList.toggle('on', autoSlow);
 $('autoslow').addEventListener('click', () => { autoSlow = !autoSlow; $('autoslow').classList.toggle('on', autoSlow); try { localStorage.setItem('frontline_autoslow', autoSlow ? '1' : '0'); } catch { /* storage blocked */ } toast(autoSlow ? 'Auto-slow on: time drops to 15:1 for a new contact, 4:1 for a fight, 1:1 for an assault or a lost capital.' : 'Auto-slow off: time keeps the speed you set.'); });
+
+// ---------- start flow, hints and the Chronicle (Phase 6.3) ----------
+const SANDBOX = new URLSearchParams(location.search).has('sandbox');
+const FIRST_KEY = 'frontline_played', PENDING_KEY = 'frontline_pending_start', HINTS_KEY = 'frontline_hints_v1';
+const safeGet = (k: string, store: Storage = localStorage): string | null => { try { return store.getItem(k); } catch { return null; } };
+const safeSet = (k: string, v: string | null, store: Storage = localStorage): void => { try { if (v === null) store.removeItem(k); else store.setItem(k, v); } catch { /* storage blocked: the choice is just not remembered */ } };
+let choice: StartChoice = defaultChoice(!safeGet(FIRST_KEY)), startProfiles: StateProfile[] = [], startAdj: number[][] = [];
+const startEl = $('start');
+/** Open the start sheet. With a game already running, Begin replaces it (after a confirmation) and Continue just closes the sheet. */
+function openStart(saved: boolean): void {
+  if (!startProfiles.length) { startProfiles = profiles(g, stateName); startAdj = adjacency(g).adj; }
+  const pend = safeGet(PENDING_KEY, sessionStorage);
+  if (pend && !saved) { safeSet(PENDING_KEY, null, sessionStorage); try { beginGame(JSON.parse(pend) as StartChoice); return; } catch { /* a stale choice: show the sheet */ } }
+  choice = { ...choice, step: 1 }; startEl.hidden = false; renderStart(saved);
+}
+function renderStart(saved: boolean): void {
+  const old = startEl.querySelector('.sb'), top = old ? old.scrollTop : 0;
+  startEl.innerHTML = startHtml(choice, startProfiles, saved); startEl.dataset['saved'] = saved ? '1' : '';
+  const nb = startEl.querySelector('.sb'); if (nb) nb.scrollTop = top;
+}
+function beginGame(c: StartChoice): void {
+  const running = !!snap?.scn || !!snap?.held.length;
+  if (running) {
+    if (!window.confirm('Start a new game? Your current game on this device is deleted.')) return;
+    safeSet(PENDING_KEY, JSON.stringify(c), sessionStorage); resumeDone = false;
+    void (sessions ? sessions.remove(SLOT) : Promise.resolve()).finally(() => location.reload()); return;
+  }
+  safeSet(FIRST_KEY, '1'); safeSet(HINTS_KEY, JSON.stringify(initialHints()));
+  hintState = initialHints(); clicked.clear();
+  const seed = (Math.floor(Math.random() * 2147483000) + 1) | 0;
+  startSim(undefined, 0, seed); homeSet.add(0);
+  post({ kind: 'command', command: { type: 'scenario', ...toCfg(c, g.header.states.length, startAdj.length ? startAdj : adjacency(g).adj, START_FUNDS) } });
+  post({ kind: 'advance', ticks: 1 }); // apply the setup at once instead of waiting a tick (6 s at 1:1)
+  startEl.hidden = true; startEl.innerHTML = '';
+  const slow = document.querySelector<HTMLElement>('#sim > button[data-r="1"]'); if (slow) setSpeed(slow);
+  const ch = CHAPTERS[c.chapter], md = GAME_MODES[c.mode], home = stateName(c.state);
+  toast(`You hold ${home} with $${START_FUNDS.toLocaleString()}M. ${c.peaceDays} days of opening peace.`);
+  setTimeout(() => {
+    const cap = snap?.industry.find((x) => x.cap === 1)?.node;
+    if (cap !== undefined) { cam.cx = g.nodeX[cap] as number; cam.cy = g.nodeY[cap] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); dirty = true; }
+    showCard(`<h3>${ch ? ch.name : 'Sandbox'}</h3><span class="k">${ch ? ch.briefing : 'No story and no goal: play your own way.'}</span><br><span class="k"><b>${md?.name ?? ''}</b>: ${c.peaceDays} days of opening peace. ${ch ? `Goal: ${ch.goal.name}.` : ''} Open Hub, Story any time.</span>`);
+  }, 900);
+}
+startEl.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-start]'); if (!b) return;
+  const [k, v] = (b.dataset['start'] as string).split(':') as [string, string | undefined], saved = !!startEl.dataset['saved'], n = Number(v);
+  if (k === 'pick') choice = { ...choice, state: n };
+  else if (k === 'random') choice = { ...choice, state: Math.floor(Math.random() * g.header.states.length) };
+  else if (k === 'next') { if (choice.state < 0) return; choice = { ...choice, step: 2 }; }
+  else if (k === 'back') choice = { ...choice, step: 1 };
+  else if (k === 'chapter') choice = { ...choice, chapter: n };
+  else if (k === 'mode') choice = pickMode(choice, n);
+  else if (k === 'peace') { const i = PEACE_STEPS.indexOf(choice.peaceDays), j = Math.max(0, Math.min(PEACE_STEPS.length - 1, (i < 0 ? 1 : i) + (v === '+' ? 1 : -1))); choice = { ...choice, peaceDays: PEACE_STEPS[j] as number, adjust: true }; }
+  else if (k === 'aggr') { const L = [0.75, 1, 1.5], i = L.indexOf(choice.aggr), j = Math.max(0, Math.min(2, (i < 0 ? 1 : i) + (v === '+' ? 1 : -1))); choice = { ...choice, aggr: L[j] as number, adjust: true }; }
+  else if (k === 'prov') choice = { ...choice, provoked: v === '1', adjust: true };
+  else if (k === 'away') choice = { ...choice, away: v === '1', adjust: true };
+  else if (k === 'begin') { if (choice.state >= 0) beginGame(choice); return; }
+  else if (k === 'continue') { startEl.hidden = true; return; }
+  else if (k === 'skip') { startEl.hidden = true; startEl.innerHTML = ''; startSim(); safeSet(FIRST_KEY, '1'); toast('Sandbox: tap HQ to pick a home state, or use Place units in the ⋯ menu.'); return; }
+  renderStart(saved);
+});
+$('newgame').addEventListener('click', () => { openStart(true); });
+/** Copy the Chronicle as text (or save it as a file when copying is not possible). */
+function chronicleOut(asFile: boolean): void {
+  const v = snap?.scn; if (!v || !snap) return;
+  const s = snap, text = chronicleText(v, (n) => nationName(s, n), (i) => stateName(i), placeName);
+  const save = (): void => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'frontline-chronicle.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  if (asFile || !navigator.clipboard) { save(); return; }
+  navigator.clipboard.writeText(text).then(() => toast('Chronicle copied as text.'), save);
+}
+// hints: Guided start walks you through, Standard has one-tap help
+let hintState: HintState = (() => { try { return { ...initialHints(), ...(JSON.parse(safeGet(HINTS_KEY) ?? '{}') as Partial<HintState>) }; } catch { return initialHints(); } })();
+const clicked = new Set<string>();
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement | null; if (!t?.closest) return;
+  const r = t.closest<HTMLElement>('[data-r]'), tab = t.closest<HTMLElement>('[data-tab]'), id = t.closest<HTMLElement>('button[id]');
+  if (r?.dataset['r']) clicked.add('speed:' + r.dataset['r']); if (tab?.dataset['tab']) clicked.add('tab:' + tab.dataset['tab']); if (id) clicked.add(id.id);
+}, true);
+function hintTick(): void {
+  const s = snap, el = $('hint'); if (!s?.scn || s.scn.hints !== 2 || hintState.off) { el.hidden = true; return; }
+  const ctx = { s, clicked, homeName: stateName(s.scn.home), coachName: s.scn.coach >= 0 ? nationName(s, s.scn.coach) : 'A neighbour' };
+  const next = advanceHints(hintState, ctx);
+  if (next !== hintState) { hintState = next; safeSet(HINTS_KEY, JSON.stringify(hintState)); }
+  const h = GUIDED_HINTS[hintState.i];
+  if (!h) { el.hidden = true; return; }
+  const html = `<b>${h.title}</b> <span class="k">${hintState.i + 1} of ${GUIDED_HINTS.length}</span><p>${h.body(ctx)}</p><div class="row">${h.done ? '' : `<button data-hint="next">${hintState.i === GUIDED_HINTS.length - 1 ? 'Done' : 'Next'}</button>`}<button data-hint="skip">Skip step</button><button data-hint="off">Hide hints</button></div>`;
+  if (el.dataset['h'] !== html) { el.dataset['h'] = html; el.innerHTML = html; }
+  el.hidden = false;
+}
+$('hint').addEventListener('click', (e) => {
+  const k = (e.target as HTMLElement).closest<HTMLElement>('[data-hint]')?.dataset['hint']; if (!k) return;
+  if (k === 'off') hintState = { ...hintState, off: true }; else hintState = { ...hintState, i: hintState.i + 1 };
+  safeSet(HINTS_KEY, JSON.stringify(hintState)); hintTick();
+});
+$('howto').addEventListener('click', () => {
+  const guided = snap?.scn?.hints === 2;
+  showCard(`<h3>How to play</h3>${HELP_TOPICS.map(([q, a]) => `<details class="more"><summary>${q}</summary><p class="k">${a}</p></details>`).join('')}${guided ? `<button class="blow" data-hintswitch="1">${hintState.off ? 'Show' : 'Hide'} the step-by-step hints</button>` : ''}`);
+});
+$('card').addEventListener('click', (e) => {
+  if (!(e.target as HTMLElement).closest('[data-hintswitch]')) return;
+  hintState = { ...hintState, off: !hintState.off }; safeSet(HINTS_KEY, JSON.stringify(hintState)); hintTick(); $('card').hidden = true;
+});

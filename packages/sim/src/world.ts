@@ -27,6 +27,7 @@ import { envAt } from './env.js';
 import { aboard, board, boardWhy, carrierWhy, startUnload, transportTick } from './transport.js';
 import { capabilityOf } from './capability.js';
 import type { Parade } from './parade.js';
+import { startScenario, scenarioTick, scnView, type Scn } from './scenario.js';
 import { thinkTick, setNation, payUltimatum, refuseUltimatum, intentView, OPENING_PEACE, type AiNation, type Assessment, type NewsItem, type LedgerItem, type Proposal, type Answer, proposeTo, replyTo, breakTreaty, aidTo, unite, paradeAt, setAlert, diploView } from './nations.js';
 import type { Pair } from './ai/ladder.js';
 import { standTick, setStand, standWhy, STAND_EVERY, type Stand } from './standing.js';
@@ -141,12 +142,14 @@ export interface World {
   standing: Map<number, Stand>;
   /** Away mode (design 4): true while the host catches up time the app was closed; whether computer nations may start a war on the player then (a setting, saved); and how many attacks were held back (saved, shown in the briefing). */
   away: boolean; attacksWhileAway: boolean; heldFire: number;
+  /** The scenario chosen at the start (mode, chapter, milestones, Chronicle); null for a sandbox started by hand. Saved. */
+  scn: Scn | null;
   queue: Command[];
 }
 
 export function createWorld(seed: number): World {
   return {
-    seed, tick: 0, rng: createRng(seed), count: 0, standing: new Map(), away: false, attacksWhileAway: false, heldFire: 0, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), shock: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
+    seed, tick: 0, rng: createRng(seed), count: 0, standing: new Map(), away: false, attacksWhileAway: false, heldFire: 0, scn: null, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), shock: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
     x: new Float32Array(CAP), y: new Float32Array(CAP), tx: new Float32Array(CAP), ty: new Float32Array(CAP),
     owner: new Int32Array(CAP), queue: [], forms: new Map(), formNext: 1, formOrd: new Map(),
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
@@ -232,6 +235,7 @@ export function step(w: World): void {
     // a hands-on move or stop replaces the unit's standing posture; set it again after the move
     if ('unit' in c && STAND_CANCEL.has(c.type)) w.standing.delete(c.unit);
     if (c.type === 'stand') { if (!standWhy(w, c.owner, c.unit, c.mode, c.node ?? -1, c.points ?? [])) setStand(w, c.unit, c.mode, c.node ?? -1, c.radius, c.points ?? []); continue; }
+    if (c.type === 'scenario') { startScenario(w, c, (o, st) => { const s = w.held.get(o) ?? new Set<number>(); s.add(st); claimState(w, o, st); designate(w); w.held.set(o, s); }); continue; }
     if (c.type === 'awayRule') { w.attacksWhileAway = !!c.attacks; continue; }
     if (c.type === 'group') { if (!groupWhy(w, c.owner, c.units, c.ech)) group(w, c.owner, c.units, c.ech, c.name ?? ''); continue; }
     if (c.type === 'rename') { rename(w, c.owner, c.form, c.name); continue; }
@@ -387,6 +391,7 @@ export function step(w: World): void {
   if (w.tick % 600 === 0) compoundTick(w);
   if (w.tick % 10 === 0) formTick(w);
   researchTick(w);
+  if (w.scn && w.tick % 600 === 0) scenarioTick(w);
   marketTick(w);
   missionTick(w);
   detonate(w);
@@ -449,6 +454,7 @@ export function hashWorld(w: World): string {
   h = fnv1a(new Uint8Array(Int32Array.from([...w.works.flatMap((k) => [k.id, k.kind, k.node, k.done ? 1 : 0, Math.round(k.hp)]), -9, w.startDay, ...w.depots.flat(), -7, ...[...w.opened].sort((a, b) => a - b)]).buffer), h);
   if (w.blown.size) h = fnv1a(new Uint8Array(Int32Array.from([...w.blown].sort((a, b) => a - b)).buffer), h);
   for (const [o, book] of w.contacts) { const a: number[] = [o]; for (const c of book.values()) a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level, c.cat, c.kind, c.owner); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
+  if (w.scn) { const q = w.scn, a: number[] = [-7, q.mode, q.chapter, q.streakFrom, q.best, q.miles.length, q.chron.length, q.coach, q.peaceDays, Math.round(q.aggr * 100), q.provoked ? 1 : 0]; for (const k of Object.keys(q.k).sort()) a.push(q.k[k] as number); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.standing.size || w.attacksWhileAway || w.heldFire) { const a: number[] = [-8, w.attacksWhileAway ? 1 : 0, w.heldFire]; for (const [u, s] of [...w.standing].sort((x, y) => x[0] - y[0])) a.push(u, s.mode, s.node, s.r, s.i, s.out, ...s.pts); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   return hex(h);
 }
@@ -502,7 +508,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     env: Uint8Array.from(ids, (i) => envAt(w, i).cls), lift: Float32Array.from(ids, (i) => envAt(w, i).lift),
     str: Float32Array.from(ids, (i) => w.str[i] as number), mor: Float32Array.from(ids, (i) => w.mor[i] as number), dug: Float32Array.from(ids, (i) => dugIn(w, i)),
     reports: w.reports.filter((r) => viewer < 0 || r.owner === viewer || ((w.contacts.get(viewer)?.get(r.unit)?.level ?? 0) >= IDENTIFIED)).slice(-40).map((r) => ({ ...r, mods: { ...r.mods } })),
-    fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), ammo: Float32Array.from(ids, (i) => w.ammo[i] as number), parts: Float32Array.from(ids, (i) => w.parts[i] as number), cargo: Float32Array.from(ids, (i) => w.cargo[i] as number), fallback: Uint8Array.from(ids, (i) => w.fallback[i] as number), fellBack: Uint8Array.from(ids, (i) => w.fellBack[i] as number), emit: Uint8Array.from(ids, (i) => w.emit[i] as number), stand: Uint8Array.from(ids, (i) => w.standing.get(i)?.mode ?? 0), standNode: Int32Array.from(ids, (i) => w.standing.get(i)?.node ?? -1), standOut: Uint8Array.from(ids, (i) => w.standing.get(i)?.out ?? 0), standR: Uint8Array.from(ids, (i) => Math.round((w.standing.get(i)?.r ?? 0) / 1000)), attacksAway: w.attacksWhileAway, heldFire: w.heldFire, link: Uint8Array.from(ids, (i) => (w.link[i] ?? LINK_NOW)), waiting: Uint16Array.from(ids, (i) => w.outbox.get(i)?.size ?? 0), mods: Uint8Array.from({ length: n * 2 }, (_, k) => w.mods[(ids[k >> 1] as number) * 2 + (k & 1)] as number), load: Uint8Array.from(ids, (i) => w.load[i] as number), fitHours: Float32Array.from(ids, (i) => ((w.fitLeft[i] as number) * TICK_SECONDS) / 3600), fitSlot: Int8Array.from(ids, (i) => w.fitSlot[i] as number), fitMod: Uint8Array.from(ids, (i) => w.fitMod[i] as number), disabled: Float32Array.from({ length: n * 4 }, (_, k) => ((w.dis[(ids[k >> 2] as number) * 4 + (k & 3)] as number) * TICK_SECONDS) / 3600), work: Int32Array.from(ids, (i) => w.workEdge[i] as number), alt: Float32Array.from(ids, (i) => w.alt[i] as number),
+    fuel: Float32Array.from(ids, (i) => w.fuel[i] as number), sup: Float32Array.from(ids, (i) => w.sup[i] as number), ammo: Float32Array.from(ids, (i) => w.ammo[i] as number), parts: Float32Array.from(ids, (i) => w.parts[i] as number), cargo: Float32Array.from(ids, (i) => w.cargo[i] as number), fallback: Uint8Array.from(ids, (i) => w.fallback[i] as number), fellBack: Uint8Array.from(ids, (i) => w.fellBack[i] as number), emit: Uint8Array.from(ids, (i) => w.emit[i] as number), stand: Uint8Array.from(ids, (i) => w.standing.get(i)?.mode ?? 0), standNode: Int32Array.from(ids, (i) => w.standing.get(i)?.node ?? -1), standOut: Uint8Array.from(ids, (i) => w.standing.get(i)?.out ?? 0), standR: Uint8Array.from(ids, (i) => Math.round((w.standing.get(i)?.r ?? 0) / 1000)), attacksAway: w.attacksWhileAway, heldFire: w.heldFire, scn: scnView(w), link: Uint8Array.from(ids, (i) => (w.link[i] ?? LINK_NOW)), waiting: Uint16Array.from(ids, (i) => w.outbox.get(i)?.size ?? 0), mods: Uint8Array.from({ length: n * 2 }, (_, k) => w.mods[(ids[k >> 1] as number) * 2 + (k & 1)] as number), load: Uint8Array.from(ids, (i) => w.load[i] as number), fitHours: Float32Array.from(ids, (i) => ((w.fitLeft[i] as number) * TICK_SECONDS) / 3600), fitSlot: Int8Array.from(ids, (i) => w.fitSlot[i] as number), fitMod: Uint8Array.from(ids, (i) => w.fitMod[i] as number), disabled: Float32Array.from({ length: n * 4 }, (_, k) => ((w.dis[(ids[k >> 2] as number) * 4 + (k & 3)] as number) * TICK_SECONDS) / 3600), work: Int32Array.from(ids, (i) => w.workEdge[i] as number), alt: Float32Array.from(ids, (i) => w.alt[i] as number),
     depots: w.depots.filter((d) => viewer < 0 || d[0] === viewer).map((d) => d[1]), depotStock: w.depots.flatMap((d, i) => (viewer < 0 || d[0] === viewer ? (w.depotStock[i] as number[]).map((v) => Math.round(v)) : [])), closed: [...w.closedNow].filter((e) => !w.opened.has(e)).sort((a, b) => a - b), day: dayOfYear(w),
     places: placesView(w, viewer < 0 ? 0 : viewer), funds: w.funds.get(viewer < 0 ? 0 : viewer) ?? 0,
     market: [...w.market],

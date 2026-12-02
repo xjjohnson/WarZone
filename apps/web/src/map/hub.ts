@@ -1,9 +1,9 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
-import { KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, type Snapshot } from '@frontline/sim';
+import { KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
 
-export type HubTab = 'nations' | 'intel' | 'money' | 'build' | 'market';
-export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market']];
+export type HubTab = 'nations' | 'intel' | 'money' | 'build' | 'market' | 'story';
+export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['story', 'Story']];
 export interface HubCtx { s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number }
 
 export const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
@@ -19,6 +19,9 @@ const hrs = (ticks: number, hour: number): string => (ticks / hour).toFixed(1) +
 const ago = (ticks: number, hour: number): string => { const m = Math.round((ticks / hour) * 60); return m < 1 ? 'just now' : m < 120 ? `${m} min ago` : `${(m / 60).toFixed(1)} h ago`; };
 
 export function nationName(s: Snapshot, n: number, states: string[]): string {
+  // a scenario game names each nation after the states it started with
+  const homes = s.scn?.homes.find((h) => h[0] === n)?.[1];
+  if (homes && n > 0) return homes.map((i) => states[i] ?? '?').join(' & ');
   const held = s.holders.filter((h) => h[1] === n).map((h) => states[h[0]] ?? '?');
   return (n === 1 ? 'Enemy' : 'Nation ' + n) + (held.length ? ' (' + held.slice(0, 2).join(', ') + (held.length > 2 ? ` +${held.length - 2}` : '') + ')' : '');
 }
@@ -75,6 +78,7 @@ export function nationView(c: HubCtx, n: number): string {
     h += meter(it.meter, 100, `Intent ${it.meter} of 100, ${STEP_TXT[step]}`, step) + `<p class="big"><b>${STEP_TXT[step]}</b> · intent ${it.meter} / 100</p>` + ladder(step);
     const reasons = it.reasons.length ? `It ${it.reasons.map((r) => DRIVE_TXT[r]).join('; ')}.` : 'No single driver stands out.';
     h += why(STEP_TXT[step] as string, `${STEP_WHY[step]} ${reasons} ${esc(capLine(s, n))}.`);
+    if (s.scn?.provoked && step === 0 && !s.scn.prov.includes(n)) h += `<p class="muted"><b>Calm: not provoked.</b> In the Peaceful sandbox a neighbour acts against you only if you attack it, break a treaty with it, take its places, send troops onto its land, are caught spying on it, or grow into a great power.</p>`;
     if (it.ultimatum === 1) h += `<div class="alert"><b>Ultimatum:</b> pay ${money(it.demand)} within ${hrs(it.left, c.hour)}.<div class="row"><button class="btn" data-ult="${n}:1">Pay ${money(it.demand)}</button><button class="btn ghost" data-ult="${n}:0">Refuse</button></div>${why('Paying or refusing', 'Paying avoids the war for now but shows weakness. Refusing keeps your pride and lets the ladder go on to a border incident unless your visible strength makes it back down.')}</div>`;
   } else h += empty('You have no intelligence on this nation. Put a radar or scouts near its border, or plant a spy.');
   // opinion
@@ -204,6 +208,36 @@ export function hubHtml(c: HubCtx, tab: HubTab, nation = -1, place = -1): string
     case 'intel': return intelTab(c);
     case 'money': return moneyTab(c);
     case 'build': return place >= 0 ? placeView(c, place) : buildTab(c);
+    case 'story': return storyTab(c);
     default: return marketTab(c);
   }
+}
+
+// ---------- Story: chapter, milestones and the Chronicle (design 15, Phase 6.3) ----------
+const dayOf = (tick: number): number => Math.floor(tick / 14400) + 1;
+export function storyTab(c: HubCtx): string {
+  const v = c.s.scn;
+  if (!v) return `<h3>Sandbox</h3>${empty('This game has no chapter, so there are no milestones or Chronicle. Start a new game from the Away mode card to pick a chapter and a mode.')}`;
+  const ch = CHAPTERS[v.chapter], mode = GAME_MODES[v.mode];
+  const badge = [mode?.name ?? 'Sandbox', v.custom ? 'Custom' : '', v.tuned ? 'Tuned' : (mode?.mark ?? '')].filter(Boolean).map((t) => `<span class="chip">${esc(t)}</span>`).join(' ');
+  let h = `<h3>${esc(ch?.name ?? 'No chapter')}</h3><p>${badge}</p>`;
+  if (ch) h += `<p class="muted">${esc(ch.briefing)}</p>`;
+  const left = v.peaceLeft / c.hour / 24;
+  h += `<p class="big">${left > 0 ? `<b>Opening peace:</b> ${left < 1 ? 'under a day' : `${Math.ceil(left)} game days`} left. No neighbour may declare war${v.coach >= 0 ? ' (one neighbour may still posture, to test you)' : ''}.` : '<b>Opening peace is over.</b>'}</p>`;
+  h += why('Opening peace', `You start safe at home for ${v.peaceDays} game days. Neighbours still build up and watch you, but they cannot go to war. ${v.coach >= 0 ? `In the Guided start one neighbour (${esc(nationName(c.s, v.coach, c.states))}) is allowed to climb to Mobilizing so you can practise showing strength and watching its Intent fall. ` : ''}${v.provoked ? 'In this mode a neighbour that you have not provoked stays calm after the peace as well. ' : ''}`);
+  if (v.tuned) h += `<p class="alert"><b>Tuned game.</b> Milestones do not count here.</p>`;
+  if (ch && !v.tuned) {
+    const goal = v.miles.find((m) => m[0] === ch.goal.id), done = goal && goal[1] >= 0;
+    h += `<h4>Main goal</h4><p class="big"><b>${esc(ch.goal.name)}</b>${done ? ' · reached on day ' + dayOf(goal[1]) + ' (play goes on)' : ''}</p>`
+      + (goal ? meter(goal[2], goal[3], `${ch.goal.name}: ${goal[2]} of ${goal[3]} ${ch.goal.unit}`, 1) + `<p class="muted">${goal[2]} / ${goal[3]} ${ch.goal.unit}</p>` : '') + why('Main goal', esc(ch.goal.why) + ' It is a signpost, never a finish line.');
+    h += `<h4>Milestones</h4><div class="list">` + ch.milestones.map((m) => {
+      const r = v.miles.find((x) => x[0] === m.id), got = r && r[1] >= 0;
+      return `<div class="lrow"><b>${got ? '✓ ' : ''}${esc(m.name)}</b>${r ? meter(r[2], r[3], `${m.name}: ${r[2]} of ${r[3]} ${m.unit}`, got ? 1 : 0) : ''}<span>${got ? 'day ' + dayOf(r[1]) : `${r?.[2] ?? 0} / ${r?.[3] ?? m.need} ${m.unit}`} · ${esc(m.group)}</span><span class="muted">${esc(m.why)}</span></div>`;
+    }).join('') + '</div>';
+    h += `<p class="muted">Peace streak: ${v.streak} days (best ${v.best}). A war or a lost place restarts it.</p>`;
+  }
+  const nm = (n: number): string => nationName(c.s, n, c.states), sn = (i: number): string => c.states[i] ?? '?';
+  h += `<h4>Chronicle (${v.chron.length})</h4><div class="row"><button class="btn" data-h="chron:copy">Copy as text</button><button class="btn ghost" data-h="chron:save">Save as file</button></div><div class="list">`
+    + [...v.chron].reverse().slice(0, 60).map((e) => `<div class="lrow"><span>Day ${dayOf(e[0])}</span><b>${esc(chronicleLine(e, nm, sn, c.placeName, v.chapter))}</b></div>`).join('') + '</div>' + why('The Chronicle', 'A readable timeline of your game: firsts, deterrence, treaties, wars, places won or lost and milestones. It is yours to share as plain text.');
+  return h;
 }
