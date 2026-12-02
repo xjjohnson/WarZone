@@ -543,6 +543,8 @@ No premium currency and no purchases with real money.
 
 **Pack note (2026-12-02).** mappack-9 keeps only whole military bases (gates and ranges are filtered out); Fort Cavazos should now appear as one base.
 
+**Built in 4.3 (defaults).** `market.ts`: depot stock (Fuel, Ammo, Parts, Rations) is bought and sold for money at a depot you hold. The price index of each stock falls by a factor of e for every 800 points sold and rises the same way when bought (clamped 0.3 to 3, drifting back 3 % an hour), with a 10 % fee; base prices are $0.2M, 0.3M, 0.4M and 0.12M a point. The tax rate and its effect on local opinion were built in 4.1. `missions.ts`: up to three missions per nation (hold more places, field more units, raise structure levels, finish research), progress measured against a base taken when offered, rewards are money only (15, 10, 25 and 40 $M per step), a new one an hour after one is finished, Skip pauses for two hours. Not yet: trade pacts and routes between nations (they arrive with diplomacy in Phase 5), sanctions, selling to other nations.
+
 ### 11.4 Production
 
 Units are built at cities that have the right structure. A production order consumes Industry points over time plus money, manpower and materiel up front. Units can be upgraded in place (refit) at a discount. Cities under siege cannot produce.
