@@ -60,6 +60,7 @@ export const KINDS = [
   { name: 'Towed howitzer', kmh: 25, sight: 2000, cat: 'armour', decoy: false, rangeKm: 300 },
   { name: 'MANPADS team', kmh: 5, sight: 3000, cat: 'infantry', decoy: false, rangeKm: Infinity },
   { name: 'Mobile AA gun', kmh: 45, sight: 5000, cat: 'defence', decoy: false, rangeKm: 300 },
+  { name: 'Mobile radar', kmh: 40, sight: 50000, cat: 'defence', decoy: false, rangeKm: 400 },
 ] as const;
 export const CATS = ['logistics', 'armour', 'infantry', 'recon', 'air', 'defence', 'naval', 'missile'] as const;
 
@@ -79,7 +80,7 @@ export const isShip = (kind: number): boolean => kind >= PATROL_BOAT && kind <= 
 export const PORT_REACH_M = 20000;
 
 /** Aircraft (design 2.4): they fly straight lines at the altitude they were ordered to (metres above sea level) and never use roads. */
-export const MISSILE = 13, GROUND_RADAR = 14, AWACS = 15;
+export const MISSILE = 13, GROUND_RADAR = 14, AWACS = 15, MOBILE_RADAR = 27;
 export const TRANSPORT_HELI = 6, FIGHTER = 7, BOMBER = 8, SAM = 9, TRANSPORT_AIR = 16;
 export const AIR: Record<number, { ceilingM: number; hoverM: number }> = {
   [TRANSPORT_HELI]: { ceilingM: 4500, hoverM: 2800 }, // cannot lift off or land above the hover ceiling, thin air

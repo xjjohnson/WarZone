@@ -1,4 +1,4 @@
-import { KINDS, CATS, AIR_RADAR, AWACS, GROUND_RADAR, isAir } from './nav.js';
+import { KINDS, CATS, AIR_RADAR, AWACS, GROUND_RADAR, MOBILE_RADAR, isAir } from './nav.js';
 import type { World } from './world.js';
 import { envAt } from './env.js';
 import { STEALTH, SIZE, stealthReach, awarenessTick } from './awareness.js';
@@ -51,6 +51,8 @@ export const levelAt = (d: number, range: number, r: Resolution): number => (d <
 export const AWACS_MOVER_SHARE = 0.2, AWACS_MIN_SIZE = 3;
 /** A ground radar also sees the surface, at this share of its range (the same as a radar post). */
 export const SURFACE_SHARE_UNIT = 0.35;
+/** A deployed mobile radar sees the surface at this share of its range (20 km of 50). */
+export const SURFACE_SHARE_MOBILE = 0.4;
 
 /** Sensing runs every SENSE_EVERY ticks (30 game seconds). */
 export const SENSE_EVERY = 5;
@@ -91,7 +93,7 @@ export function sense(w: World): void {
     if (!ok || ok.sight <= 0 || (w.str[o] as number) <= 0 || (w.carrier[o] as number) >= 0) continue;
     const ox = w.x[o] as number, oy = w.y[o] as number, owner = w.owner[o] as number;
     const cx = Math.floor(ox / CELL), cy = Math.floor(oy / CELL);
-    const lift = envAt(w, o).lift, sight = sightOf(w, o), reach = Math.ceil((sight * lift) / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number) && w.kind[o] !== AWACS && w.kind[o] !== GROUND_RADAR, movers = w.kind[o] === AWACS, res = resolutionOf(w.kind[o] as number), surface = w.kind[o] === GROUND_RADAR;
+    const lift = envAt(w, o).lift, sight = sightOf(w, o), reach = Math.ceil((sight * lift) / CELL), airOnly = AIR_RADAR.has(w.kind[o] as number) && w.kind[o] !== AWACS && w.kind[o] !== GROUND_RADAR, movers = w.kind[o] === AWACS, res = resolutionOf(w.kind[o] as number), surface = w.kind[o] === GROUND_RADAR || w.kind[o] === MOBILE_RADAR;
     for (let gx = -reach; gx <= reach; gx++) for (let gy = -reach; gy <= reach; gy++) for (const t of grid.get(key(cx + gx, cy + gy)) ?? []) {
       const to = w.owner[t] as number;
       if (to === owner || (w.str[t] as number) <= 0 || (w.carrier[t] as number) >= 0) continue; // units aboard a transport are hidden inside it
@@ -102,7 +104,7 @@ export function sense(w: World): void {
       const tn0 = w.node[t] as number, hide = !w.routes[t] && tn0 >= 0 && w.nav?.rugged ? 1 - CANYON_HIDE * w.nav.rugged(tn0) : 1;
       // a stealth unit is found only by a detector close by (design 6.1a), whatever the observer's sight
       const stealth = STEALTH.has(w.kind[t] as number), sig = (w.routes[t] || isAir(w.kind[t] as number) ? 1 : STILL_SIGNATURE) * hide * signatureOf(w, t);
-      const range = stealth ? Math.min(stealthReach(w.kind[o] as number, w.kind[t] as number) * sonarMul(w, o, t), sight * lift) : sight * sig * lift * (gmti ? AWACS_MOVER_SHARE : surface && !isAir(w.kind[t] as number) ? SURFACE_SHARE_UNIT : 1), d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
+      const range = stealth ? Math.min(stealthReach(w.kind[o] as number, w.kind[t] as number) * sonarMul(w, o, t), sight * lift) : sight * sig * lift * (gmti ? AWACS_MOVER_SHARE : surface && !isAir(w.kind[t] as number) ? (w.kind[o] === MOBILE_RADAR ? SURFACE_SHARE_MOBILE : SURFACE_SHARE_UNIT) : 1), d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
       if (d > range) continue;
       // a sensor standing on a site with a horizon table cannot see over a ridge (design 6.3)
       if (w.nav?.los && w.nav.nodeElev && d > 1000) {

@@ -256,3 +256,9 @@ Coordination: the vehicle and building reference list thread should list the Mob
 5. **Night and weather:** later.
 
 Vehicle answers that touch this doc: ships may strike land in range; the vehicle chart is being reviewed by Justin.
+
+
+## 13. Build status
+
+- **S1 (built)**: contact tracks, tap-for-details card. **S2 (built)**: resolution shares per sensor family, AWACS rules.
+- **S3 (built, 2026-12-02)**: Mobile radar is kind 27 beside the fixed Ground radar. Deployed state comes from standing still (`still` ticks): 15 game minutes (`DEPLOY_TICKS` 150) before the radar is on; any move order packs it at once (simpler than the 10 minute pack in section 6; a timed pack can follow). Packed or deploying it sees only by eye (5 km) and radiates nothing. Deployed: 50 km for aircraft, 40 percent of that (20 km) on the ground. Unlocked by Air defence research, builds at a Motor pool level 2, takes the Long-range antenna slot. Unit card says Setting up or Deployed.

@@ -222,6 +222,8 @@ export interface Snapshot {
   ammo: Float32Array; parts: Float32Array; cargo: Float32Array; fallback: Uint8Array; fellBack: Uint8Array;
   /** Per unit: emission posture, link state at the last sweep (LINK_NAMES) and how many contacts it holds that have not reached the nation yet. */
   emit: Uint8Array; link: Uint8Array; waiting: Uint16Array;
+  /** Per unit: game minutes until a mobile radar is deployed (0 deployed, -1 not a mobile radar). */
+  deploy: Float32Array;
   /** Standing posture per unit (0 Free, 1 Hold, 2 Defend, 3 Patrol), its post node (-1 none) and 1 while a defender is out of its post. */
   stand: Uint8Array; standNode: Int32Array; standOut: Uint8Array; /** Defend sector radius in kilometres (0 for other postures). */ standR: Uint8Array;
   /** Away mode: whether computer nations may attack while you are away, and how many attacks were held back since the game began. */

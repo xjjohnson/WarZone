@@ -11,7 +11,7 @@ import { takeCommand, orderSquad, setPosts, commitReserve, relocate, relocateWhy
 import { RECRUIT_COST_M, spiesTick, spyView, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
-import { NORMAL, LINK_NOW, sightOf, type Pending } from './comms.js';
+import { NORMAL, LINK_NOW, sightOf, deployLeft, type Pending } from './comms.js';
 import { repairTick, isOut, MOBILITY } from './systems.js';
 import { modulesTick, startFit, startLoadout, loadoutWhy, has, speedMul, offroadMul, burnMul, BRIDGING } from './modules.js';
 import { nearAirfield } from './transport.js';
@@ -531,6 +531,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     market: [...w.market],
     missions: (w.missions.get(viewer < 0 ? 0 : viewer)?.list ?? []).map((x) => ({ kind: x.kind, have: Math.max(0, measure(w, viewer < 0 ? 0 : viewer, x.kind) - x.base), need: x.need, reward: x.reward })),
     spies: spyView(w, viewer < 0 ? 0 : viewer), assaults: assaultsView(w, viewer < 0 ? 0 : viewer), capLost: w.shock.get(viewer < 0 ? 0 : viewer) ?? -1, industry: industryView(w, viewer < 0 ? 0 : viewer), eyes: eyesOf(w).filter((e) => e.owner === (viewer < 0 ? 0 : viewer)).flatMap((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.bubble), Math.round(e.radar), e.work ? -1 : e.node, e.work ? 0 : e.radar === 0 && w.places.get(e.node)?.owner !== e.owner ? 1 : 0, Math.round(e.f * 100)]), heard: viewer < 0 ? [] : heardPosts(w, viewer), counties: countyView(w, viewer < 0 ? 0 : viewer), forms: [...w.forms.values()].filter((f) => f.owner === (viewer < 0 ? 0 : viewer)).sort((a, b) => a.id - b.id).map((f) => ({ id: f.id, ech: f.ech, ord: f.ord, at: f.at, name: f.name, units: [...f.units], subs: [...f.subs], parent: f.parent, left: Math.max(0, f.ready - w.tick), mixed: f.mixed, pend: f.pend?.length ? 1 : 0 })), works: worksView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
+    deploy: Float32Array.from(ids, (i) => { const d = deployLeft(w, i); return d < 0 ? -1 : (d * TICK_SECONDS) / 60; }),
     ready: Uint8Array.from(ids, (i) => w.ready[i] as number), wake: Float32Array.from(ids, (i) => ((w.wake[i] as number) * TICK_SECONDS) / 3600), ledger: ledgerOf(w, viewer < 0 ? 0 : viewer), taxRate: w.taxRate.get(viewer < 0 ? 0 : viewer) ?? 1, broke: w.broke.get(viewer < 0 ? 0 : viewer) ?? 0,
     holders: [...w.held].sort((a, b) => a[0] - b[0]).flatMap(([n, s]) => [...s].sort((a, b) => a - b).map((st) => [st, n] as [number, number])),
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),
