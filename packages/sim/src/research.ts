@@ -10,7 +10,7 @@ export interface Tech {
   /** Unit kinds it unlocks. */
   unlocks?: number[];
   /** Bonus keys: fuel, speed, sight, build and upkeep are multipliers, tax is a multiplier on income. */
-  fx?: Partial<Record<'fuel' | 'speed' | 'sight' | 'build' | 'upkeep' | 'tax' | 'radar', number>>;
+  fx?: Partial<Record<'fuel' | 'speed' | 'sight' | 'build' | 'upkeep' | 'tax' | 'radar' | 'resolve', number>>;
   why: string;
 }
 // unit kinds (nav.ts KINDS): 8 bomber, 9 SAM, 11 destroyer, 12 submarine, 13 cruise missile, 14 ground radar, 15 AWACS, 16 transport aircraft, 17 special forces, 21 EW team
@@ -32,6 +32,10 @@ export const TECHS: Tech[] = [
   { name: 'Signals intelligence', branch: 4, tier: 3, cost: 150, req: 13, fx: { sight: 1.1 }, why: 'Every unit sees 10 % farther.' },
   { name: 'Phased-array radar', branch: 3, tier: 3, cost: 150, req: 8, fx: { radar: 1.2 }, why: 'Every radar (posts, ground radar, SAM, AWACS) reaches 20 % farther, and radar posts can reach level 3.' },
   { name: 'Over-the-horizon radar', branch: 3, tier: 4, cost: 300, req: 15, fx: { radar: 1.25 }, why: 'Every radar reaches another 25 % farther. Louder too: enemy receivers hear it from as far as it sees.' },
+  { name: 'Signal processing', branch: 3, tier: 3, cost: 150, req: 15, fx: { resolve: 1.15 }, why: 'Every radar tells category and exact type from 15 % farther out (a share of its range, so it stacks with range upgrades).' },
+  { name: 'Wide-area surveillance radar', branch: 3, tier: 4, cost: 400, req: 16, fx: { radar: 1.5 }, why: 'Every radar reaches another 50 % farther. Ground radar and radar post level 3 reach about 180 km. Louder: enemy receivers hear it.' },
+  { name: 'Target recognition', branch: 3, tier: 4, cost: 300, req: 17, fx: { resolve: 1.2 }, why: 'Radars identify exact types another 20 % farther out. Never goes past 90 % for a category or 60 % for the exact type.' },
+  { name: 'Strategic early warning', branch: 3, tier: 5, cost: 600, req: 18, fx: { radar: 1.4 }, why: 'Every radar reaches another 40 % farther: ground radar and post level 3 about 250 km. Airborne radars stop at 500 km.' },
 ];
 /** Tech index that lets a radar post reach level 3. */
 export const PHASED_ARRAY = 15;
@@ -45,7 +49,7 @@ export const CORE_RP = 1.5, LAB_RP = 2, LAB = 7;
 const UNI_RP = 6;
 
 const fxCache = new WeakMap<Research, Record<string, number>>();
-export function fxOf(w: World, owner: number, key: 'fuel' | 'speed' | 'sight' | 'build' | 'upkeep' | 'tax' | 'radar'): number {
+export function fxOf(w: World, owner: number, key: 'fuel' | 'speed' | 'sight' | 'build' | 'upkeep' | 'tax' | 'radar' | 'resolve'): number {
   const r = w.research.get(owner); if (!r || !r.done.length) return 1;
   let m = fxCache.get(r);
   if (!m || (m as { n?: number }).n !== r.done.length) {
