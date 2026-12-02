@@ -24,7 +24,7 @@ export const PAIR_TRAIN = 0.9, PAIR_REBUILD = 1.25;
 export function sizeOf(p: Place): number {
   if (!p.cmp) return 0;
   const lvl = p.b?.[COMMAND_I] ?? 0;
-  return p.cap ? Math.min(24, 12 + 3 * lvl) : p.cmp === 2 ? Math.min(20, 12 + 2 * lvl) : Math.min(18, 10 + 2 * lvl);
+  return p.cap ? Math.min(32, 12 + 4 * lvl) : p.cmp === 2 ? Math.min(20, 12 + 2 * lvl) : Math.min(18, 10 + 2 * lvl);
 }
 export const gateOf = (p: Place): [number, number] => { const n = sizeOf(p); return [n >> 1, n - 1]; };
 /** How many placed instances a structure level count stands for. */

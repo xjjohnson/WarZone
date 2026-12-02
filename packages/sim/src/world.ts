@@ -5,7 +5,7 @@ import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNea
 import type { Place } from './places.js';
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
-import { claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
+import { promote, claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
 import { setPosts, commitReserve, relocate, relocateWhy, assaultsView, garrisonOf, garrisonMax } from './assault.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
@@ -17,7 +17,8 @@ import { nearAirfield } from './transport.js';
 import { productionTick, STRUCTURES, buildWhy, trainWhy, startBuild, queueUnit, cancelUnit } from './production.js';
 import { missionTick, skipMission, measure, type Missions } from './missions.js';
 import { marketTick, tradeWhy, trade, newIndex } from './market.js';
-import { eyesOf, heardPosts, placeFactor } from './vision.js';
+import { type FieldWork, worksTick, workWhy, startWork, cancelWork } from './fieldworks.js';
+import { eyesOf, heardPosts, SURFACE_SHARE } from './vision.js';
 import { researchTick, researchWhy, startResearch, researchRate, fxOf, type Research } from './research.js';
 import { economyTick, dormant, readinessWhy, setReadiness, ledgerOf, READY_BURN, TAX_RATES } from './economy.js';
 import { envAt } from './env.js';
@@ -124,6 +125,8 @@ export interface World {
   reports: BattleEvent[];
   /** Spies (design 6.3): agents, nation Counterintel, caught-agent incidents and the next agent id. Saved. */
   agents: Agent[]; counterintel: Map<number, number>; incidents: Incident[]; nextAgent: number;
+  /** Field works built by engineers (fieldworks.ts) and the next id. */
+  works: FieldWork[]; nextWork: number;
   /** Computer-run nations (design 12.2, Phase 5): archetype and personality weights. Saved. Derived: what each concluded about the others at its last think. */
   nations: Map<number, AiNation>; assessed: Map<number, Map<number, Assessment>>;
   /** Escalation ladder per (nation, target) pair, the news feed, the deterrence ledger, wars (pair key to start tick) and the tick the opening peace ends (design 12.5, 12.7). Saved. */
@@ -140,7 +143,7 @@ export function createWorld(seed: number): World {
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
     routes: new Array<{ nodes: number[]; edges: number[] } | null>(CAP).fill(null), blocked: new Uint8Array(CAP), blown: new Set(), nav: null, contacts: new Map(),
     alt: new Float32Array(CAP), str: new Float32Array(CAP).fill(100), mor: new Float32Array(CAP).fill(100), still: new Int32Array(CAP), xc: new Uint8Array(CAP), held: new Map(), rep: new Map(), funds: new Map(), research: new Map(), market: newIndex(), missions: new Map(), ready: new Uint8Array(CAP).fill(1), wake: new Int32Array(CAP), taxRate: new Map(), broke: new Map(), carrier: new Int32Array(CAP).fill(-1), busy: new Int32Array(CAP), unloading: new Uint8Array(CAP), fuel: new Float32Array(CAP).fill(100), sup: new Float32Array(CAP).fill(100), ammo: new Float32Array(CAP).fill(100), parts: new Float32Array(CAP).fill(100), cargo: new Float32Array(CAP), fallback: new Uint8Array(CAP).fill(FALLBACK_DEFAULT), fellBack: new Uint8Array(CAP), depotStock: [], reach: [], dis: new Int32Array(CAP * 4), mods: new Uint8Array(CAP * 2), load: new Uint8Array(CAP), fitLeft: new Int32Array(CAP), fitSlot: new Int8Array(CAP), fitMod: new Uint8Array(CAP), closedOnly: new Set(), emit: new Uint8Array(CAP).fill(NORMAL), pending: [], outbox: new Map(), link: new Uint8Array(0), workEdge: new Int32Array(CAP).fill(-1), workLeft: new Int32Array(CAP),
-    depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(), reports: [], agents: [], counterintel: new Map(), incidents: [], nextAgent: 1,
+    depots: [], opened: new Set(), startDay: 335, closedNow: new Set(), blockedAll: new Set(), dayKey: -1, supply: new Map(), supplyDirty: true, seaPath: new Map(), places: new Map(), reports: [], agents: [], counterintel: new Map(), incidents: [], nextAgent: 1, works: [], nextWork: 1,
   };
 }
 
@@ -312,6 +315,12 @@ export function step(w: World): void {
       w.tx[u] = w.nav.nodeX[j] as number; w.ty[u] = w.nav.nodeY[j] as number; w.dest[u] = c.node;
     } else if (c.type === 'blow' && w.nav && c.edge >= 0 && c.edge < w.nav.edgeA.length) {
       w.blown.add(c.edge); rebuildBlocked(w);
+    } else if (c.type === 'fieldwork') {
+      if (!workWhy(w, c.owner, c.unit, c.kind, c.node)) { startWork(w, c.owner, c.unit, c.kind, c.node); w.queue.push({ type: 'moveTo', unit: c.unit, node: c.node }); }
+    } else if (c.type === 'promote') {
+      promote(w, c.owner, c.node);
+    } else if (c.type === 'cancelWork') {
+      cancelWork(w, c.owner, c.id);
     } else if (c.type === 'depot' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.depots.some((d) => d[0] === c.owner && d[1] === c.node)) {
       w.depots.push([c.owner, c.node]); w.depotStock.push([DEPOT_START, DEPOT_START, DEPOT_START, DEPOT_START]); w.supplyDirty = true;
     } else if (c.type === 'work' && w.nav && c.unit >= 0 && c.unit < w.count && w.kind[c.unit] === ENGINEER && (w.node[c.unit] as number) >= 0 && c.edge >= 0 && c.edge < w.nav.edgeA.length && (w.blown.has(c.edge) || w.blockedAll.has(c.edge))) {
@@ -359,6 +368,7 @@ export function step(w: World): void {
   marketTick(w);
   missionTick(w);
   detonate(w);
+  worksTick(w);
   spiesTick(w);
   if (w.tick % ENGAGE_EVERY === 0) engage(w);
   transportTick(w, nearestNode);
@@ -413,7 +423,7 @@ export function hashWorld(w: World): string {
   { const a: number[] = [w.nextAgent]; for (const g of w.agents) a.push(g.id, g.owner, g.target, g.node, g.cover, (MODE_INDEX[g.mode] ?? 0)); for (const [n, v] of [...w.counterintel].sort((x, y) => x[0] - y[0])) a.push(-n - 1, v); a.push(w.incidents.length); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   { const a: number[] = [-9]; for (const [n, s] of [...w.held].sort((x, y) => x[0] - y[0])) a.push(n, ...[...s].sort((x, y) => x - y), -1); for (const [n, m] of [...w.rep].sort((x, y) => x[0] - y[0])) for (const [s, v] of [...m].sort((x, y) => x[0] - y[0])) a.push(n, s, v); if (a.length > 1) h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.ready.subarray(0, w.count).some((v) => v !== 1) || w.taxRate.size || w.broke.size) { h = fnv1a(Uint8Array.from(w.ready.subarray(0, w.count)), h); h = fnv1a(new Uint8Array(w.wake.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(Int32Array.from([...[...w.taxRate].sort((a, b) => a[0] - b[0])].flatMap(([o, r]) => [o, Math.round(r * 100)]).concat(-5, ...[...w.broke].sort((a, b) => a[0] - b[0]).flat())).buffer), h); }
-  h = fnv1a(new Uint8Array(Int32Array.from([w.startDay, ...w.depots.flat(), -7, ...[...w.opened].sort((a, b) => a - b)]).buffer), h);
+  h = fnv1a(new Uint8Array(Int32Array.from([...w.works.flatMap((k) => [k.id, k.kind, k.node, k.done ? 1 : 0, Math.round(k.hp)]), -9, w.startDay, ...w.depots.flat(), -7, ...[...w.opened].sort((a, b) => a - b)]).buffer), h);
   if (w.blown.size) h = fnv1a(new Uint8Array(Int32Array.from([...w.blown].sort((a, b) => a - b)).buffer), h);
   for (const [o, book] of w.contacts) { const a: number[] = [o]; for (const c of book.values()) a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level, c.cat, c.kind, c.owner); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   return hex(h);
@@ -436,6 +446,16 @@ function industryView(w: World, me: number): Industry[] {
     if (p.owner !== me || !(p.b || p.bq || p.q || p.cmp)) continue;
     out.push({ node: n, gar: Math.round(garrisonOf(p) * 10) / 10, garMax: garrisonMax(p), integrity: Math.round(p.integrity), cmp: p.cmp ?? 0, cap: p.cap === me + 1 ? 1 : 0, levels: Array.from({ length: STRUCTURES.length }, (_, k) => p.b?.[k] ?? 0), size: sizeOf(p), lay: (p.lay ?? []).map((i: Item) => [i.s, i.x, i.y, Math.round(i.hp), Math.round((i.st ?? 0) * 10) / 10] as [number, number, number, number, number]), site: p.bq?.x !== undefined ? [p.bq.s, p.bq.x, p.bq.y as number] : null, building: p.bq ? [p.bq.s, (p.bq.left * TICK_SECONDS) / 3600] : null,
       queues: Object.keys(p.q ?? {}).map(Number).sort((a, b) => a - b).map((k) => [k, ((p.q as Record<number, { kind: number; left: number }[]>)[k] as { kind: number; left: number }[]).map((j) => [j.kind, (j.left * TICK_SECONDS) / 3600] as [number, number])] as [number, [number, number][]]) });
+  }
+  return out;
+}
+/** Field works the viewer can see: its own, and enemy ones inside its eyes or radar (an active radar site is also heard by receivers). */
+function worksView(w: World, me: number): number[] {
+  if (!w.works.length) return [];
+  const mine = eyesOf(w).filter((e) => e.owner === me), out: number[] = [];
+  for (const k of w.works) {
+    if (k.owner !== me && !(k.done && mine.some((e) => Math.hypot(e.x - k.x, e.y - k.y) <= Math.max(e.bubble, e.radar * SURFACE_SHARE)))) continue;
+    out.push(k.id, k.owner, k.kind, Math.round(k.x), Math.round(k.y), k.done ? 1 : 0, Math.round(k.hp), Math.round(((k.left * TICK_SECONDS) / 3600) * 10));
   }
   return out;
 }
@@ -463,7 +483,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     places: placesView(w, viewer < 0 ? 0 : viewer), funds: w.funds.get(viewer < 0 ? 0 : viewer) ?? 0,
     market: [...w.market],
     missions: (w.missions.get(viewer < 0 ? 0 : viewer)?.list ?? []).map((x) => ({ kind: x.kind, have: Math.max(0, measure(w, viewer < 0 ? 0 : viewer, x.kind) - x.base), need: x.need, reward: x.reward })),
-    assaults: assaultsView(w, viewer < 0 ? 0 : viewer), capLost: w.shock.get(viewer < 0 ? 0 : viewer) ?? -1, industry: industryView(w, viewer < 0 ? 0 : viewer), eyes: eyesOf(w).filter((e) => e.owner === (viewer < 0 ? 0 : viewer)).flatMap((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.bubble), Math.round(e.radar), e.node, e.radar === 0 && w.places.get(e.node)?.owner !== e.owner ? 1 : 0, Math.round(placeFactor(w, e.node).f * 100)]), heard: viewer < 0 ? [] : heardPosts(w, viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
+    assaults: assaultsView(w, viewer < 0 ? 0 : viewer), capLost: w.shock.get(viewer < 0 ? 0 : viewer) ?? -1, industry: industryView(w, viewer < 0 ? 0 : viewer), eyes: eyesOf(w).filter((e) => e.owner === (viewer < 0 ? 0 : viewer)).flatMap((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.bubble), Math.round(e.radar), e.work ? -1 : e.node, e.work ? 0 : e.radar === 0 && w.places.get(e.node)?.owner !== e.owner ? 1 : 0, Math.round(e.f * 100)]), heard: viewer < 0 ? [] : heardPosts(w, viewer), works: worksView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
     ready: Uint8Array.from(ids, (i) => w.ready[i] as number), wake: Float32Array.from(ids, (i) => ((w.wake[i] as number) * TICK_SECONDS) / 3600), ledger: ledgerOf(w, viewer < 0 ? 0 : viewer), taxRate: w.taxRate.get(viewer < 0 ? 0 : viewer) ?? 1, broke: w.broke.get(viewer < 0 ? 0 : viewer) ?? 0,
     holders: [...w.held].sort((a, b) => a[0] - b[0]).flatMap(([n, s]) => [...s].sort((a, b) => a - b).map((st) => [st, n] as [number, number])),
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),

@@ -5,6 +5,7 @@ import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER } from './nav.js';
 import type { World } from './world.js';
 import type { Contact } from './sense.js';
 import { fxOf } from './research.js';
+import { workSenses } from './fieldworks.js';
 import { READY_SIGNATURE } from './economy.js';
 import { isOut, SENSORS, COMMS, BLIND_M } from './systems.js';
 import { has, sightMul, sigMul, JAMMER, RELAY_KIT, DECOY_EMITTER, MODULE_JAM_M, MODULE_RELAY_M, DECOY_EMIT_M } from './modules.js';
@@ -73,6 +74,7 @@ function nets(w: World): Map<number, Net> {
     else if (k === AWACS) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, AWACS_LINK_M, LINK_NOW]);
     else if (has(w, i, RELAY_KIT)) get(w.owner[i] as number).units.push([w.x[i] as number, w.y[i] as number, MODULE_RELAY_M, LINK_RELAY]);
   }
+  for (const k of workSenses(w)) if (k.relay > 0) get(k.owner).units.push([k.x, k.y, k.relay, LINK_RELAY]);
   if (w.nav) for (const [node, p] of w.places) {
     if (p.owner < 0 || p.integrity < PLACE_LINK_INTEGRITY) continue;
     const x = w.nav.nodeX[node] as number, y = w.nav.nodeY[node] as number, cells = get(p.owner).cells, k = key(Math.floor(x / CELL), Math.floor(y / CELL));

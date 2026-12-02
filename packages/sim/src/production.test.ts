@@ -56,7 +56,7 @@ describe('structures and production', () => {
   });
   it('taking a state gives its core city a basic set; finance centres raise taxes', () => {
     const w = world(); w.places.clear(); (w.nav as { nodeState?: Uint8Array }).nodeState = new Uint8Array(4); enqueue(w, { type: 'hold', owner: 0, state: 0, held: true }); step(w);
-    const p = w.places.get(1)!; expect(p.b).toEqual([1, 1, 0, 0, 0, 1, 1]);
+    const p = w.places.get(1)!; expect(p.b).toEqual([1, 1, 0, 0, 0, 1, 1, 0, 1, 1]);
     const before = placeTax(w, 1); p.b![FINANCE] = 2;
     expect(placeTax(w, 1) / before).toBeCloseTo(1.4 / 1.2, 3);
   });

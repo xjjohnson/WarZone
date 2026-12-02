@@ -91,10 +91,32 @@ export function buy(w: World, buyer: number, node: number): void {
   if (placeTier(w.nav as Nav, node) === MID || placeTier(w.nav as Nav, node) === BASE) grantCompound(w, buyer, node);
 }
 
-/** About a dozen compounds in all per nation (Justin, 2026-12-02): the capital, the biggest Core cities and bought mid cities. */
-export const COMPOUND_CAP = 12;
-/** Military bases are their own kind of compound (Justin, 2026-12-02: one base per installation) and count separately from the city dozen. */
-export const BASE_COMPOUND_CAP = 6;
+/** No cap on compounds (Justin, 2026-12-02): a nation starts with about START_COMPOUNDS city compounds (the capital and its biggest Core cities) and START_BASES bases, partly built, and adds more by buying mid cities or paying to promote one it holds. */
+export const START_COMPOUNDS = 5, START_BASES = 3;
+/** Promotion fee in millions by tier: a held city or base becomes a compound. */
+export const PROMOTE_COST: Record<number, number> = { 0: 60, 1: 40, 5: 50 };
+/** What a starting compound comes with (structure index and level): command post and a guard tower; a base adds barracks and a motor pool. */
+const START_BUILT: [number, number][] = [[8, 1], [9, 1]], START_BASE_BUILT: [number, number][] = [[0, 1], [1, 1]];
+function partlyBuilt(p: Place, base: boolean): void {
+  const b = (p.b ??= []);
+  for (const [s, l] of [...START_BUILT, ...(base ? START_BASE_BUILT : [])]) { while (b.length <= s) b.push(0); if ((b[s] ?? 0) < l) b[s] = l; }
+}
+/** Why a place cannot be promoted to a compound now, or null. */
+export function promoteWhy(w: World, owner: number, node: number): string | null {
+  const nav = w.nav, p = w.places.get(node); if (!nav || !p || p.owner !== owner) return 'You do not hold it.';
+  const fee = PROMOTE_COST[placeTier(nav, node)];
+  if (fee === undefined) return 'Only cities and military bases take a compound; towns, airfields and ports use the short menu.';
+  if (p.cmp) return 'It already has a compound.';
+  if (p.occ > 0) return 'Troops are taking the place.';
+  if ((w.funds.get(owner) ?? 0) < fee) return `Promoting it costs $${fee}M.`;
+  return null;
+}
+export function promote(w: World, owner: number, node: number): void {
+  if (promoteWhy(w, owner, node)) return;
+  const p = w.places.get(node) as Place, tier = placeTier(w.nav as Nav, node);
+  w.funds.set(owner, (w.funds.get(owner) ?? 0) - (PROMOTE_COST[tier] as number));
+  p.cmp = tier === BASE ? 2 : 1;
+}
 /** Compounds a nation holds: kind 1 = city compounds, kind 2 = base compounds. */
 export const compoundsOf = (w: World, owner: number, kind: 1 | 2 = 1): number => { let n = 0; for (const p of w.places.values()) if (p.owner === owner && p.cmp === kind) n++; return n; };
 /** The nation's national capital: the place that carries its mark, or undefined. */
@@ -103,12 +125,13 @@ export function capitalOf(w: World, owner: number): number | undefined {
   return undefined;
 }
 /** Give a place a compound when the nation has room. Returns whether it has one afterwards. */
-export function grantCompound(w: World, owner: number, node: number): boolean {
+export function grantCompound(w: World, owner: number, node: number, start = false): boolean {
   const p = w.places.get(node); if (!p || p.owner !== owner) return false;
   if (p.cmp) return true;
   const kind: 1 | 2 = w.nav && placeTier(w.nav, node) === BASE ? 2 : 1;
-  if (compoundsOf(w, owner, kind) >= (kind === 2 ? BASE_COMPOUND_CAP : COMPOUND_CAP)) return false;
-  p.cmp = kind; return true;
+  if (start && compoundsOf(w, owner, kind) >= (kind === 2 ? START_BASES : START_COMPOUNDS)) return false;
+  p.cmp = kind; if (start) partlyBuilt(p, kind === 2);
+  return true;
 }
 /**
  * Once a game hour: every nation that holds a Core city has a national capital (the state capital with most people to
@@ -133,14 +156,14 @@ export function designate(w: World): number[] {
     if (capitalOf(w, o) === undefined) {
       // a nation that lost its capital is in shock until it relocates; a computer nation or an idle player relocates by itself after a while
       if (lost === undefined || w.tick - lost >= (w.nations.has(o) ? RELOCATE_AI_TICKS : RELOCATE_AUTO_TICKS)) {
-        const c = w.places.get(core[0] as number) as Place; c.cap = o + 1; c.cmp = 1; w.shock.delete(o);
+        const c = w.places.get(core[0] as number) as Place; c.cap = o + 1; if (!c.cmp) { c.cmp = 1; partlyBuilt(c, false); } w.shock.delete(o);
         if (lost !== undefined) relocate(w, o, core[0] as number, true);
       }
     }
-    for (const n of core) if (!grantCompound(w, o, n)) break;
+    for (const n of core) if (!grantCompound(w, o, n, true)) break;
   }
   // every nation's bases, in node order, up to the base cap (bought bases get theirs on purchase)
-  for (const n of nodes) { const p = w.places.get(n) as Place; if (placeTier(nav, n) === BASE && !p.cmp) grantCompound(w, p.owner, n); }
+  for (const n of nodes) { const p = w.places.get(n) as Place; if (placeTier(nav, n) === BASE && !p.cmp) grantCompound(w, p.owner, n, true); }
   return nodes;
 }
 /** Hand a place to another nation for nothing (letting an unhappy town go can cost less than holding it). */
