@@ -21,8 +21,8 @@ export { placeAt, START_COMPOUNDS, START_BASES, PROMOTE_COST, promoteWhy, compou
 export type { Place } from './places.js';
 export { FOOT, MULTI, sizeOf, gateOf, instances, fitsAt, autoSpot, roomWhy, adjacent, hitArea, stored, OIL_PER_H, OIL_STORE, EXPLODE_R, EXPLODE_DMG, PAIR_TRAIN, PAIR_REBUILD } from './layout.js';
 export type { Item } from './layout.js';
-export { catchChance, counterintelOf, coverOf, RECRUIT_COST_M, spiesTick, MODES, RISK, HOUR_TICKS, OBSERVE_RADIUS_M } from './spies.js';
-export type { Agent, Incident, Mode } from './spies.js';
+export { catchChance, counterintelOf, coverOf, RECRUIT_COST_M, spiesTick, spyView, MODES, RISK, HOUR_TICKS, OBSERVE_RADIUS_M, AGENT_COVER } from './spies.js';
+export type { Agent, Incident, Mode, SpyView } from './spies.js';
 export { CARRIERS, BOARD_M, UNLOAD_SNAP_M, AIRFIELD_M, isCarrier, aboard, slotsUsed, boardWhy, carrierWhy } from './transport.js';
 export { HQ, RELAY, EW, SILENT, NORMAL, ACTIVE, POSTURES, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, SILENT_SIGNATURE, ACTIVE_SIGNATURE, WIRED, RECEIVERS, LINK_NOW, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, LINK_DOWN, LINK_NAMES, sightOf, signatureOf, emitReach, linkStates } from './comms.js';
 export type { Pending } from './comms.js';

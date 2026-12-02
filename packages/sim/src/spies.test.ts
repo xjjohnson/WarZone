@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWorld, enqueue, step, attachNav, contactsOf, catchChance, IDENTIFIED, toSave, fromSave, encodeSave, decodeSave, hashWorld, HOUR_TICKS, RECRUIT_COST_M, counterintelOf, coverOf, type World } from './index.js';
+import { createWorld, enqueue, step, attachNav, contactsOf, catchChance, spyView, IDENTIFIED, toSave, fromSave, encodeSave, decodeSave, hashWorld, HOUR_TICKS, RECRUIT_COST_M, counterintelOf, coverOf, type World } from './index.js';
 import { INTELAGENCY } from './production.js';
 import { STEAL_RP } from './spies.js';
 import { placeRep } from './places.js';
@@ -120,5 +120,20 @@ describe('spies and counter-spies', () => {
     w.research.get(0)!.got = 0;
     run(w, HOUR_TICKS);
     expect(w.research.get(0)!.got).toBe(0);
+  });
+});
+
+describe('spy view and mode change', () => {
+  it('shows the viewer only its own agents and can change an agent\'s mode', () => {
+    const w = world();
+    rich(w, 0); rich(w, 1);
+    enqueue(w, { type: 'agent', owner: 0, target: 1, node: 0, mode: 'observe', cover: 60 });
+    enqueue(w, { type: 'agent', owner: 1, target: 0, node: 0, mode: 'steal', cover: 60 });
+    run(w, 1);
+    const v = spyView(w, 0);
+    expect(v.agents.length).toBe(1);
+    enqueue(w, { type: 'agentmode', agent: v.agents[0]!.id, mode: 'sabotage' });
+    run(w, 1);
+    expect(spyView(w, 0).agents[0]!.mode).toBe(2);
   });
 });

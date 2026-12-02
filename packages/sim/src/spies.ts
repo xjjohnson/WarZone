@@ -24,6 +24,20 @@ export const STEAL_RP = 5;
 const SIGINT = TECHS.findIndex((t) => t.name === 'Signals intelligence');
 
 export interface Agent { id: number; owner: number; target: number; node: number; mode: Mode; cover: number }
+/** Cover a freshly planted agent starts with (0 to 100). */
+export const AGENT_COVER = 60;
+
+/** What the viewer may know about spies: its own agents, the Counterintel of the nations they work against and of its own home, and incidents it was part of. */
+export interface SpyView { agents: { id: number; target: number; node: number; mode: number; cover: number }[]; counter: [number, number][]; incidents: { tick: number; owner: number; target: number; mode: number }[] }
+export function spyView(w: World, viewer: number): SpyView {
+  const mine = w.agents.filter((a) => a.owner === viewer), nations = new Set<number>([viewer, ...mine.map((a) => a.target)]);
+  return {
+    agents: mine.map((a) => ({ id: a.id, target: a.target, node: a.node, mode: MODES.indexOf(a.mode), cover: a.cover })),
+    counter: [...nations].sort((a, b) => a - b).map((n) => [n, w.counterintel.get(n) ?? 0] as [number, number]),
+    incidents: w.incidents.filter((i) => i.owner === viewer || i.target === viewer).slice(-20).map((i) => ({ tick: i.tick, owner: i.owner, target: i.target, mode: MODES.indexOf(i.mode) })),
+  };
+}
+
 export interface Incident { tick: number; owner: number; target: number; mode: Mode; agent: number }
 
 export const catchChance = (counterintel: number, cover: number, mode: Mode): number =>
