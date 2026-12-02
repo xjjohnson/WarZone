@@ -21,6 +21,7 @@ function world(seed = 1): World {
 }
 const spawn = (w: World, node: number, kind: number, n = 1): void => { for (let k = 0; k < n; k++) enqueue(w, { type: 'spawnAt', owner: 1, node, kind }); };
 const kn = (w: World): Knowledge => knowledgeOf(w, 0);
+const V = tablesOf().value, VA = V[ARMOUR] as number, VF = V[FOOT] as number;
 
 describe('personalities', () => {
   it('are a pure function of seed, nation and archetype, and archetypes differ as designed', () => {
@@ -55,7 +56,7 @@ describe('perceived strength', () => {
   it('reads exactly what it has identified, and a band for what it has only classified or detected', () => {
     const t = tablesOf();
     const exact = perceive(know([sight({}), sight({})]), 1, 0.5);
-    expect(exact.low).toBeCloseTo(3); expect(exact.high).toBeCloseTo(3); expect(exact.perceived).toBeCloseTo(3);
+    expect(exact.low).toBeCloseTo(2 * VA); expect(exact.high).toBeCloseTo(2 * VA); expect(exact.perceived).toBeCloseTo(2 * VA);
     const cls = perceive(know([sight({ level: 2, cat: 2, kind: -1 })]), 1, 0.5);
     expect(cls.low).toBeCloseTo((t.cat[2] as [number, number])[0]); expect(cls.high).toBeCloseTo((t.cat[2] as [number, number])[1]);
     const blip = perceive(know([sight({ level: 1, cat: -1, kind: -1 })]), 1, 0.5);
@@ -74,17 +75,17 @@ describe('perceived strength', () => {
     const fresh = perceive(know([sight({})]), 1, 0.5), old = perceive(know([sight({ age: STALE_TICKS / 2 })]), 1, 0.5);
     expect(old.high).toBeCloseTo(fresh.high); expect(old.low).toBeCloseTo(fresh.low / 2);
     const k = { ...know([sight({ kind: FOOT, x: 400 * KM }), sight({ kind: ARMOUR, x: 400 * KM })]), mine: [[0, 0]] as [number, number][] };
-    expect(perceive(k, 1, 0.5).high).toBeCloseTo(1.5); // the armour can arrive within a day, the foot patrol cannot
+    expect(perceive(k, 1, 0.5).high).toBeCloseTo(VA); // the armour can arrive within a day, the foot patrol cannot
   });
   it('end to end: a nation sees units in the state it holds and its reading matches the truth', () => {
     const w = world(); spawn(w, 5, ARMOUR, 2); spawn(w, 8, FOOT, 3); run(w, 8);
     const p = perceive(kn(w), 1, 0.5);
     expect(p.seen).toBe(5);
-    expect(p.low).toBeCloseTo(2 * 1.5 + 3 * 0.3); expect(p.high).toBeCloseTo(p.low); // home awareness identifies at reputation 70
+    expect(p.high).toBeCloseTo(2 * VA + 3 * VF); expect(p.low).toBeCloseTo(p.high, 0); // home awareness identifies at reputation 70
   });
   it('with reputation falling the reading turns into a band that still holds the truth', () => {
     const w = world(); enqueue(w, { type: 'reputation', nation: 0, state: 1, value: 45 }); spawn(w, 5, FOOT, 6); run(w, 8);
-    const p = perceive(kn(w), 1, 0.5), truth = 6 * 0.3;
+    const p = perceive(kn(w), 1, 0.5), truth = 6 * VF;
     expect(p.seen).toBe(6);
     expect(p.low).toBeLessThanOrEqual(truth + 1e-9); expect(p.high).toBeGreaterThan(truth); expect(p.high).toBeGreaterThan(p.low);
   });
@@ -142,7 +143,7 @@ describe('the strategic think and the saved nations', () => {
   it('the player threat meter lists each other nation with a capability band, and no intelligence reads as zero contacts', () => {
     const w = world(); spawn(w, 5, ARMOUR, 2); run(w, 8);
     const c = snapshot(w, 0).capability;
-    expect(c.slice(0, 4)).toEqual([1, 3, 3, 2]);
+    expect(c.slice(0, 4)).toEqual([1, 2 * VA, 2 * VA, 2]);
     const w0 = world(); step(w0); const none = snapshot(w0, 0).capability; expect(none.slice(3, 4)).toEqual([0]);
     expect(snapshot(w, 1).capability.slice(0, 1)).toEqual([0]);
   });

@@ -2,7 +2,7 @@
 // allowed to know is gathered here: its own units and places, its own contact list, and what is public (who holds which
 // state). The rest of the AI code takes a `Knowledge` and cannot reach the world; a test checks that.
 import { KINDS, CATS } from '../nav.js';
-import { upkeepKind } from '../economy.js';
+import { unitCost } from '../production.js';
 import type { World } from '../world.js';
 import type { Knowledge, Sighting, Tables } from './perception.js';
 
@@ -10,7 +10,7 @@ let tables: Tables | null = null;
 /** Price and speed tables, built once from the unit list. A decoy is priced like the thing it imitates. */
 export function tablesOf(): Tables {
   if (tables) return tables;
-  const value = KINDS.map((k, i) => (k.decoy ? upkeepKind(1) : upkeepKind(i)));
+  const value = KINDS.map((k, i) => (k.decoy ? unitCost(1) : unitCost(i)));
   const kmh: number[] = KINDS.map((k) => k.kmh);
   const real = KINDS.map((k, i) => ({ k, i })).filter((x) => !x.k.decoy);
   const catKmh = CATS.map((c) => { const l: number[] = real.filter((x) => x.k.cat === c).map((x) => x.k.kmh); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : 40; });
