@@ -27,7 +27,21 @@ export const HARD_SHARE = 0.5;
 /** Short-range anti-air: reach and the highest altitude (metres above sea level) it can hit, and strength taken off per sweep. */
 export const SHORT_AA: Record<number, { range: number; ceiling: number; dmg: number }> = { [MANPADS]: { range: 4000, ceiling: 3500, dmg: 4 }, [AA_GUN]: { range: 5000, ceiling: 4500, dmg: 7 } };
 
-const ready = (w: World, u: number): boolean => alive(w, u) && !broken(w, u) && (w.carrier[u] as number) < 0 && !isOut(w, u, WEAPONS) && (w.ammo[u] as number) > 0;
+export const ready = (w: World, u: number): boolean => alive(w, u) && !broken(w, u) && (w.carrier[u] as number) < 0 && !isOut(w, u, WEAPONS) && (w.ammo[u] as number) > 0;
+
+/** Wear down enemy places within range, while a friendly unit stands within SPOT_M of the place to spot the fall of shot. */
+export function siegeFire(w: World, a: number, range: number, siege: number): void {
+  if (!siege || !w.nav) return;
+  const owner = w.owner[a] as number, ax = w.x[a] as number, ay = w.y[a] as number;
+  for (const [node, p] of w.places) {
+    if (p.owner === owner || p.integrity <= 0) continue;
+    const px = w.nav.nodeX[node] as number, py = w.nav.nodeY[node] as number;
+    if (Math.hypot(px - ax, py - ay) > range) continue;
+    let spotted = false;
+    for (let u = 0; u < w.count && !spotted; u++) spotted = u !== a && w.owner[u] === owner && alive(w, u) && Math.hypot((w.x[u] as number) - px, (w.y[u] as number) - py) <= SPOT_M;
+    if (spotted) { p.integrity = Math.max(0, p.integrity - siege * ((w.str[a] as number) / 100)); w.ammo[a] = Math.max(0, (w.ammo[a] as number) - AMMO_PER_SWEEP * 2); }
+  }
+}
 
 export function indirectFire(w: World): void {
   for (let a = 0; a < w.count; a++) {
@@ -41,15 +55,7 @@ export function indirectFire(w: World): void {
       const dmg = (targetClass(k) === 1 ? HARD_SHARE : 1) / ((DEF[k] as number) * dugIn(w, u) * defMul(w, u));
       if (dmg > bestDmg) { best = u; bestDmg = dmg; }
     }
-    const siege = SIEGE[w.kind[a] as number];
-    if (siege && w.nav) for (const [node, p] of w.places) {
-      if (p.owner === owner || p.integrity <= 0) continue;
-      const px = w.nav.nodeX[node] as number, py = w.nav.nodeY[node] as number;
-      if (Math.hypot(px - ax, py - ay) > spec.range) continue;
-      let spotted = false;
-      for (let u = 0; u < w.count && !spotted; u++) spotted = u !== a && w.owner[u] === owner && alive(w, u) && Math.hypot((w.x[u] as number) - px, (w.y[u] as number) - py) <= SPOT_M;
-      if (spotted) { p.integrity = Math.max(0, p.integrity - siege * ((w.str[a] as number) / 100)); w.ammo[a] = Math.max(0, (w.ammo[a] as number) - AMMO_PER_SWEEP * 2); }
-    }
+    siegeFire(w, a, spec.range, SIEGE[w.kind[a] as number] ?? 0);
     if (best < 0) continue;
     lose(w, best, RATE * ENGAGE_EVERY * spec.atk * bestDmg * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number), 'destroyed');
     w.ammo[a] = Math.max(0, (w.ammo[a] as number) - AMMO_PER_SWEEP * 2);
