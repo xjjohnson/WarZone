@@ -57,15 +57,18 @@ const cells: Uint32Array[][] = [];
 const seen = new Uint32Array(g.header.edges);
 let stamp = 0;
 /** Calls fn for each edge of the class that may be on screen (once each). */
-function eachVisible(cls: number, fn: (e: number) => void): void {
+/** A camera over a drawing surface of w x h CSS pixels: the live screen, or the larger cached base layer. */
+interface Cam { cx: number; cy: number; scale: number; w: number; h: number }
+function eachVisible(cls: number, fn: (e: number) => void, c?: Cam): void {
   stamp++;
-  const wx0 = cam.cx - W / 2 / cam.scale, wx1 = cam.cx + W / 2 / cam.scale, wy0 = cam.cy - H / 2 / cam.scale, wy1 = cam.cy + H / 2 / cam.scale;
+  const v = c ?? { cx: cam.cx, cy: cam.cy, scale: cam.scale, w: W, h: H };
+  const wx0 = v.cx - v.w / 2 / v.scale, wx1 = v.cx + v.w / 2 / v.scale, wy0 = v.cy - v.h / 2 / v.scale, wy1 = v.cy + v.h / 2 / v.scale;
   const cx0 = Math.max(0, Math.floor((wx0 - gx0) / GRID)), cx1 = Math.min(gw - 1, Math.floor((wx1 - gx0) / GRID));
   const cy0 = Math.max(0, Math.floor((wy0 - gy0) / GRID)), cy1 = Math.min(gh - 1, Math.floor((wy1 - gy0) / GRID));
   const L = cells[cls] as Uint32Array[];
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
     const a = L[cy * gw + cx] as Uint32Array;
-    for (let i = 0; i < a.length; i++) { const e = a[i] as number; if (seen[e] === stamp) continue; seen[e] = stamp; if (onScreen(e)) fn(e); }
+    for (let i = 0; i < a.length; i++) { const e = a[i] as number; if (seen[e] === stamp) continue; seen[e] = stamp; if ((eb[e * 4 + 2] as number) >= wx0 - 10 / v.scale && (eb[e * 4] as number) <= wx1 + 10 / v.scale && (eb[e * 4 + 3] as number) >= wy0 - 10 / v.scale && (eb[e * 4 + 1] as number) <= wy1 + 10 / v.scale) fn(e); }
   }
 }
 const onScreen = (e: number): boolean => X(eb[e * 4 + 2] as number) > -10 && X(eb[e * 4] as number) < W + 10 && Y(eb[e * 4 + 1] as number) > -10 && Y(eb[e * 4 + 3] as number) < H + 10;
@@ -123,41 +126,75 @@ function placeShown(kind: number, pop: number, z: number, selected: boolean): bo
 /** Places actually drawn in the last frame (after crowding), with their screen positions: the tap targets. */
 let drawnPlaces: { i: number; x: number; y: number }[] = [];
 const CLASS_STYLE: { w: number; col: string; minZ: number }[] = [
-  { w: 3.2, col: '#b0302a', minZ: 0 }, { w: 2.2, col: '#d9822b', minZ: 1.3 }, { w: 1.3, col: '#6b5b45', minZ: 2.6 }, { w: 1.6, col: '#3b7ea1', minZ: 0 }, { w: 1, col: '#888', minZ: 3.5 },
+  { w: 3.2, col: '#b0302a', minZ: 0 }, { w: 2.2, col: '#d9822b', minZ: 1.8 }, { w: 1.3, col: '#6b5b45', minZ: 3.2 }, { w: 1.6, col: '#3b7ea1', minZ: 0 }, { w: 1, col: '#888', minZ: 4.5 },
 ];
 const KIND_NAME = ['Junction', 'City', 'Town', 'Port', 'Airfield', 'Mountain pass', 'Military base'];
 
-function draw(): void {
-  const dark = css().dark, z = zoomF();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = view === 'dash' ? (dark ? '#08121f' : '#dfe6ee') : '#28507a';
-  ctx.fillRect(0, 0, W, H);
+/** The base layer (relief, borders, roads, tunnels and bridges) is the expensive part of a frame and changes only when the camera does,
+ * so it is drawn into an off-screen bitmap 30 % larger than the screen on each side. Panning then just moves the bitmap; it is redrawn
+ * when the pan leaves it, and, after a zoom, once the fingers have stopped (it is stretched meanwhile). `?nocache` turns it off. */
+const BASE_MARGIN = 0.3, USE_CACHE = !new URLSearchParams(location.search).has('nocache');
+let base: { cv: HTMLCanvasElement; c: Cam; key: string } | null = null, lastTouch = 0, baseTimer = 0;
+const perf = { frames: 0, baseDraws: 0, drawMs: [] as number[], baseMs: [] as number[] };
+(window as unknown as { __perf: unknown }).__perf = perf;
+/** Test hook: centre on a named place at a zoom (1 is the whole region). */
+(window as unknown as { __goto: unknown }).__goto = (name: string, z: number): boolean => { for (let i = 0; i < g.header.nodes; i++) if (g.nodeKind[i] === NODE_KIND.city && g.header.names[g.nodeName[i] as number] === name) { cam.cx = g.nodeX[i] as number; cam.cy = g.nodeY[i] as number; cam.scale = coverScale * z; clampCam(); dirty = true; return true; } return false; };
+function drawBase(c: CanvasRenderingContext2D, v: Cam, dark: boolean): void {
+  const bx = (x: number): number => (x - v.cx) * v.scale + v.w / 2, by = (y: number): number => v.h / 2 - (y - v.cy) * v.scale, z = v.scale / coverScale;
+  c.fillStyle = view === 'dash' ? (dark ? '#08121f' : '#dfe6ee') : '#28507a';
+  c.fillRect(0, 0, v.w, v.h);
   const m = man.terrain;
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.globalAlpha = view === 'dash' ? 0.28 : 1;
-  ctx.drawImage(view === 'sat' ? reliefSat : relief, X(m.x0), Y(m.y1), m.w * m.cell * cam.scale, m.h * m.cell * cam.scale);
-  ctx.globalAlpha = 1;
-  // borders
-  ctx.strokeStyle = view === 'dash' ? (dark ? '#6f89a8' : '#44607f') : '#33271c'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 3]);
-  for (const b of overlay.borders) { ctx.beginPath(); for (let i = 0; i < b.length; i += 2) { const x = X(b[i] as number), y = Y(b[i + 1] as number); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); }
-  ctx.setLineDash([]);
-  // roads, minor first
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'low';
+  c.globalAlpha = view === 'dash' ? 0.28 : 1;
+  c.drawImage(view === 'sat' ? reliefSat : relief, bx(m.x0), by(m.y1), m.w * m.cell * v.scale, m.h * m.cell * v.scale);
+  c.globalAlpha = 1;
+  c.strokeStyle = view === 'dash' ? (dark ? '#6f89a8' : '#44607f') : '#33271c'; c.lineWidth = 1.2; c.setLineDash([6, 3]);
+  for (const b of overlay.borders) { c.beginPath(); for (let i = 0; i < b.length; i += 2) { const x = bx(b[i] as number), y = by(b[i + 1] as number); if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke(); }
+  c.setLineDash([]);
+  // roads, minor first; segments too short to see are skipped and points under a pixel apart are merged
+  const hair = 1.5 / v.scale;
   for (const cls of [EDGE_CLASS.access, EDGE_CLASS.state, EDGE_CLASS.ferry, EDGE_CLASS.highway, EDGE_CLASS.interstate]) {
     const st = CLASS_STYLE[cls] as { w: number; col: string; minZ: number };
     if (z < st.minZ) continue;
-    ctx.strokeStyle = st.col; ctx.lineWidth = st.w * Math.min(1.8, Math.max(0.7, Math.sqrt(z) * 0.8)); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.setLineDash(cls === EDGE_CLASS.ferry ? [5, 4] : []);
-    ctx.beginPath();
-    eachVisible(cls, (e) => { for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } });
-    ctx.stroke();
+    c.strokeStyle = st.col; c.lineWidth = st.w * Math.min(1.8, Math.max(0.7, Math.sqrt(z) * 0.8)); c.lineCap = 'round'; c.lineJoin = 'round';
+    c.setLineDash(cls === EDGE_CLASS.ferry ? [5, 4] : []);
+    c.beginPath();
+    eachVisible(cls, (e) => {
+      if (cls !== EDGE_CLASS.interstate && (eb[e * 4 + 2] as number) - (eb[e * 4] as number) < hair && (eb[e * 4 + 3] as number) - (eb[e * 4 + 1] as number) < hair) return;
+      const k0 = g.edgeShapeStart[e] as number, k1 = g.edgeShapeStart[e + 1] as number; let px = 0, py = 0;
+      for (let k = k0; k < k1; k++) { const x = bx(g.shapeX[k] as number), y = by(g.shapeY[k] as number); if (k === k0) { c.moveTo(x, y); px = x; py = y; } else if (k === k1 - 1 || Math.abs(x - px) + Math.abs(y - py) >= 1.5) { c.lineTo(x, y); px = x; py = y; } }
+    }, v);
+    c.stroke();
   }
-  ctx.setLineDash([]);
+  c.setLineDash([]);
   if (z >= 1.5) {
-    const trace = (list: number[]): void => { for (const e of list) { if (!onScreen(e)) continue; for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } } };
-    ctx.lineCap = 'butt'; ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 5; ctx.setLineDash([5, 3]); ctx.beginPath(); trace(tunnels); ctx.stroke();
-    if (z >= 3) { ctx.strokeStyle = '#f4f1e8'; ctx.lineWidth = 6; ctx.setLineDash([]); ctx.beginPath(); trace(bridges); ctx.stroke(); ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.stroke(); }
-    ctx.setLineDash([]);
+    const trace = (list: number[]): void => { for (const e of list) { if ((eb[e * 4 + 2] as number) < v.cx - v.w / 2 / v.scale || (eb[e * 4] as number) > v.cx + v.w / 2 / v.scale || (eb[e * 4 + 3] as number) < v.cy - v.h / 2 / v.scale || (eb[e * 4 + 1] as number) > v.cy + v.h / 2 / v.scale) continue; for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = bx(g.shapeX[k] as number), y = by(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) c.moveTo(x, y); else c.lineTo(x, y); } } };
+    c.lineCap = 'butt'; c.strokeStyle = '#1b1b1b'; c.lineWidth = 5; c.setLineDash([5, 3]); c.beginPath(); trace(tunnels); c.stroke();
+    if (z >= 3) { c.strokeStyle = '#f4f1e8'; c.lineWidth = 6; c.setLineDash([]); c.beginPath(); trace(bridges); c.stroke(); c.strokeStyle = '#555'; c.lineWidth = 1; c.stroke(); }
+    c.setLineDash([]);
   }
+}
+/** Paint the base layer for the current camera onto the screen context, through the cache when it can serve. */
+function paintBase(dark: boolean): void {
+  if (!USE_CACHE) { const t = performance.now(); drawBase(ctx, { cx: cam.cx, cy: cam.cy, scale: cam.scale, w: W, h: H }, dark); perf.baseMs.push(performance.now() - t); perf.baseDraws++; return; }
+  const key = `${view}|${dark}|${dpr}|${W}x${H}`, busy = performance.now() - lastTouch < 160;
+  const fresh = (): boolean => !!base && base.key === key && base.c.scale === cam.scale;
+  const covers = (): boolean => { if (!base || base.key !== key) return false; const r = cam.scale / base.c.scale, sx = W / 2 + (base.c.cx - cam.cx) * cam.scale, sy = H / 2 - (base.c.cy - cam.cy) * cam.scale; return sx - (base.c.w * r) / 2 <= 0 && sx + (base.c.w * r) / 2 >= W && sy - (base.c.h * r) / 2 <= 0 && sy + (base.c.h * r) / 2 >= H && r > 0.5 && r < 2; };
+  if (!(fresh() && covers()) && !(busy && covers())) {
+    const t = performance.now(), w = Math.round(W * (1 + 2 * BASE_MARGIN)), h = Math.round(H * (1 + 2 * BASE_MARGIN));
+    if (!base || base.cv.width !== Math.round(w * dpr) || base.cv.height !== Math.round(h * dpr)) { const cv = document.createElement('canvas'); cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); base = { cv, c: { cx: 0, cy: 0, scale: 1, w, h }, key }; }
+    const bc = base.cv.getContext('2d') as CanvasRenderingContext2D; bc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    base.c = { cx: cam.cx, cy: cam.cy, scale: cam.scale, w, h }; base.key = key; drawBase(bc, base.c, dark);
+    perf.baseMs.push(performance.now() - t); perf.baseDraws++;
+  }
+  const b = base as NonNullable<typeof base>, r = cam.scale / b.c.scale, sx = W / 2 + (b.c.cx - cam.cx) * cam.scale, sy = H / 2 - (b.c.cy - cam.cy) * cam.scale;
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(b.cv, sx - (b.c.w * r) / 2, sy - (b.c.h * r) / 2, b.c.w * r, b.c.h * r);
+  if (!fresh()) { clearTimeout(baseTimer); baseTimer = window.setTimeout(() => { dirty = true; }, 180); } // refine after the fingers stop
+}
+function draw(): void {
+  const t0 = performance.now(), dark = css().dark, z = zoomF();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paintBase(dark);
   if (route) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 5; ctx.beginPath(); for (const e of route.edges) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); }
   drawUnits();
   // state names
@@ -199,7 +236,7 @@ function draw(): void {
     if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
   }
   if (routeFrom >= 0) { const x = X(g.nodeX[routeFrom] as number), y = Y(g.nodeY[routeFrom] as number); ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
-  dirty = false;
+  dirty = false; perf.frames++; perf.drawMs.push(performance.now() - t0); if (perf.drawMs.length > 600) perf.drawMs.shift(); if (perf.baseMs.length > 600) perf.baseMs.shift();
 }
 function label(t: string, x: number, y: number, alpha: number): void {
   ctx.globalAlpha = alpha; ctx.lineWidth = 3.5; ctx.strokeStyle = view === 'dash' && !css().dark ? '#fff' : '#000c'; ctx.lineJoin = 'round'; ctx.strokeText(t, x, y);
@@ -219,13 +256,14 @@ canvas.addEventListener('pointermove', (e) => {
     const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
     const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d;
   } else { cam.cx -= dx / cam.scale; cam.cy += dy / cam.scale; clampCam(); dirty = true; }
+  lastTouch = performance.now();
 });
 const up = (e: PointerEvent): void => { const had = pts.has(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (had && pts.size === 0 && moved < 8 && performance.now() - downAt < 600) tap(e.clientX, e.clientY); };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = 0; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomAt(sx: number, sy: number, f: number): void {
   const ns = Math.max(fitScale, Math.min(fitScale * 160, cam.scale * f)), wx = (sx - W / 2) / cam.scale + cam.cx, wy = cam.cy - (sy - H / 2) / cam.scale;
-  cam.scale = ns; cam.cx = wx - (sx - W / 2) / ns; cam.cy = wy + (sy - H / 2) / ns; clampCam(); dirty = true;
+  cam.scale = ns; cam.cx = wx - (sx - W / 2) / ns; cam.cy = wy + (sy - H / 2) / ns; clampCam(); dirty = true; lastTouch = performance.now();
 }
 
 // ---------- selection ----------
