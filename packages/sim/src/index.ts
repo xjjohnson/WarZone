@@ -70,6 +70,8 @@ export { AWAY_CAPS_H, AWAY_CAP_DEFAULT_H, TICKS_PER_HOUR, awayTicks, catchUp, al
 
 export { GAME_MODES, CHAPTERS, TUNED, GUIDED, GREAT_STATES, planNations, startScenario, scenarioTick, scnView, progressOf, streakDays, provokedNow, chronicleLine, chronicleText, hasMilestone } from './scenario.js';
 export type { ModeDef, Chapter, Milestone, Scn, ScnView, ScenarioCfg } from './scenario.js';
+export { LIGHT_TANK, HEAVY_TANK, SP_HOWITZER, ROCKET_ARTY } from './nav.js';
+export { SIEGE, SPOT_M } from './arms.js';
 export { AT_TEAM, MORTAR, HOWITZER, MANPADS, AA_GUN, VS, vsMul, INDIRECT, SHORT_AA, HARD_SHARE, indirectFire, groundAA } from './arms.js';
 export { ATTACK_HELI, MULTIROLE, CAS_JET } from './nav.js';
 export { AIR_K, AIR_REACH_M, STRIKE_M, BLIND_SHARE, HELI_VULN, SITE_AA_DAMAGE, SITE_AA_M, targetClass, airWar } from './airwar.js';

@@ -32,7 +32,7 @@ export const MODULES: Module[] = [
   { name: 'Long-range antenna', for: 'radar', cost: 40, hours: 6, upkeep: 0.5, why: 'A mobile radar reaches 30 % farther, and enemy receivers hear it from 30 % farther too.' },
 ];
 /** Module slots by unit kind (design 8.0: 1 or 2 on ground units and ships; none on aircraft, missiles, decoys and fixed sites). */
-export const SLOTS: Record<number, number> = { 0: 1, 1: 2, 2: 1, 3: 1, 5: 1, 10: 1, 11: 2, 12: 1, 17: 1, 18: 1, 19: 2, 20: 1, 21: 1, 14: 1, 15: 1, 27: 1 };
+export const SLOTS: Record<number, number> = { 0: 1, 1: 2, 2: 1, 3: 1, 5: 1, 10: 1, 11: 2, 12: 1, 17: 1, 18: 1, 19: 2, 20: 1, 21: 1, 14: 1, 15: 1, 27: 1, 33: 2, 34: 2, 35: 1, 36: 1 };
 /** A unit refits within this distance of the place. Removing a module takes this long and refunds this share. */
 export const FIT_M = 3000, REMOVE_HOURS = 1, REMOVE_REFUND = 0.5;
 export const MODULE_JAM_M = 15000, MODULE_RELAY_M = 40000, DECOY_EMIT_M = 40000;
