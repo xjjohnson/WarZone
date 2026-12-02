@@ -265,7 +265,7 @@ export function applyCommands(w: World): void {
     if (c.type === 'stand') { w.intents.delete(c.unit); const why = standWhy(w, c.owner, c.unit, c.mode, c.node ?? -1, c.points ?? []); if (why) { if (c.mode !== 0) refuse(w, c.owner, why); } else setStand(w, c.unit, c.mode, c.node ?? -1, c.radius, c.points ?? []); continue; }
     if (c.type === 'scenario') { startScenario(w, c, (o, st) => { const s = w.held.get(o) ?? new Set<number>(); s.add(st); claimState(w, o, st); designate(w); w.held.set(o, s); }); continue; }
     if (c.type === 'awayRule') { w.attacksWhileAway = !!c.attacks; continue; }
-    if (c.type === 'group') { if (!groupWhy(w, c.owner, c.units, c.ech)) group(w, c.owner, c.units, c.ech, c.name ?? ''); continue; }
+    if (c.type === 'group') { const why = groupWhy(w, c.owner, c.units, c.ech); if (why) refuse(w, c.owner, why); else group(w, c.owner, c.units, c.ech, c.name ?? ''); continue; }
     if (c.type === 'rename') { rename(w, c.owner, c.form, c.name); continue; }
     if (c.type === 'split') { split(w, c.owner, c.form); continue; }
     if (c.type === 'policy') { const why = setPolicy(w, c.owner, c.scope, c.id, c.field, c.value); if (why) refuse(w, c.owner, why); continue; }
