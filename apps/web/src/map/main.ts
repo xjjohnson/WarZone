@@ -8,7 +8,7 @@ import { newPicker, pickerCard, summary } from './orders';
 import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, ANDROID_NOTE, type AwaySettings } from './away';
 import { Saves } from '../saves';
 import { MODES, AGENT_COVER, type Mode, chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
-import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
+import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM } from './present';
 import { unitSheet, ROE_NAMES, PRIO_NAMES, corpsKey, domainOf, KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
@@ -426,6 +426,8 @@ $('card').addEventListener('click', (e) => {
     if (el.closest('[data-addx]')) { const q = snap ? snap.id.indexOf(selUnit) : -1; if (q >= 0) unitCard(q); return; }
     const sp = el.closest<HTMLElement>('[data-split]');
     if (sp) { post({ kind: 'command', command: { type: 'split', owner: 0, form: Number(sp.dataset['split']) } }); toast('Split up: the units are free to move on their own again.'); return; }
+    const mb = el.closest<HTMLElement>('[data-members]');
+    if (mb && snap) { const id = Number(mb.dataset['members']); openForm = openForm === id ? 0 : id; dirty = true; const q = snap.id.indexOf(selUnit); if (q >= 0) unitCard(q); return; }
     const rn = el.closest<HTMLElement>('[data-rename]');
     if (rn && snap) { const f = snap.forms.find((x) => x.id === Number(rn.dataset['rename'])); const nm = f ? window.prompt('Name this formation (empty for the automatic name)', f.name || formName(f)) : null; if (f && nm !== null) post({ kind: 'command', command: { type: 'rename', owner: 0, form: f.id, name: nm === formName(f) ? '' : nm } }); return; } }
   { const cr = (e.target as HTMLElement).closest<HTMLElement>('[data-crecon]'); if (cr && snap) { const [uid, cid] = (cr.dataset['crecon'] as string).split(':').map(Number) as [number, number], c = snap.contacts.find((x) => x.unit === cid), i = snap.id.indexOf(uid); if (c && i >= 0 && canManeuver(snap.kind[i] as number)) { post({ kind: 'command', command: { type: 'maneuver', unit: uid, x: c.x, y: c.y } }); toast(`${KINDS[snap.kind[i] as number]?.name ?? 'Your recon unit'} is heading for the contact. It sees about ${Math.round((KINDS[snap.kind[i] as number]?.sight ?? 0) / 1000)} km, so it has to get close to tell what it is.`); } else toast('That unit cannot leave the road.'); return; } }
@@ -930,7 +932,8 @@ function drawUnits(): void {
       const own = snap.owner[i] === 0, hd = headingOf(snap.id[i] as number, snap.pos[i * 2] as number, snap.pos[i * 2 + 1] as number, goalOf(snap, i));
       drawFigures(ctx, x, y, snap.kind[i] as number, snap.str[i] as number, hd, own ? '#4aa3ff' : '#e0645c', own ? '#0d3b66' : '#7a1010');
     }
-    drawBanner(ctx, x, y, { col: OWNER_COL[snap.owner[i] as number] ?? '#888', edge, letter: KIND_LETTER[snap.kind[i] as number] ?? '?', str: snap.str[i] as number, fuel: snap.fuel[i] as number, broken: (snap.mor[i] as number) <= BROKEN, moving: snap.state[i] === 1, known: true, ghost: false }, i === selIdx || selSet.has(snap.id[i] as number) ? 12 : 11);
+    drawBanner(ctx, x, y, { col: OWNER_COL[snap.owner[i] as number] ?? '#888', edge, letter: KIND_LETTER[snap.kind[i] as number] ?? '?', str: groupStr(snap, i), fuel: snap.fuel[i] as number, broken: (snap.mor[i] as number) <= BROKEN, moving: snap.state[i] === 1, known: true, ghost: false }, i === selIdx || selSet.has(snap.id[i] as number) ? 12 : 11);
+    { const fg = foldedGroup(snap, i); if (fg) drawChip(ctx, x, y, String((groupsOf(snap).idxs.get(fg.id) as number[]).length)); const sc = stackCount.get(i); if (sc) drawChip(ctx, x, y, `+${sc}`); }
     { const f = topFormOf(snap, snap.id[i] as number); if (f) { drawEchelon(ctx, x, y, f.ech); if (selIdx >= 0 && topFormOf(snap, selUnit)?.id === f.id && i !== selIdx) { ctx.strokeStyle = '#ffd24acc'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 17, 0, 7); ctx.stroke(); ctx.setLineDash([]); } } }
     ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if ((snap.disabled[i * 4] as number) + (snap.disabled[i * 4 + 1] as number) + (snap.disabled[i * 4 + 2] as number) + (snap.disabled[i * 4 + 3] as number) > 0) { ctx.fillStyle = '#ef4b3c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fillRect(x + 6, y + 6, 7, 7); ctx.strokeRect(x + 6, y + 6, 7, 7); }
@@ -939,6 +942,15 @@ function drawUnits(): void {
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
     { const n = aboardOf(snap, snap.id[i] as number).length; if (n) { ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(`+${n}`, x + 13, y + 10); ctx.fillText(`+${n}`, x + 13, y + 10); } }
   }
+  drawOpenGroup(at);
+}
+/** A dashed outline around the members of the group whose Members were opened. */
+function drawOpenGroup(at: Float32Array): void {
+  if (!snap) return; const id = openGroup(snap); if (!id) return;
+  const ix = (groupsOf(snap).idxs.get(id) as number[]).filter((i) => (at[i * 2] as number) > -1e3); if (ix.length < 2) return;
+  const cx = ix.reduce((a, i) => a + (at[i * 2] as number), 0) / ix.length, cy = ix.reduce((a, i) => a + (at[i * 2 + 1] as number), 0) / ix.length;
+  const r = Math.max(...ix.map((i) => Math.hypot((at[i * 2] as number) - cx, (at[i * 2 + 1] as number) - cy))) + 22;
+  ctx.save(); ctx.strokeStyle = '#ffd24acc'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); ctx.restore();
 }
 function drawDrag(): void {
   if (!snap || dragFrom < 0 || !dragPos) return; const at = markerLayout(snap), r = canvas.getBoundingClientRect();
@@ -985,22 +997,69 @@ function drawMarches(s: Snapshot): void {
  * around their middle, so every marker in a crowd (a town with several units) can be tapped on a phone.
  */
 const CROWD_PX = 22;
+/** More markers than this in one crowd fold into a single stack marker (design plan: army-management 6.10a). */
+const STACK_MIN = 7;
+/** Your groups for one snapshot: each unit's top formation, and the units of each top formation with its lead (the lowest index). */
+interface GroupInfo { top: Map<number, Form>; idxs: Map<number, number[]> }
+const grpCache = new WeakMap<Snapshot, GroupInfo>();
+function groupsOf(s: Snapshot): GroupInfo {
+  let g = grpCache.get(s); if (g) return g;
+  const at = new Map<number, number>(); for (let i = 0; i < s.count; i++) at.set(s.id[i] as number, i);
+  g = { top: new Map(), idxs: new Map() };
+  for (const f of s.forms) {
+    if (f.parent) continue; const ix: number[] = [];
+    for (const u of f.units) { const i = at.get(u); if (i !== undefined && (s.carrier[i] as number) < 0 && s.owner[i] === 0) { ix.push(i); g.top.set(i, f); } }
+    if (ix.length) { ix.sort((x, y) => x - y); g.idxs.set(f.id, ix); }
+  }
+  grpCache.set(s, g); return g;
+}
+/** The group whose Members were opened, folded again when it is no longer selected. */
+let openForm = 0;
+const openGroup = (s: Snapshot): number => { if (!openForm) return 0; const q = s.id.indexOf(selUnit); return q >= 0 && groupsOf(s).top.get(q)?.id === openForm ? openForm : 0; };
+/** Units shown as one marker: the group a lead stands for, or the units folded into a stack marker. */
+const stackCount = new Map<number, number>();
+/** The group a marker stands for when its members are folded away (the lead only), or undefined. */
+function foldedGroup(s: Snapshot, i: number): Form | undefined {
+  if (zoomF() >= FIGURE_ZOOM) return undefined;
+  const f = groupsOf(s).top.get(i); if (!f || f.id === openGroup(s)) return undefined;
+  return (groupsOf(s).idxs.get(f.id) as number[])[0] === i ? f : undefined;
+}
 function markerLayout(s: Snapshot): Float32Array {
-  const n = s.count, out = new Float32Array(n * 2), group: number[][] = [], gx: number[] = [], gy: number[] = [];
+  const n = s.count, out = new Float32Array(n * 2), group: number[][] = [], gx: number[] = [], gy: number[] = [], gi = groupsOf(s), zoomed = zoomF() >= FIGURE_ZOOM, open = openGroup(s);
+  stackCount.clear();
   for (let i = 0; i < n; i++) {
     const x = X(s.pos[i * 2] as number), y = Y(s.pos[i * 2 + 1] as number); out[i * 2] = x; out[i * 2 + 1] = y;
     if ((s.carrier[i] as number) >= 0) { out[i * 2] = out[i * 2 + 1] = -1e4; continue; } // inside a transport: not drawn on its own
+    const f = gi.top.get(i); // a member of a group stands behind its lead unless the group is opened or the map is zoomed right in
+    if (f && !zoomed && f.id !== open && (gi.idxs.get(f.id) as number[])[0] !== i) { out[i * 2] = out[i * 2 + 1] = -1e4; continue; }
     let k = 0;
     for (; k < group.length; k++) if (Math.hypot(x - (gx[k] as number), y - (gy[k] as number)) < CROWD_PX) break;
     if (k === group.length) { group.push([i]); gx.push(x); gy.push(y); } else (group[k] as number[]).push(i);
   }
-  group.forEach((m, k) => {
+  const picked = (i: number): boolean => s.id[i] === selUnit || selSet.has(s.id[i] as number);
+  group.forEach((m) => {
     if (m.length < 2) return;
-    const cx = m.reduce((a, i) => a + (out[i * 2] as number), 0) / m.length, cy = m.reduce((a, i) => a + (out[i * 2 + 1] as number), 0) / m.length, r = Math.max(16, (m.length * 22) / (2 * Math.PI));
+    const cx = m.reduce((a, i) => a + (out[i * 2] as number), 0) / m.length, cy = m.reduce((a, i) => a + (out[i * 2 + 1] as number), 0) / m.length;
+    if (m.length >= STACK_MIN && !m.some(picked)) { // a big crowd folds into one stack marker; tapping it selects and opens it
+      const rep = m[0] as number; let units = 0;
+      for (const i of m) { const f = gi.top.get(i); units += f && !zoomed ? (gi.idxs.get(f.id) as number[]).length : 1; out[i * 2] = out[i * 2 + 1] = -1e4; }
+      out[rep * 2] = cx; out[rep * 2 + 1] = cy; stackCount.set(rep, units); return;
+    }
+    const r = Math.max(16, (m.length * 22) / (2 * Math.PI));
     m.forEach((i, j) => { const t = -Math.PI / 2 + (j * 2 * Math.PI) / m.length; out[i * 2] = cx + Math.cos(t) * r; out[i * 2 + 1] = cy + Math.sin(t) * r; });
-    void k;
   });
   return out;
+}
+/** A folded group's marker shows the whole group's strength, a single unit its own. */
+function groupStr(s: Snapshot, i: number): number {
+  const f = foldedGroup(s, i); if (!f) return s.str[i] as number;
+  const ix = groupsOf(s).idxs.get(f.id) as number[]; return ix.reduce((a, j) => a + (s.str[j] as number), 0) / ix.length;
+}
+/** Add every unit of the groups that these indices belong to, so picking a group picks all of it. */
+function withGroups(s: Snapshot, idx: number[]): number[] {
+  const gi = groupsOf(s), seen = new Set(idx);
+  for (const i of idx) { const f = gi.top.get(i); if (f) for (const j of gi.idxs.get(f.id) as number[]) seen.add(j); }
+  return [...seen];
 }
 
 /** State cells for home awareness, built once the graph is loaded. */
@@ -1551,7 +1610,7 @@ function groupBits0(s: Snapshot, i: number): { lead?: string; rows: string; why:
     const regroup = f.left > 0 ? `Regrouping: ${hm((f.left * TICK_SECONDS) / 3600)} left.${f.pend ? ' The move you gave it leaves when that is over.' : ' An order you give now is kept and leaves when that is over.'} ` : '';
     const mix = f.mixed ? 'Mixed arms: it marches 10 % slower and fights 10 % weaker than a plain one. ' : f.ech === 2 ? 'A plain battalion fights 5 % better. ' : '';
     const parts = f.ech === 2 ? `${f.subs.length} ${f.subs.length === 1 ? 'company' : 'companies'}${f.units.length - f.subs.reduce((a, c) => a + (s.forms.find((x) => x.id === c)?.units.length ?? 0), 0) ? ' and loose units' : ''}` : `${f.units.length} units`;
-    return { lead: f.left > 0 ? (f.pend ? `Leaves in ${hm((f.left * TICK_SECONDS) / 3600)}` : `Regrouping, ${hm((f.left * TICK_SECONDS) / 3600)} left`) : '', rows: row(ECH_NAMES[f.ech] as string, formName(f)) + row('Made of', `${parts} (${f.units.length} units)`), why: `${regroup}${mix}An order to one goes to all, at the pace of the slowest. `, acts: `<button class="blow" data-rename="${f.id}">Rename</button> <button class="blow" data-split="${f.id}"${f.left > 0 ? ' disabled' : ''}>${f.ech === 2 ? 'Split into companies' : 'Split up'}</button>` + (small && small.id !== f.id ? ` <button class="blow" data-split="${small.id}"${small.left > 0 ? ' disabled' : ''}>Split ${ECH_NAMES[small.ech]?.toLowerCase()} up</button>` : '') };
+    return { lead: f.left > 0 ? (f.pend ? `Leaves in ${hm((f.left * TICK_SECONDS) / 3600)}` : `Regrouping, ${hm((f.left * TICK_SECONDS) / 3600)} left`) : '', rows: row(ECH_NAMES[f.ech] as string, formName(f)) + row('Made of', f.ech === 2 ? `${parts} (${f.units.length} units)` : parts), why: `${regroup}${mix}An order to one goes to all, at the pace of the slowest. `, acts: `<button class="blow" data-members="${f.id}">${openForm === f.id ? 'Fold' : 'Members'}</button> <button class="blow" data-rename="${f.id}">Rename</button> <button class="blow" data-split="${f.id}"${f.left > 0 ? ' disabled' : ''}>${f.ech === 2 ? 'Split into companies' : 'Split up'}</button>` + (small && small.id !== f.id ? ` <button class="blow" data-split="${small.id}"${small.left > 0 ? ' disabled' : ''}>Split ${ECH_NAMES[small.ech]?.toLowerCase()} up</button>` : '') };
   }
   const near = mates(s, i); if (near.length < 2) return { rows: '', why: 'To merge: hold on empty ground and drag a box around units, then tap Merge; they gather and join. ', acts: '' };
   if (!groupPick.size) groupPick.add(id);
@@ -1587,7 +1646,7 @@ function myUnitIdx(): number[] { const out: number[] = []; if (snap) for (let i 
 function selectAll(): void { if (snap) selectIds(myUnitIdx().map((i) => snap!.id[i] as number), 'to select'); }
 function selectBox(x0: number, y0: number, x1: number, y1: number): void {
   if (!snap) return; const at = markerLayout(snap), r = canvas.getBoundingClientRect(), lx = Math.min(x0, x1) - r.left, hx = Math.max(x0, x1) - r.left, ly = Math.min(y0, y1) - r.top, hy = Math.max(y0, y1) - r.top;
-  selectIds(myUnitIdx().filter((i) => { const x = at[i * 2] as number, y = at[i * 2 + 1] as number; return x >= lx && x <= hx && y >= ly && y <= hy; }).map((i) => snap!.id[i] as number), 'inside that box');
+  selectIds(withGroups(snap, myUnitIdx().filter((i) => { const x = at[i * 2] as number, y = at[i * 2 + 1] as number; return x >= lx && x <= hx && y >= ly && y <= hy; })).map((i) => snap!.id[i] as number), 'inside that box');
 }
 function drawBox(): void {
   if (!boxFrom || !boxTo) return; const r = canvas.getBoundingClientRect(), x = Math.min(boxFrom[0], boxTo[0]) - r.left, y = Math.min(boxFrom[1], boxTo[1]) - r.top, w = Math.abs(boxFrom[0] - boxTo[0]), h = Math.abs(boxFrom[1] - boxTo[1]);
@@ -1755,7 +1814,7 @@ function unitCard(i: number): void {
   const tb = transportBits(snap, i), gb = groupBits(snap, i);
   const lead = snap.owner[i] === 0 && gb.lead ? `<span class="k"><b>${gb.lead}</b></span>` : '';
   const more = tb.acts + gb.acts + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i);
-  showCard(`<h3>${unitLabel(snap, i)}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + addBtn(snap, i) + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
+  showCard(`<h3>${(() => { const fg = foldedGroup(snap, i); return fg ? formName(fg) : unitLabel(snap, i); })()}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + addBtn(snap, i) + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
 }
 /** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
 // ---------- the enemy detail card (sensors S1) ----------
