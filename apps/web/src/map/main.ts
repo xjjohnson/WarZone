@@ -627,7 +627,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0, seed = 1): void {
     if (ev.data.kind === 'alerts') { onAlerts(ev.data); return; }
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true; if (selContact >= 0) renderContactCard(); cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
-    $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap); joinTick(snap); refusalTick(snap); hintTick();
+    $('selall').hidden = myUnitIdx().length < 2 || selUnit >= 0 || selSet.size > 0; gatherTick(snap); joinTick(snap); refusalTick(snap); hintTick();
     { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (selSet.size) { for (const id of [...selSet]) if (snap.id.indexOf(id) < 0 || snap.owner[snap.id.indexOf(id)] !== 0) selSet.delete(id); if (snap.id.indexOf(selUnit) < 0 && selSet.size) { selUnit = [...selSet][0] as number; selSet.delete(selUnit); } }
@@ -957,12 +957,17 @@ function paintPill(t: string, x: number, y: number): void {
 function drawMarches(s: Snapshot): void {
   let moving = 0; for (let i = 0; i < s.count; i++) if ((s.eta[i] as number) > 0) moving++;
   if (!moving) return;
-  const selIdx = s.id.indexOf(selUnit), all = moving <= 12;
+  // Declutter: many marching units would paint every road with dots. Everyone's path shows only while a handful move; with more, the picked
+  // units' paths show, and a path that is not picked is cut after 120 km and the whole layer after a point budget.
+  const selIdx = s.id.indexOf(selUnit), all = moving <= 6;
+  let budget = 6000;
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (let i = 0; i < s.count; i++) {
     if ((s.eta[i] as number) <= 0 || (s.carrier[i] as number) >= 0) continue;
-    const sel = i === selIdx; if (!sel && !all && zoomF() < 3) continue;
-    const pts = marchPoints(g, s, i); if (pts.length < 2) continue;
+    const sel = i === selIdx, picked = sel || selSet.has(s.id[i] as number); if (!picked && !all) continue;
+    if (!picked && budget <= 0) continue;
+    let pts = marchPoints(g, s, i); if (pts.length < 2) continue;
+    if (!picked) { let len = 0, cut = pts.length; for (let k = 1; k < pts.length; k++) { len += Math.hypot((pts[k]![0]) - (pts[k - 1]![0]), (pts[k]![1]) - (pts[k - 1]![1])); if (len > 120000) { cut = k + 1; break; } } if (cut < pts.length) pts = pts.slice(0, cut); budget -= pts.length; }
     const col = OWNER_COL[s.owner[i] as number] ?? '#888';
     ctx.beginPath(); pts.forEach(([wx, wy], k) => { if (k) ctx.lineTo(X(wx), Y(wy)); else ctx.moveTo(X(wx), Y(wy)); });
     ctx.strokeStyle = '#000a'; ctx.lineWidth = sel ? 6 : 4.5; ctx.setLineDash([1, 9]); ctx.stroke(); // dark under-stroke so dots read on every map view
