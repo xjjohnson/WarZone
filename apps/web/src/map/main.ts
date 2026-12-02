@@ -2,7 +2,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -572,9 +572,11 @@ function industryHtml(n: number, tier: number): { rows: string; acts: string; no
   const s = snap as Snapshot, ind = s.industry.find((x) => x.node === n), levels = ind?.levels ?? [], cap = MAX_LEVEL[tier] ?? 1;
   let rows = '', acts = '', note = '';
   for (const k of hosts(tier)) {
-    const lvl = levels[k] ?? 0, next = lvl + 1;
+    const def = STRUCTURES[k] as { national?: boolean; multi?: boolean; soon?: boolean };
+    if (def.national && !ind?.cap) continue;
+    const cap = maxLevel(tier, k), lvl = levels[k] ?? 0, next = lvl + 1;
     const building = ind?.building && ind.building[0] === k ? `, level ${next} in ${ind.building[1].toFixed(1)} h` : '';
-    rows += row((STRUCTURES[k] as { name: string }).name, `level ${lvl}${building}`);
+    rows += row((STRUCTURES[k] as { name: string }).name + (def.soon ? ' (effect later)' : ''), (def.multi ? `${lvl} of ${cap}` : `level ${lvl} of ${cap}`) + building);
     if (lvl < cap && !ind?.building) acts += `<button class="blow" data-struct="${n}:${k}"${s.funds < buildCost(k, next) ? ' disabled' : ''} title="${(STRUCTURES[k] as { why: string }).why}">${(STRUCTURES[k] as { name: string }).name} ${next}: $${buildCost(k, next)}M, ${buildHours(k, next).toFixed(1)} h</button> `;
   }
   for (let kind = 0; kind < NEEDS.length; kind++) {

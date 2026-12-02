@@ -11,6 +11,8 @@ export interface Place {
   owner: number; first: number; integrity: number; occ: number; empty: number; rep?: Record<number, number>;
   /** Structures (production.ts): level of each kind, the one being built, and a queue of units per producing structure. */
   b?: number[]; bq?: { s: number; left: number }; q?: Record<number, { kind: number; left: number }[]>;
+  /** 4B.0: the place has a walled compound (design 16.7), and `cap` is the owner + 1 when it is that nation's national capital. */
+  cmp?: 1; cap?: number;
 }
 
 /**
@@ -77,6 +79,41 @@ export function buy(w: World, buyer: number, node: number): void {
   const p = w.places.get(node) as Place, price = placePrice(w, node, buyer);
   w.funds.set(buyer, (w.funds.get(buyer) ?? 0) - price); w.funds.set(p.owner, (w.funds.get(p.owner) ?? 0) + price);
   p.owner = buyer; p.first = buyer; p.occ = 0; p.empty = 0;
+  // a bought city gets a walled compound if the nation has room for one (design 16.7, about a dozen in all)
+  if (placeTier(w.nav as Nav, node) === MID) grantCompound(w, buyer, node);
+}
+
+/** About a dozen compounds in all per nation (Justin, 2026-12-02): the capital, the biggest Core cities and bought mid cities. */
+export const COMPOUND_CAP = 12;
+export const compoundsOf = (w: World, owner: number): number => { let n = 0; for (const p of w.places.values()) if (p.owner === owner && p.cmp) n++; return n; };
+/** The nation's national capital: the place that carries its mark, or undefined. */
+export function capitalOf(w: World, owner: number): number | undefined {
+  for (const [n, p] of w.places) if (p.owner === owner && p.cap === owner + 1) return n;
+  return undefined;
+}
+/** Give a place a compound when the nation has room. Returns whether it has one afterwards. */
+export function grantCompound(w: World, owner: number, node: number): boolean {
+  const p = w.places.get(node); if (!p || p.owner !== owner) return false;
+  if (p.cmp) return true;
+  if (compoundsOf(w, owner) >= COMPOUND_CAP) return false;
+  p.cmp = 1; return true;
+}
+/**
+ * Once a game hour: every nation that holds a Core city has a national capital (the state capital with most people to
+ * start) and compounds in its biggest Core cities up to the cap. A mark left on a place that changed hands is cleared.
+ * Captured compounds are kept even over the cap; the cap only limits new ones.
+ */
+export function compoundTick(w: World): void {
+  const nav = w.nav; if (!nav) return;
+  const nodes = [...w.places.keys()].sort((a, b) => a - b), owners = new Set<number>();
+  for (const n of nodes) { const p = w.places.get(n) as Place; if (p.cap !== undefined && p.cap !== p.owner + 1) delete p.cap; owners.add(p.owner); }
+  for (const o of [...owners].sort((a, b) => a - b)) {
+    const core = nodes.filter((n) => (w.places.get(n) as Place).owner === o && placeTier(nav, n) === CORE)
+      .sort((a, b) => (((nav.nodeFlag?.[b] ?? 0) & CAPITAL_FLAG) - ((nav.nodeFlag?.[a] ?? 0) & CAPITAL_FLAG)) || ((nav.nodePop?.[b] ?? 0) - (nav.nodePop?.[a] ?? 0)) || a - b);
+    if (!core.length) continue;
+    if (capitalOf(w, o) === undefined) { const c = w.places.get(core[0] as number) as Place; c.cap = o + 1; c.cmp = 1; }
+    for (const n of core) if (!grantCompound(w, o, n)) break;
+  }
 }
 /** Hand a place to another nation for nothing (letting an unhappy town go can cost less than holding it). */
 export function cede(w: World, owner: number, node: number, to: number): boolean {
@@ -102,6 +139,8 @@ export const CAPTURE_TICKS = 1200; // 2 hours
 export const REVOLT_TICKS = 14400; // 24 hours without a garrison
 /** Integrity points lost per strength point lost by units fighting within FIGHT_M, and rebuild per tick (about 5 per game day). */
 export const DAMAGE_PER_STR = 0.12, REBUILD_PER_TICK = 5 / 14400;
+/** Reconstruction yard (production.ts YARD, literals here: the modules import each other): index and rebuild boost per level. */
+const YARD_I = 15, YARD_BOOST_P = 0.5;
 /** Fraction of integrity a captured place keeps as it changes hands (the rest burned). */
 export const CAPTURE_LOSS = 0.15;
 
@@ -133,6 +172,6 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
       if (mine > 0) p.empty = 0;
       else if (p.owner !== p.first) { p.empty += every; if (p.empty >= REVOLT_TICKS) { p.owner = p.first; p.empty = 0; } }
     }
-    if (fought === 0 && p.integrity < 100) p.integrity = Math.min(100, p.integrity + REBUILD_PER_TICK * every);
+    if (fought === 0 && p.integrity < 100) p.integrity = Math.min(100, p.integrity + REBUILD_PER_TICK * every * (1 + YARD_BOOST_P * (p.b?.[YARD_I] ?? 0)));
   }
 }

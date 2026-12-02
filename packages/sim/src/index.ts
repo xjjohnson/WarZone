@@ -16,7 +16,7 @@ export type { Command, Snapshot, ToWorker, FromWorker } from './protocol.js';
 export { SUPPLY_KM, SUPPLY_EVERY, PASS_CLOSE_M, WORK_TICKS, ENGINEER, dayOfYear, winter, inSupply, burnPerM, STOCKS, RATIONS_PER_H, REFUEL_PER_MIN, REARM_PER_MIN, REPAIR_PER_MIN, PARTS_PER_H, AMMO_PER_SWEEP, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, BREAKDOWN_PER_H, HUNGER_MORALE_PER_H, DEPOT_START, DEPOT_RESTOCK_H, DEPOT_MAX, POINTS_PER_M, CARGO_MAX, CONVOY_M, FALLBACK_DEFAULT, partsSpeed, ammoAttack, needs, nearestDepot } from './supply.js';
 export type { BattleEvent } from './combat.js';
 export { BLAST_M, BLAST_DAMAGE, MISSILE_STRENGTH, detonate, NAVAL_ENGAGE_M, SAM_RANGE_M, SAM_DAMAGE, samFire, engage, ENGAGE_M, RATE, BROKEN, ENTRENCH_TICKS, ENTRENCH_MAX, alive, broken, dugIn } from './combat.js';
-export { placeAt, CAPTURE_TICKS, REVOLT_TICKS, NEAR_M, TIER_NAMES, CORE, MID, SMALL, AIRFIELD, PORT, BASE, CORE_POP, MID_POP, BUY_REP, HOLDER_REP, LOCAL_M, SITE_PRICE, tierOf, placeTier, priceOf, saleWhy, placeRep, placePrice, buyWhy } from './places.js';
+export { placeAt, COMPOUND_CAP, compoundsOf, capitalOf, grantCompound, compoundTick, CAPTURE_TICKS, REVOLT_TICKS, NEAR_M, TIER_NAMES, CORE, MID, SMALL, AIRFIELD, PORT, BASE, CORE_POP, MID_POP, BUY_REP, HOLDER_REP, LOCAL_M, SITE_PRICE, tierOf, placeTier, priceOf, saleWhy, placeRep, placePrice, buyWhy } from './places.js';
 export type { Place } from './places.js';
 export { catchChance, spiesTick, MODES, RISK, HOUR_TICKS, OBSERVE_RADIUS_M } from './spies.js';
 export type { Agent, Incident, Mode } from './spies.js';
@@ -25,7 +25,7 @@ export { HQ, RELAY, EW, SILENT, NORMAL, ACTIVE, POSTURES, HQ_LINK_M, RELAY_LINK_
 export type { Pending } from './comms.js';
 export { RESERVE, READY, ALERT, COMBAT, READINESS, READY_UPKEEP, READY_SIGNATURE, READY_BURN, READY_WHY, WAKE_HOURS, UNIT_UPKEEP, upkeepKind, TAX_PER_1000, SITE_TAX, TAX_RATES, TAX_ANGER_PER_HOUR, BROKE_MORALE_FLOOR, taxRateOf, placeTax, ledgerOf, readinessWhy, setReadiness, dormant, economyTick } from './economy.js';
 export type { Ledger } from './economy.js';
-export { STRUCTURES, NEEDS, BUILD_HOURS, MAX_LEVEL, QUEUE_MAX, PROD_EVERY, hosts, levelOf, buildCost, buildHours, unitCost, unitTicks, financeMul, buildWhy, trainWhy } from './production.js';
+export { STRUCTURES, maxLevel, UNI_RP, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD, STRATCOM, UNIVERSITY, EMBASSY, INTELAGENCY, SILO, NEEDS, BUILD_HOURS, MAX_LEVEL, QUEUE_MAX, PROD_EVERY, hosts, levelOf, buildCost, buildHours, unitCost, unitTicks, financeMul, buildWhy, trainWhy } from './production.js';
 export type { Structure } from './production.js';
 export { BRANCHES, TECHS, CORE_RP, LAB_RP, fxOf, kindUnlocked, unlockedFor, researchWhy, researchRate } from './research.js';
 export type { Tech, Research } from './research.js';
