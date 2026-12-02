@@ -56,3 +56,8 @@
 #card .acts:has(.msel) { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 #card .msel { flex: 1 1 calc(33% - 6px); min-height: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; font-size: .85rem; }
 #card .msel.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+#card details.more { margin: 4px 0; } #card details.more summary { min-height: 36px; display: flex; align-items: center; color: var(--muted); cursor: pointer; }
+#toast { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: .78rem; }
+#toast[hidden] { display: none; }
+#card .msel[data-mergeall] { display: block; width: 100%; margin: 6px 0; background: var(--accent); color: #fff; border-color: var(--accent); }

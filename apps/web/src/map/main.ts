@@ -316,7 +316,7 @@ const up = (e: PointerEvent): void => {
   if (boxFrom && boxTo) { const [a, b] = [boxFrom, boxTo]; boxFrom = boxTo = null; held = false; dirty = true; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 24) selectBox(a[0], a[1], b[0], b[1]); else toast('Hold on empty ground and drag to draw a selection box.'); return; }
   if (had && pts.size === 0 && dragFrom >= 0 && dragPos && snap) {
     const to = markerAt(e.clientX, e.clientY, dragFrom), from = snap.id[dragFrom] as number; dragFrom = -1; dragPos = null; dirty = true;
-    if (to >= 0) { post({ kind: 'command', command: { type: 'merge', owner: 0, a: from, b: snap.id[to] as number } }); toast('Merging: units at the same place and standing still join a company, a company and a unit make a bigger one, three or more companies make a battalion.'); }
+    if (to >= 0) { post({ kind: 'command', command: { type: 'merge', owner: 0, a: from, b: snap.id[to] as number } }); toast('Merging: same place, standing still.'); }
     return;
   }
   dragFrom = -1; dragPos = null;
@@ -369,7 +369,7 @@ function tap(sx: number, sy: number): void {
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-let cardFor = -1, xcMode = false;
+let cardFor = -1, xcMode = false, moreOpen = false;
 function showCard(html: string, unit = -1, acts = ''): void {
   const c = $('card');
   // a live card (the selected unit) only rewrites its body and buttons, each only when it changed, so buttons stay put under a finger
@@ -382,6 +382,8 @@ function showCard(html: string, unit = -1, acts = ''): void {
   cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div><div class="acts">${acts}</div>`; c.hidden = false;
 }
 $('card').addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'); if (d) moreOpen = d.open; }, 0); return; }
+  { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const ids = mates(snap, q).map((j) => snap!.id[j] as number).slice(0, (CAPS[1] as number[])[1]); post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech: 1 } }); toast(`Merging ${ids.length} units into a company.`); } return; } }
   { const ms = (e.target as HTMLElement).closest<HTMLElement>('[data-msel]'); if (ms) { multiAct(ms.dataset['msel'] as string); return; } }
   const rp = (e.target as HTMLElement).closest<HTMLElement>('[data-rep]');
   if (rp && snap) { const [st, dv] = (rp.dataset['rep'] as string).split(':').map(Number) as [number, number]; post({ kind: 'command', command: { type: 'reputation', nation: 0, state: st, value: Math.max(0, Math.min(100, repFor(snap, st) + dv)) } }); setTimeout(() => intelCard(st), 400); dirty = true; return; }
@@ -1244,7 +1246,7 @@ function groupBits(s: Snapshot, i: number): { rows: string; why: string; acts: s
   if (!groupPick.size) groupPick.add(id);
   const picks = near.map((j) => `<button class="blow${groupPick.has(s.id[j] as number) ? ' on' : ''}" data-gpick="${s.id[j]}">${KINDS[s.kind[j] as number]?.name}${smallFormOf(s, s.id[j] as number) ? ' ✓' : ''}</button>`).join(' ');
   const n = [...groupPick].filter((u) => near.some((j) => s.id[j] === u)).length;
-  return { rows: row('Here', `${near.length} units standing still (tap to pick: ${n} picked)`) , why: `Group units at this place: a company takes ${(CAPS[1] as number[])[0]} to ${(CAPS[1] as number[])[1]} units, a battalion ${(CAPS[2] as number[])[0]} to ${(CAPS[2] as number[])[1]} companies or units. Regrouping takes 30 minutes for a company and 90 for a battalion. `, acts: `<div>${picks}</div><button class="blow" data-group="1">Group as company</button> <button class="blow" data-group="2">Group as battalion</button> <button class="blow" data-formbat="${s.node[i]}">Form battalion here</button>` };
+  return { rows: row('Here', `${near.length} units standing still (tap to pick: ${n} picked)`) , why: `To merge: tap Merge all, or pick units and Group. A company takes ${(CAPS[1] as number[])[0]} to ${(CAPS[1] as number[])[1]} units, a battalion ${(CAPS[2] as number[])[0]} to ${(CAPS[2] as number[])[1]} companies or units. Regrouping takes 30 minutes for a company and 90 for a battalion. `, acts: `<button class="msel" data-mergeall="1">Merge all ${near.length} here into a company</button><div>${picks}</div><button class="blow" data-group="1">Group as company</button> <button class="blow" data-group="2">Group as battalion</button> <button class="blow" data-formbat="${s.node[i]}">Form battalion here</button>` };
 }
 // ---------- selection set (Phase 6.1): box, Select all, Add, group orders ----------
 /** Everything picked, primary first. */
@@ -1303,7 +1305,7 @@ function multiCard(): void {
   const by = new Map<string, number>(); let str = 0, moving = 0, inForm = 0; const posts = new Set<number>();
   for (const i of ids) { const nm = KINDS[s.kind[i] as number]?.name ?? 'Unit'; by.set(nm, (by.get(nm) ?? 0) + 1); str += s.str[i] as number; if (s.state[i] === 1) moving++; if (smallFormOf(s, s.id[i] as number)) inForm++; posts.add(s.emit[i] as number); }
   const mix = [...by].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(', '), post1 = posts.size === 1 ? (POSTURES[[...posts][0] as number] ?? 'Normal') : 'Mixed';
-  const acts = `<button class="msel" data-msel="stop">Stop</button><button class="msel" data-msel="emit" title="Emission posture for all: Silent hides, Active shows its strength">Posture: ${post1}</button><button class="msel" data-msel="group1">Group company</button><button class="msel" data-msel="group2">Group battalion</button>${inForm ? '<button class="msel" data-msel="split">Split up</button>' : ''}<button class="msel${addMode ? ' on' : ''}" data-msel="add">${addMode ? 'Done adding' : 'Add units'}</button><button class="msel" data-msel="all">Select all</button><button class="msel" data-msel="xc">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button><button class="msel" data-msel="clear">Clear</button>`;
+  const acts = `<button class="msel" data-msel="stop">Stop</button><button class="msel" data-msel="emit" title="Emission posture for all: Silent hides, Active shows its strength">Posture: ${post1}</button><button class="msel" data-msel="group1">Merge into company</button><button class="msel" data-msel="group2">Merge into battalion</button>${inForm ? '<button class="msel" data-msel="split">Split up</button>' : ''}<button class="msel${addMode ? ' on' : ''}" data-msel="add">${addMode ? 'Done adding' : 'Add units'}</button><button class="msel" data-msel="all">Select all</button><button class="msel" data-msel="xc">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button><button class="msel" data-msel="clear">Clear</button>`;
   showCard(`<h3>${ids.length} units selected</h3><table>${row('Made of', mix)}${row('Average strength', `${Math.round(str / ids.length)} %`)}${row('On the move', `${moving} of ${ids.length}`)}${row('Posture', post1)}</table><span class="k">${addMode ? 'Tap your banners to add or remove them. ' : ''}Tap a place or junction to send all of them there: each goes by road, sea or air as its kind allows, and the slowest sets the arrival time. Drag a box (press and hold on empty ground, then drag) to pick a crowd.</span>`, s.id[ids[0] as number] as number, acts);
 }
 function multiAct(a: string): void {
@@ -1331,7 +1333,7 @@ function unitCard(i: number): void {
   const wkBtns = k === 5 ? WORK_KINDS.map((d, q) => `<button class="blow${workKind === q ? ' on' : ''}" data-wk="${q}" title="${d.why}">${workKind === q ? 'Tap a spot on your land' : d.name}: $${d.cost + DISPATCH_FEE}M, ${d.hours} h</button> `).join('') : '';
   const xcBtn = wkBtns + (canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '');
   const tb = transportBits(snap, i), gb = groupBits(snap, i);
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + gb.acts + xcBtn + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><span class="k">${tb.status}${status} ${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + gb.acts + xcBtn + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
 }
 /** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
 function playTap(sx: number, sy: number, node: number): boolean {
