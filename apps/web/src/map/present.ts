@@ -92,11 +92,19 @@ export function drawBanner(c: CanvasRenderingContext2D, x: number, y: number, b:
   c.restore();
 }
 
-/** NATO-style echelon bars above a banner: one bar for a company, two for a battalion. */
+/** NATO-style echelon marks above a banner: one bar for a company, two for a battalion, a cross for a brigade or more. */
 export function drawEchelon(c: CanvasRenderingContext2D, x: number, y: number, ech: number, r = 11): void {
   c.save(); c.fillStyle = '#fff'; c.strokeStyle = '#000c'; c.lineWidth = 1;
+  if (ech >= 3) { c.lineWidth = 3.4; c.strokeStyle = '#000c'; c.beginPath(); c.moveTo(x - 6, y - r - 9); c.lineTo(x + 6, y - r - 1); c.moveTo(x + 6, y - r - 9); c.lineTo(x - 6, y - r - 1); c.stroke(); c.lineWidth = 1.8; c.strokeStyle = '#fff'; c.stroke(); c.restore(); return; }
   for (let k = 0; k < ech; k++) { const bx = x + (k - (ech - 1) / 2) * 5 - 1.5; c.fillRect(bx, y - r - 8, 3, 6); c.strokeRect(bx, y - r - 8, 3, 6); }
   c.restore();
+}
+/** A small count chip on a banner's upper right: "55" platoons in a group, "+9" loose units in a stack. */
+export function drawChip(c: CanvasRenderingContext2D, x: number, y: number, text: string, r = 11): void {
+  c.save(); c.font = '700 10px ui-monospace, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const w = c.measureText(text).width + 9, cx = x + r + 1, cy = y - r - 2;
+  c.beginPath(); c.roundRect(cx - w / 2, cy - 7, w, 14, 7); c.fillStyle = '#101a15'; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1; c.stroke();
+  c.fillStyle = '#fff'; c.fillText(text, cx, cy + 0.5); c.restore();
 }
 /** How wide the figure wedge may be on screen: figures appear once the map is zoomed in this far. */
 export const FIGURE_ZOOM = 20;
