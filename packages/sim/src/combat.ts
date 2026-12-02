@@ -30,7 +30,7 @@ const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAG
 /** What the battle report shows (design 3.1 and the combat mockups): why a unit left the fight and what it cost. */
 export interface BattleEvent {
   tick: number; unit: number; owner: number; kind: number;
-  reason: 'destroyed' | 'morale' | 'flanked' | 'out of supply' | 'disabled';
+  reason: 'destroyed' | 'morale' | 'flanked' | 'out of supply' | 'disabled' | 'captured';
   /** For 'disabled': which system was knocked out (SYSTEM_NAMES). */
   system?: number;
   /** Multipliers that applied to the unit when it fell: entrenchment, frontage (1 = one side only, up to 2.5 when surrounded), supply (1 supplied, 0.5 starved). */

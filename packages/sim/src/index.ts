@@ -58,4 +58,4 @@ export { SQUAD_SIZE, STEP_TICKS, COUNTER_COST, COUNTER_BONUS, type Squad } from 
 export { POSTS, PHASES, DEFAULT_POSTS, garrisonMax, garrisonOf, postsOf, defenceAt, attackPower, normalisePosts, RESERVE_COST, RESERVE_POINTS, RELOCATE_COST, reserveWhy, relocateWhy, type AssaultView, type Assault } from './assault.js';
 export { BUBBLE_M, RADAR_M, SURFACE_SHARE, EYE_AIR_SHARE, FADE_TICKS, eyesOf, placeFactor, radarRange, heardPosts } from './vision.js';
 export * from './formations.js';
-export { WORK_KINDS, OBSERVATION, RADAR_SITE, RELAY_SITE, DISPATCH_FEE, UPKEEP_PER_HOUR, WORK_CAP, workWhy, type FieldWork } from './fieldworks.js';
+export { WORK_KINDS, OBSERVATION, RADAR_SITE, RELAY_SITE, FIELD_DEPOT, ROAD_REPAIR, FIELD_DEPOT_STOCK, brokenAt, DISPATCH_FEE, UPKEEP_PER_HOUR, WORK_CAP, workWhy, type FieldWork } from './fieldworks.js';
