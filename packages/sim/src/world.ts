@@ -28,7 +28,7 @@ import { aboard, board, boardWhy, carrierWhy, startUnload, transportTick } from 
 import { capabilityOf } from './capability.js';
 import type { Parade } from './parade.js';
 import { startScenario, scenarioTick, scnView, type Scn } from './scenario.js';
-import { thinkTick, setNation, payUltimatum, refuseUltimatum, intentView, OPENING_PEACE, type AiNation, type Assessment, type NewsItem, type LedgerItem, type Proposal, type Answer, proposeTo, replyTo, breakTreaty, aidTo, unite, paradeAt, setAlert, diploView } from './nations.js';
+import { AWAY_SLOW, thinkTick, setNation, payUltimatum, refuseUltimatum, intentView, OPENING_PEACE, type AiNation, type Assessment, type NewsItem, type LedgerItem, type Proposal, type Answer, proposeTo, replyTo, breakTreaty, aidTo, unite, paradeAt, setAlert, diploView } from './nations.js';
 import type { Pair } from './ai/ladder.js';
 import { standTick, setStand, standWhy, STAND_EVERY, type Stand } from './standing.js';
 import { dayOfYear, seasonUpdate, supplyTick, workTick, workTime, rebuildBlocked, burnPerM, partsSpeed, SUPPLY_EVERY, ENGINEER, FALLBACK_DEFAULT, CARGO_MAX, DEPOT_START, DEPOT_MAX, POINTS_PER_M } from './supply.js';
@@ -403,7 +403,7 @@ export function step(w: World): void {
   if (w.tick % STAND_EVERY === 0) standTick(w);
   if (w.tick % ENGAGE_EVERY === 0) engage(w);
   transportTick(w, nearestNode);
-  if (w.tick % SENSE_EVERY === 0) sense(w);
+  if (w.tick % (w.away ? SENSE_EVERY * AWAY_SLOW : SENSE_EVERY) === 0) sense(w);
   w.tick++;
 }
 

@@ -22,6 +22,8 @@ import type { World } from './world.js';
 export interface AiNation { arch: number; t: number[]; start: number[] }
 /** Strategic think interval: 30 game minutes at 6 s per tick (design 12.8). */
 export const THINK_TICKS = 300;
+/** While the app is closed (catch-up and look-ahead) the slow-moving layers run this many times less often, so twelve hours finish in seconds. */
+export const AWAY_SLOW = 3;
 /** Opening peace, in ticks (design 12.1): no AI leaves Cold before it. A week of game time by default; `peace` sets it. */
 export const OPENING_PEACE = 7 * 14400;
 
@@ -304,7 +306,7 @@ export function operate(w: World, a: number): void {
 export function thinkTick(w: World): void {
   if (w.parades.length) w.parades = w.parades.filter((p) => p.until > w.tick);
   if (!w.nations.size) return;
-  const strategic = w.tick % THINK_TICKS === 0, operational = w.tick % OP_TICKS === 0;
+  const strategic = w.tick % THINK_TICKS === 0, operational = w.tick % (w.away ? OP_TICKS * AWAY_SLOW : OP_TICKS) === 0; // away, the operational pass runs a third as often
   if (!strategic && !operational) return;
   for (const nation of [...w.nations.keys()].sort((a, b) => a - b)) {
     if (strategic) { w.assessed.set(nation, assess(w, nation)); think(w, nation); diplomacy(w, nation); }
