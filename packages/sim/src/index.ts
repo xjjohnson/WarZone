@@ -73,3 +73,4 @@ export type { ModeDef, Chapter, Milestone, Scn, ScnView, ScenarioCfg } from './s
 export { AT_TEAM, MORTAR, HOWITZER, MANPADS, AA_GUN, VS, vsMul, INDIRECT, SHORT_AA, HARD_SHARE, indirectFire, groundAA } from './arms.js';
 export { ATTACK_HELI, MULTIROLE, CAS_JET } from './nav.js';
 export { AIR_K, AIR_REACH_M, STRIKE_M, BLIND_SHARE, HELI_VULN, SITE_AA_DAMAGE, SITE_AA_M, targetClass, airWar } from './airwar.js';
+export { divTick, divName, divisionUnits, moveToDivision, DIV_ARMS, DIV_MAX, type Division } from './divisions.js';

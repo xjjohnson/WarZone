@@ -359,5 +359,10 @@ export function orgTab(c: HubCtx): string {
     if (loose.length) h += `<div class="orgf"><b>Loose units</b> <span class="k">${loose.length}</span><div>${loose.map(chip).join(' ')}</div></div>`;
     body += h;
   }
-  return head + body;
+  let divs = '';
+  for (const d of s.divs ?? []) {
+    const mine = pi >= 0 && s.unitDiv[pi] === d.id;
+    divs += `<div class="orgf"><b>${esc(d.name)}</b> <span class="k">${d.units.length} unit${d.units.length === 1 ? '' : 's'}</span><div><button class="blow" data-h="divsel:${d.id}">Select all, to give one order</button> <button class="blow" data-h="divname:${d.id}">Rename</button>${pi >= 0 && !mine ? ` <button class="msel" data-h="divmove:${d.id}">Move ${esc(name(pi))}${pf ? ' and its company' : ''} here</button>` : ''}</div></div>`;
+  }
+  return head + body + `<h3>Divisions</h3><p class="k">Every unit belongs to a division, set by arm. A division is a tag for giving one order to the whole group: it does not move units together. Moving a unit between divisions is instant and free, anywhere.</p>` + (divs || '<p class="k">No divisions yet.</p>');
 }

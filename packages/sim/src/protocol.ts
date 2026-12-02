@@ -10,6 +10,9 @@ export type Command =
   | { type: 'merge'; owner: number; a: number; b: number }
   /** Organise: move a unit into the company that holds unit `to`, or out of its company (`to` -1). */
   | { type: 'assign'; owner: number; unit: number; to: number }
+  /** Divisions: rename one, or move units (with their whole company or battalion) to another. */
+  | { type: 'divName'; owner: number; div: number; name: string }
+  | { type: 'divMove'; owner: number; units: number[]; div: number }
   | { type: 'formBattalion'; owner: number; node: number }
   /** A unit on the road graph: appears at a node. kind indexes KINDS. */
   | { type: 'spawnAt'; owner: number; node: number; kind: number }
@@ -217,6 +220,8 @@ export interface Snapshot {
   /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
   reports: BattleEvent[];
   /** Order marks per unit (Attack or Occupy: kind 0 none, target node) and what your latest orders were told as [tick, reason]. */
+  /** 6.5: your divisions (id, arm group, name, whether renamed, member units) and each unit's division (-1 none). */
+  divs: { id: number; arm: number; name: string; custom: boolean; units: number[] }[]; unitDiv: Int32Array;
   orderK: Uint8Array; orderNode: Int32Array; refused: [number, string][];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
   fuel: Float32Array; sup: Float32Array; work: Int32Array;

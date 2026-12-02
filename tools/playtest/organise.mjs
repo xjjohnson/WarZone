@@ -14,4 +14,6 @@ await T.page.locator('#hub [data-h="orgto:3"]').click(); await T.settle(600); aw
 console.log('forms', await S(T, () => window.__dbg.snap().forms.map((f) => f.units)));
 await T.page.locator('#hub [data-tab="org"]').click(); await T.settle(300);
 await T.page.screenshot({ path: '/tmp/claude-0/-home-user/4d8f7d19-2bb5-56d8-a8cd-f21c82d93ae1/scratchpad/org.png' });
+await T.page.locator('#hub [data-h^="divsel:"]').first().click(); await T.settle(500);
+console.log('after division select, card:', (await S(T, () => document.getElementById('card').innerText)).slice(0, 160));
 console.log('errors', T.errors); await T.done();
