@@ -773,7 +773,7 @@ Scenario setup: region pack, starting state (with its profile), number and perso
 
 ### 15.1 Story and main goal (Justin, 2026-12-02: yes, the game needs a story and a goal)
 
-Each scenario has a **Chapter**: an opening briefing, one **main goal** and three to five optional milestones. The main goal is a signpost, never a finish line: reaching it shows a Chronicle entry and play simply continues. The sandbox with no chapter stays available. Premises are modern day, original and free of real people and real-party politics. Options written up for Justin are in `/mnt/project-files/design/story-and-modes-options.md`; the proposed default is **A1, "The Quiet Border"** (keep the borders intact for ten game years in an unsettled region; war is allowed and only resets the streak), with **A2 The Reunion** (a peaceful union by consent), **A3 The Long Watch** (identify every neighbour and deter attacks) and **A4 The Rebuild** (restore every city and balance the budget) as alternative chapters. A chapter is data: a briefing text plus a milestone list over the same sandbox. The first three milestones of every chapter are reachable in the first hours. The Chronicle of firsts continues underneath.
+Each scenario has a **Chapter**: an opening briefing, one **main goal** and three to five optional milestones. The main goal is a signpost, never a finish line: reaching it shows a Chronicle entry and play simply continues. The sandbox with no chapter stays available. Premises are modern day, original and free of real people and real-party politics. Options written up for Justin are in `/mnt/project-files/design/story-and-modes-options.md`; Justin chose **A1 and A2** on 2026-12-02 and the chapter is picked at scenario setup. The default is **A1, "The Quiet Border"** (keep the borders intact for ten game years in an unsettled region; war is allowed and only resets the streak), with **A2 The Reunion** (a peaceful union by consent) the second chapter. **A3 The Long Watch** and **A4 The Rebuild** are not chosen and stay parked as possible later chapters. A chapter is data: a briefing text plus a milestone list over the same sandbox. The first three milestones of every chapter are reachable in the first hours. The Chronicle of firsts continues underneath.
 
 ### 15.2 Releasing and trading towns
 
@@ -781,11 +781,11 @@ See section 13.4a: release, trade and a low-key sell option for towns that are l
 
 ### 15.3 Game modes (settings presets)
 
-A **game mode** is a named preset of scenario settings (Justin, 2026-12-02: a mode selection that runs the game in different ways, to be added). Choosing a mode fills the settings and any later change shows the mode as **Custom**. Modes change world behaviour, never AI income or stock. New switches: `attacksWhileAway` (section 4), `provocationRule` (`normal` or `provokedOnly`: an AI escalates only after you attack or blockade it, break a treaty, take a place it claims, are caught with spies, or grow past the great-power line), `openingPeaceDays` and `tutorialHints`. A first set (seed values):
+A **game mode** is a named preset of scenario settings (Justin, 2026-12-02: a mode selection that runs the game in different ways, to be added). Choosing a mode fills the settings and any later change shows the mode as **Custom**. Modes change world behaviour, never AI income or stock. New switches: `attacksWhileAway` (section 4), `provocationRule` (`normal` or `provokedOnly`: an AI escalates only after you attack or blockade it, break a treaty, take a place it claims, are caught with spies, or grow past the great-power line, or **move military onto their land**, which counts as a large act of aggression), `openingPeaceDays` and `tutorialHints`. A first set (seed values):
 
 | Mode | Opening peace | AI pace | Provocation | Attacks while away | Hints | Milestones |
 |---|---|---|---|---|---|---|
-| Guided start (first game) | 14 days | slow | normal | off | step by step | count |
+| Guided start (first game, skippable) | 14 days | slow | normal | off | step by step | count |
 | Standard | 7 days | slow | normal | on, after opening peace | one-tap help | count |
 | Hardline AI | 3 days | aggressive | normal | on | off | count, marked Hardline |
 | Peaceful sandbox | 30 days, then the rule | slow | provoked only | off | off | count, marked Peaceful |
