@@ -10,6 +10,7 @@ import { isOut, WEAPONS } from './systems.js';
 import { ammoAttack, AMMO_PER_SWEEP } from './supply.js';
 import { defMul, atkMul } from './modules.js';
 import { lose, targetClass, airVuln } from './airwar.js';
+import { mayBombard } from './roe.js';
 import type { World } from './world.js';
 
 export const AT_TEAM = 22, MORTAR = 23, HOWITZER = 24, MANPADS = 25, AA_GUN = 26;
@@ -46,6 +47,7 @@ export function siegeFire(w: World, a: number, range: number, siege: number): vo
 export function indirectFire(w: World): void {
   for (let a = 0; a < w.count; a++) {
     const spec = INDIRECT[w.kind[a] as number]; if (!spec || !ready(w, a)) continue;
+    if (!mayBombard(w, a)) continue;
     const ax = w.x[a] as number, ay = w.y[a] as number, owner = w.owner[a] as number;
     let best = -1, bestDmg = 0;
     for (const c of contactsOf(w, owner).values()) {
