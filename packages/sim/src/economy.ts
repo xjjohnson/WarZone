@@ -24,7 +24,7 @@ export const READY_WHY = [
 export const WAKE_HOURS = 4;
 
 /** Base upkeep per unit kind (same order as KINDS), millions per game day at Ready. */
-export const UNIT_UPKEEP = [0.3, 1.5, 0.3, 0.5, 0.2, 0.4, 2, 4, 6, 2, 1.5, 5, 6, 0.5, 1, 8, 3, 1, 0.5, 1, 0.3, 0.8, 0.4, 0.35, 1, 0.27, 1.2, 1, 0.6, 3, 2.7, 2.5, 1.6, 1, 2.6, 2.2, 3, 2.5, 3.5, 8] as const;
+export const UNIT_UPKEEP = [0.3, 1.5, 0.3, 0.5, 0.2, 0.4, 2, 4, 6, 2, 1.5, 5, 6, 0.5, 1, 8, 3, 1, 0.5, 1, 0.3, 0.8, 0.4, 0.35, 1, 0.27, 1.2, 1, 0.6, 3, 2.7, 2.5, 1.6, 1, 2.6, 2.2, 3, 2.5, 3.5, 8, 3, 4] as const;
 export const upkeepKind = (kind: number): number => UNIT_UPKEEP[kind] ?? 0.5;
 
 /** Taxes: millions per game day per thousand people in a city or town, and a flat sum for each kind of site. */

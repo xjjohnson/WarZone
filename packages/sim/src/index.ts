@@ -73,6 +73,8 @@ export type { ModeDef, Chapter, Milestone, Scn, ScnView, ScenarioCfg } from './s
 export { LIGHT_TANK, HEAVY_TANK, SP_HOWITZER, ROCKET_ARTY } from './nav.js';
 export { CORVETTE, FRIGATE, CRUISER } from './nav.js';
 export { SHORE, shoreFire } from './navy.js';
+export { ANTI_MISSILE, COASTAL_MISSILES } from './nav.js';
+export { INTERCEPT, COASTAL, antiMissile, coastalFire } from './missiledef.js';
 export { SIEGE, SPOT_M } from './arms.js';
 export { AT_TEAM, MORTAR, HOWITZER, MANPADS, AA_GUN, VS, vsMul, INDIRECT, SHORT_AA, HARD_SHARE, indirectFire, groundAA } from './arms.js';
 export { ATTACK_HELI, MULTIROLE, CAS_JET } from './nav.js';
