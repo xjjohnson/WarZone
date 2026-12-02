@@ -20,6 +20,10 @@ export interface Knowledge {
   ownPower: number;
   sightings: Sighting[];
   tables: Tables;
+  /** Every tracked place, as the public sees it: where it is, who holds it and what it is worth (design 12.4 gain). */
+  places: { x: number; y: number; owner: number; worth: number }[];
+  /** Strength of each nation's allies and guarantors that would join its side (zero until treaties exist), as far as this nation knows. */
+  allyPower: Map<number, number>;
 }
 
 /** Contacts older than this many ticks may have moved on or been destroyed (matches the 12 hour forgetting time of contact lists). */
@@ -29,6 +33,10 @@ export const REACH_HOURS = 24, DETOUR = 1.3;
 /** A unit that cannot move (SAM, radar) matters to an attacker only near us. */
 export const STATIC_REACH_M = 150000;
 const IDENTIFIED = 3, CLASSIFIED = 2;
+
+/** With no contact at all, a nation guesses what a holder of those places could field: this many times their worth (in unit-price millions). */
+export const CAPACITY_K = 3;
+export const capacityOf = (k: Knowledge, target: number): number => CAPACITY_K * k.places.filter((p) => p.owner === target).reduce((a, p) => a + p.worth, 0);
 
 export interface Perceived {
   /** Band of the target's strength in reach, from what is seen (the units' price in millions). */
@@ -70,6 +78,8 @@ export function perceive(k: Knowledge, target: number, caution: number): Perceiv
     if (!inReach(k, s)) continue;
     const [lo, hi] = band(k.tables, s); low += lo; high += hi;
   }
+  // no intelligence at all: hidden strength looks like uncertainty (design 12.3), a band from nothing up to what the target's places could field
+  if (seen === 0) high = capacityOf(k, target);
   return { low, high, perceived: high - (1 - caution) * (high - low) * 0.5, seen, intel: seen > 0 };
 }
 /** Same reading for a personality (an array of the six weights). */

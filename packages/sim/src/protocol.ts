@@ -34,6 +34,10 @@ export type Command =
   /** A nation holds (or no longer holds) a state: it sees every non-stealth enemy unit there (design 6.1a). */
   /** Make a nation computer-run with an archetype (0 Hawk, 1 Opportunist, 2 Fortress, 3 Diplomat, 4 Merchant, 5 Wildcard). */
   | { type: 'nation'; nation: number; archetype: number }
+  /** Set how long the opening peace lasts, in game hours: no computer nation climbs the escalation ladder before it ends. */
+  | { type: 'peace'; hours: number }
+  /** Answer an ultimatum from nation `from` aimed at `owner`: pay its demand or refuse. */
+  | { type: 'answer'; owner: number; from: number; pay: boolean }
   | { type: 'hold'; owner: number; state: number; held: boolean }
   /** Set the locals' reputation (0 to 100) of a nation in a state; it sets how much they tell it. */
   | { type: 'reputation'; nation: number; state: number; value: number }
@@ -120,6 +124,14 @@ export interface Snapshot {
   /** The viewer's missions: kind, progress, goal and the money paid. */
   /** Threat meter, capability (design 12.6): flat [nation, low, high, contacts seen] per other nation holding land; low and high are what it could bring against you in 24 hours, in millions of unit price. No contacts means no intelligence. */
   capability: number[];
+  /** Threat meter (design 12.6): per nation that is climbing the ladder toward you or that you have intelligence on, its Intent (0 to 100), ladder step (0 Cold to 5 War), reasons as drive codes (only with intelligence on it) and any ultimatum (0 none, 1 waiting, 2 paid, 3 refused) with its demand in millions and ticks left. */
+  intent: { nation: number; meter: number; step: number; reasons: number[]; ultimatum: number; demand: number; left: number }[];
+  /** Deterrence ledger (design 12.7): attacks on you that a nation considered or prepared and called off, with the blocking term and the step it reached. */
+  deterred: { tick: number; nation: number; blocker: number; step: number }[];
+  /** News: kind (0 tension, 1 mobilization, 2 ultimatum, 3 incident, 4 war, 5 stand-down, 6 tribute paid, 7 refused), the two nations and a number. */
+  news: { tick: number; kind: number; a: number; b: number; x: number }[];
+  /** Nations at war with you. */
+  wars: number[];
   missions: { kind: number; have: number; need: number; reward: number }[];
   industry: Industry[];
   /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */

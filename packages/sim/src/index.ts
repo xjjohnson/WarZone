@@ -40,6 +40,8 @@ export { ARCHETYPES, TRAITS, AGGRESSION, CAUTION, GREED, HONOR, PARANOIA, PRIDE,
 export { perceive, perceiveAs, ratio, inReach, STALE_TICKS, REACH_HOURS, DETOUR, STATIC_REACH_M } from './ai/perception.js';
 export type { Knowledge, Sighting, Perceived } from './ai/perception.js';
 export { knowledgeOf } from './ai/knowledge.js';
-export { THINK_TICKS, setNation, drift, assess, thinkTick } from './nations.js';
+export { THINK_TICKS, OPENING_PEACE, setNation, drift, assess, thinkTick, think, atWar, declareWar, payUltimatum, refuseUltimatum, pairOf, N_TENSION, N_MOBILIZE, N_ULTIMATUM, N_INCIDENT, N_WAR, N_STANDDOWN, N_PAID, N_REFUSED } from './nations.js';
+export { evaluate, thresholdOf, BLOCKERS, BLOCK_FORCES, BLOCK_DEFENCES, BLOCK_ALLIES, BLOCK_TREATIES, BLOCK_PRIZE, DRIVE_PRIZE, DRIVE_WEAK, DRIVE_GRUDGE } from './ai/utility.js';
+export { STEP_NAMES, STEP_METER, MIN_DWELL, COLD, TENSION, MOBILIZATION, ULTIMATUM, INCIDENT, WAR } from './ai/ladder.js';
 export type { AiNation, Assessment } from './nations.js';
 export { capabilityOf } from './capability.js';
