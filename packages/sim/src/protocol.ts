@@ -74,6 +74,10 @@ export type Command =
   | { type: 'restock'; owner: number; node: number; millions: number }
   /** Standing fall-back threshold for a unit in percent (0 off): when idle with Fuel, Ammo or strength below it, it heads for the nearest depot. */
   | { type: 'fallback'; unit: number; percent: number }
+  /** Standing posture of a unit (design 7.1): 0 Free, 1 Hold, 2 Defend sector (radius in metres: 10000, 25000 or 50000), 3 Patrol (2 to 6 waypoint nodes). The post is the unit's own node unless one is given. It runs while you are away and is cleared by a hands-on move or stop. */
+  | { type: 'stand'; owner: number; unit: number; mode: number; node?: number; radius?: number; points?: number[] }
+  /** Whether computer nations may start a war on you while the app is closed (Away mode); off holds their fire until you return. */
+  | { type: 'awayRule'; attacks: boolean }
   /** Emission posture of a unit: 0 Silent (radar off, radio silent, harder to see), 1 Normal, 2 Active (full radar power, easier to find). */
   | { type: 'emit'; unit: number; posture: number }
   /** Fit a module into a slot (module 0 removes what is there) at a city, military base or port the unit's nation holds; pays at once. */
@@ -117,6 +121,7 @@ export type Command =
   | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 
 import type { Contact } from './sense.js';
+import type { AlertItem } from './away.js';
 import type { BattleEvent } from './combat.js';
 import type { Ledger } from './economy.js';
 
@@ -209,6 +214,10 @@ export interface Snapshot {
   ammo: Float32Array; parts: Float32Array; cargo: Float32Array; fallback: Uint8Array; fellBack: Uint8Array;
   /** Per unit: emission posture, link state at the last sweep (LINK_NAMES) and how many contacts it holds that have not reached the nation yet. */
   emit: Uint8Array; link: Uint8Array; waiting: Uint16Array;
+  /** Standing posture per unit (0 Free, 1 Hold, 2 Defend, 3 Patrol), its post node (-1 none) and 1 while a defender is out of its post. */
+  stand: Uint8Array; standNode: Int32Array; standOut: Uint8Array; /** Defend sector radius in kilometres (0 for other postures). */ standR: Uint8Array;
+  /** Away mode: whether computer nations may attack while you are away, and how many attacks were held back since the game began. */
+  attacksAway: boolean; heldFire: number;
   /** Per unit, 4 numbers: game hours of repair left on Sensors, Weapons, Mobility, Comms (0 working). */
   disabled: Float32Array;
   /** Equipment: modules (2 per unit, 0 empty), loadout preset, hours left of a refit, the slot it is for (-1 a loadout) and the module or preset coming. */
@@ -225,8 +234,16 @@ export type ToWorker =
   | { kind: 'viewer'; nation: number } // whose view of the world to publish; -1 shows every unit (debug)
   | { kind: 'speed'; ratio: number } // 0 = paused; 1 = true real time
   | { kind: 'advance'; ticks: number } // run this many ticks at once (scenario setup), capped at 2000
+  /** Away mode: run this many ticks that passed while the app was closed (computer nations hold their fire unless the setting allows it) and answer with `caughtUp`. */
+  | { kind: 'catchup'; ticks: number }
+  /** Away mode: run a copy of the world forward this many ticks on standing orders and answer with `alerts` (what to wake the player for, and when). */
+  | { kind: 'lookahead'; ticks: number }
   | { kind: 'save' };
 
 export type FromWorker =
   | { kind: 'snapshot'; snapshot: Snapshot; ratio: number; behind: boolean }
-  | { kind: 'saved'; data: Uint8Array };
+  | { kind: 'saved'; data: Uint8Array }
+  /** The end of a catch-up: the alert moments met on the way, attacks held back, and the viewer's live units and treasury before and after. */
+  | { kind: 'caughtUp'; ticks: number; items: AlertItem[]; heldFire: number; units: [number, number]; funds: [number, number]; seconds: number }
+  /** A lookahead: alert moments as ticks from now, with the world tick the run started at. */
+  | { kind: 'alerts'; from: number; items: AlertItem[] };

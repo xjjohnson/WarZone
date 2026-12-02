@@ -2,7 +2,7 @@
 export * from './counties.js';
 export { createRng } from './rng.js';
 export type { Rng } from './rng.js';
-export { TICK_SECONDS, OFFROAD_K, canManeuver, createWorld, enqueue, step, hashWorld, snapshot, attachNav, unitPos } from './world.js';
+export { immobile, TICK_SECONDS, OFFROAD_K, canManeuver, createWorld, enqueue, step, hashWorld, snapshot, attachNav, unitPos } from './world.js';
 export { sense, contactsOf, DETECTED, CLASSIFIED, IDENTIFIED, SENSE_EVERY, FORGET_TICKS, STILL_SIGNATURE } from './sense.js';
 export type { Contact } from './sense.js';
 export { KINDS, CATS, AIR, isAir, groundNear, MISSILE, GROUND_RADAR, AWACS, TRANSPORT_HELI, TRANSPORT_AIR, SPECIAL_FORCES, SENSOR_TEAM, FIGHTER, BOMBER, SAM, PATROL_BOAT, DESTROYER, SUBMARINE, isShip, gradeFactor, edgeSpeedMs, pointOnEdge } from './nav.js';
@@ -59,3 +59,6 @@ export { POSTS, PHASES, DEFAULT_POSTS, garrisonMax, garrisonOf, postsOf, defence
 export { BUBBLE_M, RADAR_M, SURFACE_SHARE, EYE_AIR_SHARE, FADE_TICKS, eyesOf, placeFactor, radarRange, heardPosts } from './vision.js';
 export * from './formations.js';
 export { WORK_KINDS, OBSERVATION, RADAR_SITE, RELAY_SITE, FIELD_DEPOT, ROAD_REPAIR, FIELD_DEPOT_STOCK, brokenAt, DISPATCH_FEE, UPKEEP_PER_HOUR, WORK_CAP, workWhy, type FieldWork } from './fieldworks.js';
+export { FREE, HOLD, DEFEND, PATROL, STAND_NAMES, STAND_TIPS, STAND_EVERY, SECTORS_M, SECTOR_DEFAULT_M, PATROL_MIN, PATROL_MAX, PATROL_SPAN_M, PATROL_PAUSE, THREAT_FRESH, DEFEND_MIN_STR, ownLand, standWhy, setStand, standTick, type Stand } from './standing.js';
+export { setAway } from './nations.js';
+export { AWAY_CAPS_H, AWAY_CAP_DEFAULT_H, TICKS_PER_HOUR, awayTicks, catchUp, alertKeys, lookahead, type AlertKind, type AlertItem } from './away.js';

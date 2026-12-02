@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
-import { createWorld, enqueue, step, snapshot, newClock, ticksDue, toSave, fromSave, encodeSave, decodeSave, attachNav } from '@frontline/sim';
+import { createWorld, enqueue, step, snapshot, newClock, ticksDue, toSave, fromSave, encodeSave, decodeSave, attachNav, setAway, alertKeys, lookahead, TICK_SECONDS } from '@frontline/sim';
 import { decodeGraph, buildAdjacency, findRoute, decodeHorizon, visibleFrom, horizonDeg, decodeSea, isWater, nearestWater, seaRoute, makeTerrainSampler, makeStateGrid, decodeCounties, countyAtPoint } from '@frontline/data';
-import type { FromWorker, ToWorker, World } from '@frontline/sim';
+import type { FromWorker, ToWorker, World, AlertItem } from '@frontline/sim';
 
 // The worker owns the simulation. The host (UI) sends commands and a speed; the worker publishes snapshots.
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -35,6 +35,22 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
   else if (m.kind === 'viewer') viewer = m.nation;
   else if (m.kind === 'speed') ratio = m.ratio;
   else if (m.kind === 'advance') { for (let i = 0; i < Math.min(2000, Math.max(0, m.ticks)); i++) step(world); }
+  else if (m.kind === 'catchup') {
+    // Away mode: the missed time runs on standing orders; a snapshot after each slice lets the map draw the world as it moves on
+    const me = Math.max(0, viewer), live = (): number => { let n = 0; for (let i = 0; i < world.count; i++) if (world.owner[i] === me && (world.str[i] as number) > 0) n++; return n; };
+    const h0 = world.heldFire, u0 = live(), f0 = world.funds.get(me) ?? 0, t0 = world.tick, items: AlertItem[] = [], seen = new Set(alertKeys(world, me).keys());
+    setAway(world, true);
+    const n = Math.min(Math.max(0, Math.floor(m.ticks)), 72 * 600);
+    try {
+      for (let i = 0; i < n; i++) {
+        step(world);
+        if ((i + 1) % 30 === 0) for (const [k, v] of alertKeys(world, me)) if (!seen.has(k)) { seen.add(k); items.push({ tick: world.tick, ...v }); }
+      }
+    } finally { setAway(world, false); }
+    last = performance.now(); clock.carry = 0;
+    post({ kind: 'caughtUp', ticks: world.tick - t0, items, heldFire: world.heldFire - h0, units: [u0, live()], funds: [f0, world.funds.get(me) ?? 0], seconds: world.tick * TICK_SECONDS });
+  }
+  else if (m.kind === 'lookahead') { post({ kind: 'alerts', from: world.tick, items: lookahead(world, Math.max(0, viewer), Math.min(Math.max(0, Math.floor(m.ticks)), 72 * 600)) }); }
   else if (m.kind === 'save') { const data = encodeSave(toSave(world)); post({ kind: 'saved', data }, [data.buffer]); }
 };
 

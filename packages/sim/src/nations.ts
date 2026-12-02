@@ -106,6 +106,11 @@ function setReadiness(w: World, nation: number, level: number): void {
   for (let i = 0; i < w.count; i++) if (w.owner[i] === nation && (w.str[i] as number) > 0 && (w.ready[i] as number) !== level && (w.ready[i] as number) !== 0) if (!readinessWhy(w, i, level)) setUnitReadiness(w, i, level);
 }
 
+/** Pairs whose attack was held back during the current Away catch-up (so the briefing counts each once). */
+const heldPairs = new WeakMap<World, Set<number>>();
+/** The host is catching up time the app was closed (Away mode) or is done with it. */
+export function setAway(w: World, on: boolean): void { w.away = on; if (on) heldPairs.delete(w); }
+
 function apply(w: World, a: number, t: number, ev: LadderEvent, prize: number): void {
   const p = pairOf(w, a, t);
   if (ev.kind === 'nearmiss') { w.ledger.push({ tick: w.tick, by: a, target: t, blocker: ev.blocker, step: 0 }); }
@@ -114,7 +119,11 @@ function apply(w: World, a: number, t: number, ev: LadderEvent, prize: number): 
     else if (ev.to === MOBILIZATION) post(w, N_MOBILIZE, a, t);
     else if (ev.to === ULTIMATUM) { p.ult = U_WAIT; p.demand = Math.max(5, Math.round(0.25 * prize)); p.deadline = w.tick + ULTIMATUM_TICKS; post(w, N_ULTIMATUM, a, t, p.demand); }
     else if (ev.to === INCIDENT) { post(w, N_INCIDENT, a, t); const q = pairOf(w, t, a); q.grudge = Math.min(2, q.grudge + 0.25); }
-    else if (ev.to === WAR) { p.step = INCIDENT; declareWar(w, a, t); }
+    else if (ev.to === WAR) {
+      p.step = INCIDENT;
+      // Away mode: a computer nation keeps climbing but holds its fire against a human nation until that player is back, unless the setting allows attacks
+      if (w.away && !w.attacksWhileAway && !w.nations.has(t)) { const held = heldPairs.get(w) ?? new Set<number>(); heldPairs.set(w, held); if (!held.has(a * 65536 + t)) { held.add(a * 65536 + t); w.heldFire++; } } else declareWar(w, a, t);
+    }
   } else if (ev.from >= MOBILIZATION && ev.to < MOBILIZATION) {
     w.ledger.push({ tick: w.tick, by: a, target: t, blocker: ev.blocker, step: ev.from }); post(w, N_STANDDOWN, a, t);
   }

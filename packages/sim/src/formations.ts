@@ -177,13 +177,13 @@ export const regrouping = (w: World, u: number): boolean => { const f = topOf(w,
 /** Orders given to one member go to the whole formation. Returns the expanded list. */
 export function expandOrders<T extends { type: string }>(w: World, queue: T[]): T[] {
   if (!w.forms.size) return queue;
-  const out: T[] = [], MOVES = new Set(['moveTo', 'maneuver', 'stop', 'move', 'fly', 'sail']);
+  const out: T[] = [], MOVES = new Set(['moveTo', 'maneuver', 'stop', 'move', 'fly', 'sail', 'stand']);
   for (const c of queue) {
     const u = (c as unknown as { unit?: number }).unit;
     if (!MOVES.has(c.type) || u === undefined || !(u >= 0 && u < w.count)) { out.push(c); continue; }
     const f = topOf(w, u);
     if (!f) { out.push(c); continue; }
-    if (c.type !== 'stop' && regrouping(w, u)) continue; // still regrouping: the order is dropped
+    if (c.type !== 'stop' && c.type !== 'stand' && regrouping(w, u)) continue; // still regrouping: the order is dropped
     for (const m of f.units) if ((w.str[m] as number) > 0) out.push({ ...c, unit: m } as T);
   }
   return out;
