@@ -111,6 +111,8 @@ const stateName = (i: number): string => overlay.states.find((x) => x.postal ===
 let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60, sideSel = 0, god = false, showSupply = false;
 /** Units picked besides `selUnit` (the primary): a drag box, Select all, or Add mode. Empty for a single unit. */
 const selSet = new Set<number>();
+/** Units sent to meet at one place, merged into a formation when they all stand there. */
+let gather: { ids: number[]; ech: number; node: number } | null = null;
 let addMode = false, boxFrom: [number, number] | null = null, boxTo: [number, number] | null = null, boxTimer = 0;
 let supplyKey = '', supplyEdges: number[] = [];
 /** Intel mode, and who holds each place (design 6.0c), drawn as rings in Intel mode. */
@@ -316,7 +318,7 @@ const up = (e: PointerEvent): void => {
   if (boxFrom && boxTo) { const [a, b] = [boxFrom, boxTo]; boxFrom = boxTo = null; held = false; dirty = true; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 24) selectBox(a[0], a[1], b[0], b[1]); else toast('Hold on empty ground and drag to draw a selection box.'); return; }
   if (had && pts.size === 0 && dragFrom >= 0 && dragPos && snap) {
     const to = markerAt(e.clientX, e.clientY, dragFrom), from = snap.id[dragFrom] as number; dragFrom = -1; dragPos = null; dirty = true;
-    if (to >= 0) { post({ kind: 'command', command: { type: 'merge', owner: 0, a: from, b: snap.id[to] as number } }); toast('Merging: same place, standing still.'); }
+    if (to >= 0) dragMerge(from, snap.id[to] as number);
     return;
   }
   dragFrom = -1; dragPos = null;
@@ -564,7 +566,7 @@ function startSim(): void {
   sim.onmessage = (ev: MessageEvent<FromWorker>): void => {
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true; cityView?.update();
-    $('selall').hidden = myUnitIdx().length < 2;
+    $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap);
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (selSet.size) { for (const id of [...selSet]) if (snap.id.indexOf(id) < 0 || snap.owner[snap.id.indexOf(id)] !== 0) selSet.delete(id); if (snap.id.indexOf(selUnit) < 0 && selSet.size) { selUnit = [...selSet][0] as number; selSet.delete(selUnit); } }
     if (cardFor >= PLACE_CARD && !$('card').hidden) placeCard(cardFor - PLACE_CARD);
@@ -1242,7 +1244,7 @@ function groupBits(s: Snapshot, i: number): { rows: string; why: string; acts: s
     const parts = f.ech === 2 ? `${f.subs.length} ${f.subs.length === 1 ? 'company' : 'companies'}${f.units.length - f.subs.reduce((a, c) => a + (s.forms.find((x) => x.id === c)?.units.length ?? 0), 0) ? ' and loose units' : ''}` : `${f.units.length} units`;
     return { rows: row(ECH_NAMES[f.ech] as string, formName(f)) + row('Made of', `${parts} (${f.units.length} units)`), why: `${regroup}${mix}An order to one goes to all, at the pace of the slowest. `, acts: `<button class="blow" data-rename="${f.id}">Rename</button> <button class="blow" data-split="${f.id}"${f.left > 0 ? ' disabled' : ''}>${f.ech === 2 ? 'Split into companies' : 'Split up'}</button>` + (small && small.id !== f.id ? ` <button class="blow" data-split="${small.id}"${small.left > 0 ? ' disabled' : ''}>Split ${ECH_NAMES[small.ech]?.toLowerCase()} up</button>` : '') };
   }
-  const near = mates(s, i); if (near.length < 2) return { rows: '', why: '', acts: '' };
+  const near = mates(s, i); if (near.length < 2) return { rows: '', why: 'To merge: hold on empty ground and drag a box around units, then tap Merge; they gather and join. ', acts: '' };
   if (!groupPick.size) groupPick.add(id);
   const picks = near.map((j) => `<button class="blow${groupPick.has(s.id[j] as number) ? ' on' : ''}" data-gpick="${s.id[j]}">${KINDS[s.kind[j] as number]?.name}${smallFormOf(s, s.id[j] as number) ? ' ✓' : ''}</button>`).join(' ');
   const n = [...groupPick].filter((u) => near.some((j) => s.id[j] === u)).length;
@@ -1265,7 +1267,7 @@ function pickUnit(hit: number): void {
 /** Make these units the selection (the first is the primary). */
 function selectIds(ids: number[], what: string): void {
   if (!ids.length) { toast(`No units of yours ${what}.`); return; }
-  selSet.clear(); addMode = false; xcMode = false; selUnit = ids[0] as number; selNode = -1; selEdge = -1;
+  gather = null; selSet.clear(); addMode = false; xcMode = false; selUnit = ids[0] as number; selNode = -1; selEdge = -1;
   for (const id of ids.slice(1)) selSet.add(id);
   if (selSet.size) multiCard(); else { const i = (snap as Snapshot).id.indexOf(selUnit); if (i >= 0) unitCard(i); }
   dirty = true;
@@ -1280,6 +1282,46 @@ function selectBox(x0: number, y0: number, x1: number, y1: number): void {
 function drawBox(): void {
   if (!boxFrom || !boxTo) return; const r = canvas.getBoundingClientRect(), x = Math.min(boxFrom[0], boxTo[0]) - r.left, y = Math.min(boxFrom[1], boxTo[1]) - r.top, w = Math.abs(boxFrom[0] - boxTo[0]), h = Math.abs(boxFrom[1] - boxTo[1]);
   ctx.fillStyle = '#ffd24a33'; ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+}
+/** Drop one banner on another: merge now, or walk it over and merge on arrival, or say plainly why not. */
+function dragMerge(a: number, b: number): void {
+  const s = snap as Snapshot, ia = s.id.indexOf(a), ib = s.id.indexOf(b);
+  if (ia < 0 || ib < 0) return;
+  if (smallFormOf(s, a) || smallFormOf(s, b)) { post({ kind: 'command', command: { type: 'merge', owner: 0, a, b } }); toast('Merging into the bigger formation, if they are at the same place.'); return; }
+  const c = groupCheck(s, [a, b], 1);
+  if (!c.why) { post({ kind: 'command', command: { type: 'merge', owner: 0, a, b } }); toast('Merging into a company.'); return; }
+  if (!c.apart || (s.node[ib] as number) < 0) { toast(c.why); return; }
+  const tn = s.node[ib] as number; post({ kind: 'command', command: { type: 'moveTo', unit: a, node: tn } }); gather = { ids: [a, b], ech: 1, node: tn }; toast(`${c.why} It heads to ${placeName(tn) || 'the other unit'} and merges on arrival.`);
+}
+/** Why the picked units cannot be grouped right now, in plain words (null when they can; a spread-out group is handled by gathering first). */
+function groupCheck(s: Snapshot, ids: number[], ech: number): { why: string | null; apart: boolean } {
+  const idx = ids.map((id) => s.id.indexOf(id)).filter((i) => i >= 0), caps = CAPS[ech] as number[];
+  if (idx.some((i) => !isGround(s.kind[i] as number))) return { why: 'Only ground units form companies and battalions: pick foot, armour and trucks.', apart: false };
+  if (ech === 1 && idx.length < (caps[0] as number)) return { why: `A company needs at least ${caps[0]} units; ${idx.length} picked.`, apart: false };
+  if (ech === 1 && idx.length > (caps[1] as number)) return { why: `A company takes at most ${caps[1]} units; ${idx.length} picked.`, apart: false };
+  if (idx.some((i) => s.state[i] === 1)) return { why: 'Some of them are still on the move. Stop them, or wait until they arrive.', apart: false };
+  const nodes = new Set(idx.map((i) => s.node[i] as number));
+  if (nodes.size > 1 || nodes.has(-1)) { const a = idx[0] as number; let far = 0; for (const i of idx) far = Math.max(far, Math.hypot((s.pos[i * 2] as number) - (s.pos[a * 2] as number), (s.pos[i * 2 + 1] as number) - (s.pos[a * 2 + 1] as number))); return { why: `Not at the same place: up to ${(far / 1000).toFixed(1)} km apart.`, apart: true }; }
+  return { why: null, apart: false };
+}
+/** Merge the selection: group at once if they share a spot, else send them to the primary unit's place and group on arrival. */
+function mergeSelection(ech: number): void {
+  const s = snap as Snapshot, ids = pickedIds().filter((id) => { const q = s.id.indexOf(id); return q >= 0 && isGround(s.kind[q] as number); });
+  const c = groupCheck(s, ids, ech);
+  if (!c.why) { post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech } }); toast(`Merging ${ids.length} units into a ${ech === 1 ? 'company' : 'battalion'}.`); return; }
+  if (!c.apart) { toast(c.why); return; }
+  const pq = s.id.indexOf(selUnit), target = pq >= 0 && (s.node[pq] as number) >= 0 ? (s.node[pq] as number) : (s.node[s.id.indexOf(ids[0] as number)] as number);
+  if (target < 0) { toast('Wait until the primary unit stands on a junction, then try again.'); return; }
+  let slow = 0, n = 0; const blocked = new Set([...s.blown, ...s.closed]);
+  for (const id of ids) { const q = s.id.indexOf(id), from = s.node[q] as number; if (from === target) continue; post({ kind: 'command', command: { type: 'moveTo', unit: id, node: target } }); n++; const r = from >= 0 ? findRoute(g, adj, from, target, blocked) : null; if (r) slow = Math.max(slow, r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, s.kind[q] as number), 0)); }
+  gather = { ids, ech, node: target }; toast(`${n} units head for ${placeName(target) || 'the meeting point'}${slow ? ` (the last arrives in ${hmin(slow)} at 1:1)` : ''}. They merge on arrival.`);
+}
+/** Called with each snapshot: finish a gather once every unit stands at the meeting place. */
+function gatherTick(s: Snapshot): void {
+  const gt = gather; if (!gt) return;
+  const idx = gt.ids.map((id) => s.id.indexOf(id));
+  if (idx.some((i) => i < 0 || s.owner[i] !== 0)) { gather = null; return; }
+  if (idx.every((i) => s.node[i] === gt.node && s.state[i] === 0)) { gather = null; post({ kind: 'command', command: { type: 'group', owner: 0, units: gt.ids, ech: gt.ech } }); toast(`Gathered: ${gt.ids.length} units merge into a ${gt.ech === 1 ? 'company' : 'battalion'}.`); }
 }
 /** One order for the whole selection: each unit goes by its own kind (road, sail or fly). */
 function multiOrder(node: number): void {
@@ -1312,7 +1354,7 @@ function multiAct(a: string): void {
   const s = snap as Snapshot, ids = pickedIds();
   if (a === 'stop') { for (const id of ids) post({ kind: 'command', command: { type: 'stop', unit: id } }); toast(`${ids.length} units stop where they are.`); }
   else if (a === 'emit') { const cur = s.emit[s.id.indexOf(selUnit)] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; for (const id of ids) post({ kind: 'command', command: { type: 'emit', unit: id, posture: next } }); toast(POSTURE_TIP[next] as string); }
-  else if (a === 'group1' || a === 'group2') { const ground = ids.filter((id) => { const q = s.id.indexOf(id); return q >= 0 && isGround(s.kind[q] as number); }); post({ kind: 'command', command: { type: 'group', owner: 0, units: ground, ech: a === 'group1' ? 1 : 2 } }); toast(`Grouping ${ground.length} ground units as a ${a === 'group1' ? 'company' : 'battalion'}. It is refused if they are at different places, still moving, or too few or too many.`); }
+  else if (a === 'group1' || a === 'group2') mergeSelection(a === 'group1' ? 1 : 2);
   else if (a === 'split') { const done = new Set<number>(); for (const id of ids) { const f = topFormOf(s, id); if (f && !done.has(f.id) && f.left === 0) { done.add(f.id); post({ kind: 'command', command: { type: 'split', owner: 0, form: f.id } }); } } toast(done.size ? `Split ${done.size} formation${done.size > 1 ? 's' : ''}.` : 'Nothing to split yet: a formation that is still regrouping cannot be split.'); }
   else if (a === 'add') addMode = !addMode;
   else if (a === 'all') { selectAll(); return; }
