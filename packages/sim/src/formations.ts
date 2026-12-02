@@ -29,6 +29,8 @@ export interface Formation {
   /** Tick at which the regroup is over. */
   ready: number;
   mixed: boolean;
+  /** A move order given while it was regrouping: kept, and sent when the regroup ends (6.4). */
+  pend?: { type: string; unit: number }[];
 }
 
 const caches = new WeakMap<World, { forms: Map<number, Formation>; of: Map<number, number> }>();
@@ -174,6 +176,16 @@ export function formAttack(w: World, u: number): number {
 /** Units standing in a formation that is still regrouping take no move orders. */
 export const regrouping = (w: World, u: number): boolean => { const f = topOf(w, u), g = formOf(w, u); return !!((f && w.tick < f.ready) || (g && w.tick < g.ready)); };
 
+/** Keep a move order for the formation that is still regrouping (the one that is ready last); a newer order replaces an older one. */
+function hold(w: World, u: number, c: { type: string }): void {
+  const f = topOf(w, u), g = formOf(w, u);
+  const last = f && g && g.ready > f.ready ? g : f ?? g; if (!last) return;
+  last.pend = [{ ...c, unit: u } as { type: string; unit: number }];
+}
+
+/** Ticks until the order a formation is holding goes out, or -1 when it holds none. */
+export function pendLeft(w: World, f: Formation): number { return f.pend?.length ? Math.max(0, f.ready - w.tick) : -1; }
+
 /** Orders given to one member go to the whole formation. Returns the expanded list. */
 export function expandOrders<T extends { type: string }>(w: World, queue: T[]): T[] {
   if (!w.forms.size) return queue;
@@ -183,7 +195,8 @@ export function expandOrders<T extends { type: string }>(w: World, queue: T[]): 
     if (!MOVES.has(c.type) || u === undefined || !(u >= 0 && u < w.count)) { out.push(c); continue; }
     const f = topOf(w, u);
     if (!f) { out.push(c); continue; }
-    if (c.type !== 'stop' && c.type !== 'stand' && regrouping(w, u)) continue; // still regrouping: the order is dropped
+    if (c.type === 'stop' && f.pend) delete f.pend; // a Stop cancels an order that was waiting for the regroup to end
+    if (c.type !== 'stop' && c.type !== 'stand' && regrouping(w, u)) { hold(w, u, c); continue; } // still regrouping: the order waits
     for (const m of f.units) if ((w.str[m] as number) > 0) out.push({ ...c, unit: m } as T);
   }
   return out;
@@ -192,6 +205,8 @@ export function expandOrders<T extends { type: string }>(w: World, queue: T[]): 
 /** Every few ticks: forget dead members, dissolve formations too small to stand. */
 export function formTick(w: World): void {
   let changed = false;
+  // orders that waited for a regroup go out the moment it is over (expandOrders then sends them to every member)
+  for (const f of [...w.forms.values()].sort((a, b) => a.id - b.id)) if (f.pend && w.tick >= f.ready) { for (const c of f.pend) w.queue.push(c as never); delete f.pend; }
   for (const f of [...w.forms.values()].sort((a, b) => a.ech - b.ech || a.id - b.id)) {
     const keep = f.units.filter((u) => u < w.count && (w.str[u] as number) > 0 && w.owner[u] === f.owner);
     if (keep.length !== f.units.length) { f.units = keep; f.mixed = mixedOf(w, keep); changed = true; }
