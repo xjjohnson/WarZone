@@ -1,6 +1,20 @@
 # Options: compounds, counties, upgrades, builders and claiming ground (2026-12-02)
 
-A planning note, not a build. Nothing here is decided until Justin picks. Each topic has options and a recommendation; "your call" is fine on any of them. Nothing in this note changes code.
+**Status: Justin answered on 2026-12-02; the decisions are below and now in DESIGN-V2.md (decisions 32 to 38) and CLAUDE.md.** The sections after are the options as asked.
+
+## Decisions (2026-12-02)
+1. Both automatic compound on purchase and a paid promote step; **no cap at 12**; start with about 5 compounds, upgradable.
+2. Capital up to **32 by 32**.
+3. Held-city sight bubbles: yes.
+4. County vision: yes, once counties exist.
+5. Radars: all three upgrade paths.
+6. Builders: both field works and in-place builds.
+7. Field works are fragile and visible when active.
+8. Claiming ground by layers; walking never claims.
+9. Drawn zones later.
+10. Build order: whatever is best (my recommended order).
+
+Original note: a planning note, not a build. Nothing here is decided until Justin picks. Each topic has options and a recommendation; "your call" is fine on any of them. Nothing in this note changes code.
 
 ## What is already decided (so the options fit)
 - About a dozen city compounds per nation, a cap rather than a population rule. A bought mid city such as Corpus Christi gets one on purchase if the cap allows (DESIGN-V2 16.7, decision 27).
@@ -83,6 +97,16 @@ This is the open question: how do you claim ground without a forced "capture the
 **Recommendation: use A as the rule for ownership, B as the shade you see, C as the way to extend sight and supply, and D later for standing orders.** The one thing to avoid is claiming land by walking, because it would make a plain march across a border an invasion and break the "war is allowed, never required" principle. Under this layering, taking over an area means: buy or capture its places, win its people (reputation and county share), then extend your eyes and supply with outposts. If an enemy holds a place inside a county, the county reads as contested.
 
 How it fits: the existing capture timer (2 hours unopposed), rebuild, revolt and purchase rules stay as they are. Provocation rules treat a drawn zone or an outpost on their land as military moving in.
+
+## 7. Grouping units into a company or battalion (new ask, 2026-12-02)
+
+Justin: an easy way to group people and turn them into a company or a battalion. DESIGN-V2 section 7.1 already has the echelon ladder (the game unit is a company-sized element, a battalion is the usual army you march, higher formations are named groupings with a regroup delay) and transfers between armies at the same node. What is missing is a quick way to do it on a phone.
+
+- **A. Group button.** Select units (tap to add, Select all, or a drag box), press Group, pick Company or Battalion. The result is one army banner with an automatic name and the echelon mark. The sheet shows the size cap for that echelon and refuses a mix that breaks it, saying why.
+- **B. Drag to merge.** Drag one banner onto another at the same node to merge them; long-press a banner to split it back into companies. Fastest for small changes.
+- **C. Auto-form.** A "Form battalion" button at a place picks the best matching idle units there (for example 3 to 5 companies of the same arm) automatically. Good for new recruits.
+
+**Recommendation: A, with B and C as shortcuts.** Group is the explicit path, drag-merge is the quick one, and auto-form saves taps after training. Rules stay as designed: same node, a short regroup delay that grows with the echelon, a commander assigned by rank, and brigades and above built by stacking battalions under a named commander. Mixed-arm battalions are allowed but flagged as mixed (slower, weaker coordination bonus), so grouping is a choice with a cost, not a free win.
 
 ## Suggested order if Justin approves
 1. Held-place sight bubbles (topic 3C) and radar post levels (4A): small, mostly sim and one Intel card.
