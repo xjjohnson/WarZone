@@ -82,7 +82,7 @@ export class CityView {
   /** Mount into the page and show the place `node`. */
   async open(node: number, parent: HTMLElement = document.body): Promise<void> {
     this.node = node; parent.append(this.root);
-    await this.art.load('art');
+    await this.art.load('./packs/art');
     const r = this.root.getBoundingClientRect();
     await this.scene.start(this.canvas, Math.round(r.width) || innerWidth, Math.round(r.height) || innerHeight, Math.min(2, devicePixelRatio || 1), this.host.dark);
     this.started = true;
