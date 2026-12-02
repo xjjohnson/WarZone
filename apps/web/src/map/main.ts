@@ -1581,14 +1581,14 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { di
 
 
 // ---------- the Hub (Phase 6.2): Nations, Intel, Money, Build, Market ----------
-let hubOpen = false, hubTab: HubTab = 'nations', hubNation = -1, hubHtmlLast = '', hubTouch = 0;
-const hubCtx = (): HubCtx => ({ s: snap as Snapshot, states: g.header.states, placeName, tier: placeTierOf, hour: 600 });
+let hubOpen = false, hubTab: HubTab = 'nations', hubNation = -1, hubPlace = -1, hubDepot = 0, hubHtmlLast = '', hubTouch = 0;
+const hubCtx = (): HubCtx => ({ s: snap as Snapshot, states: g.header.states, placeName, tier: placeTierOf, hour: 600, depot: hubDepot });
 function renderHub(force = false): void {
   if (!snap) return;
   const el = $('hub');
   if (!force && performance.now() - hubTouch < 700) return;
   const tabs = HUB_TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === hubTab}" class="${k === hubTab ? 'on' : ''}">${n}</button>`).join('');
-  const body = hubHtml(hubCtx(), hubTab, hubNation), html = `<div class="hh"><b>Hub</b><button class="x" data-h="close" aria-label="Close hub">×</button></div><div class="tabs" role="tablist">${tabs}</div><div class="hb">${body}</div>`;
+  const body = hubHtml(hubCtx(), hubTab, hubNation, hubPlace), html = `<div class="hh"><b>Hub</b><button class="x" data-h="close" aria-label="Close hub">×</button></div><div class="tabs" role="tablist">${tabs}</div><div class="hb">${body}</div>`;
   if (html === hubHtmlLast && !force) return;
   const old = el.querySelector('.hb'), top = old ? old.scrollTop : 0, open = [...el.querySelectorAll('details')].map((d) => d.open);
   hubHtmlLast = html; el.innerHTML = html;
@@ -1605,7 +1605,7 @@ $('hub').addEventListener('pointerdown', () => { hubTouch = performance.now(); }
 $('hub').addEventListener('click', (e) => {
   if (!snap) return;
   const t = e.target as HTMLElement, send = (command: Command): void => post({ kind: 'command', command }), again = (): void => { setTimeout(() => renderHub(true), 450); };
-  const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; hubNation = -1; renderHub(true); return; }
+  const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; hubNation = -1; hubPlace = -1; renderHub(true); return; }
   const dl = t.closest<HTMLElement>('[data-deal]');
   if (dl) { const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
   const ul = t.closest<HTMLElement>('[data-ult]'); if (ul) { const [from, pay] = (ul.dataset['ult'] as string).split(':').map(Number) as [number, number]; send({ type: 'answer', owner: 0, from, pay: !!pay }); again(); return; }
@@ -1614,11 +1614,15 @@ $('hub').addEventListener('click', (e) => {
   const [kind, a, b] = (h.dataset['h'] as string).split(':') as [string, string | undefined, string | undefined];
   if (kind === 'close') closeHub();
   else if (kind === 'nation') { hubNation = Number(a); renderHub(true); }
-  else if (kind === 'back') { hubNation = -1; renderHub(true); }
+  else if (kind === 'back') { hubNation = -1; hubPlace = -1; renderHub(true); }
   else if (kind === 'tax') { const r = TAX_RATES[Number(a)]; if (r !== undefined) { send({ type: 'taxRate', owner: 0, rate: r }); again(); } }
   else if (kind === 'research') { send({ type: 'research', owner: 0, tech: Number(a) }); again(); }
   else if (kind === 'skip') { send({ type: 'skipMission', owner: 0, index: Number(a) }); again(); }
-  else if (kind === 'trade') { const d = snap.depots[0]; if (d !== undefined) { send({ type: 'trade', owner: 0, node: d, res: Number(a), qty: Number(b) }); again(); } }
+  else if (kind === 'trade') { const d = snap.depots[Math.min(hubDepot, snap.depots.length - 1)]; if (d !== undefined) { send({ type: 'trade', owner: 0, node: d, res: Number(a), qty: Number(b) }); again(); } }
+  else if (kind === 'depot') { hubDepot = Number(a); renderHub(true); }
+  else if (kind === 'placev') { hubPlace = Number(a); renderHub(true); }
+  else if (kind === 'struct') { send({ type: 'build', owner: 0, node: Number(a), structure: Number(b) }); again(); }
+  else if (kind === 'card') { const n = Number(a); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; closeHub(); placeCard(n); dirty = true; }
   else if (kind === 'look') { cam.cx = Number(a); cam.cy = Number(b); cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); closeHub(); dirty = true; }
   else if (kind === 'place') { const n = Number(a); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; closeHub(); placeCard(n); dirty = true; }
 });

@@ -1,10 +1,10 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
-import { KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, FEE, MARKET_DEPTH, TIER_NAMES, type Snapshot } from '@frontline/sim';
+import { KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, type Snapshot } from '@frontline/sim';
 
 export type HubTab = 'nations' | 'intel' | 'money' | 'build' | 'market';
 export const HUB_TABS: [HubTab, string][] = [['nations', 'Nations'], ['intel', 'Intel'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market']];
-export interface HubCtx { s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number }
+export interface HubCtx { s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number }
 
 export const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
 const STEP_WHY = ['Nothing is moving against you.', 'Hostile statements. It is weighing its options.', 'It is gathering forces near you, at least 12 hours before any strike.', 'It has demanded money. Pay, refuse, or show strength.', 'Shots have been fired at the border.', 'The war is on.'];
@@ -160,6 +160,20 @@ export function moneyTab(c: HubCtx): string {
 }
 
 // ---------- Build ----------
+export function placeView(c: HubCtx, node: number): string {
+  const s = c.s, p = s.industry.find((x) => x.node === node);
+  if (!p) return `<button class="back" data-h="back">‹ Build</button>` + empty('You no longer hold this place.');
+  const tier = c.tier(node), rows = hosts(tier).map((k) => {
+    const st = STRUCTURES[k]; if (!st || st.soon) return '';
+    const lv = p.levels[k] ?? 0, max = maxLevel(tier, k), cost = buildCost(k, lv + 1), full = lv >= max, poor = cost > s.funds, busy = !!p.building;
+    const off = full || poor || busy, note = full ? 'At its top level here' : busy ? 'Another build is under way' : poor ? `Needs ${money(cost)}` : `${money(cost)} · ${Math.round(buildHours(k, lv + 1))} h`;
+    return `<div class="lrow"><b>${esc(st.name)} · level ${lv}/${max}</b><span>${esc(st.why)}</span><div class="row"><button class="btn sm" data-h="struct:${node}:${k}" ${off ? 'disabled' : ''}>${lv ? 'Upgrade' : 'Build'}</button><span class="muted">${note}</span></div></div>`;
+  }).join('');
+  return `<button class="back" data-h="back">‹ Build</button><h3>${esc(c.placeName(node))}</h3><p class="muted">Garrison ${Math.round(p.gar)}/${Math.round(p.garMax)} · integrity ${Math.round(p.integrity)} % · treasury ${money(s.funds)}</p>`
+    + (p.building ? `<div class="alert">Building ${esc(STRUCTURES[p.building[0]]?.name ?? 'structure')}, about ${Math.max(1, Math.ceil(p.building[1]))} h left.</div>` : '')
+    + `<div class="list">${rows || empty('Nothing can be built here.')}</div><div class="row"><button class="btn ghost" data-h="card:${node}">Train units / map card</button></div>`
+    + why('Building', 'One structure at a time per place. Cost and time rise with each level, work pauses under siege or when the treasury is empty, and units need a structure of the right level before you can train them.');
+}
 export function buildTab(c: HubCtx): string {
   const s = c.s;
   if (!s.industry.length) return empty('You hold no places yet.');
@@ -168,7 +182,7 @@ export function buildTab(c: HubCtx): string {
     const q = p.queues.reduce((a, [, list]) => a + list.length, 0);
     const bld = p.building ? `Building ${STRUCTURES[p.building[0]]?.name ?? 'structure'}, ${Math.max(1, Math.ceil(p.building[1]))} h left` : '';
     const sc = p.integrity < 60 ? ' <span class="chip hot">Damaged</span>' : '';
-    return `<button class="crow" data-h="place:${p.node}"><b>${esc(c.placeName(p.node))}${p.cap ? ' ★' : ''}${sc}</b><span class="muted">${TIER_NAMES[c.tier(p.node)] ?? 'Place'} · garrison ${Math.round(p.gar)}/${Math.round(p.garMax)} · integrity ${Math.round(p.integrity)} %</span><span>${esc(lv)}</span>${bld || q ? `<span class="hot">${[bld, q ? q + ' unit' + (q > 1 ? 's' : '') + ' in training' : ''].filter(Boolean).join(' · ')}</span>` : ''}</button>`;
+    return `<button class="crow" data-h="placev:${p.node}"><b>${esc(c.placeName(p.node))}${p.cap ? ' ★' : ''}${sc}</b><span class="muted">${TIER_NAMES[c.tier(p.node)] ?? 'Place'} · garrison ${Math.round(p.gar)}/${Math.round(p.garMax)} · integrity ${Math.round(p.integrity)} %</span><span>${esc(lv)}</span>${bld || q ? `<span class="hot">${[bld, q ? q + ' unit' + (q > 1 ? 's' : '') + ' in training' : ''].filter(Boolean).join(' · ')}</span>` : ''}</button>`;
   }).join('');
   return `<h4>Your places (${s.industry.length})</h4><div class="list">${rows}</div>` + why('Production', 'Tap a place to open its card on the map and build structures or train units there. Work pauses under siege or when the treasury is empty. Units need a structure of the right level.');
 }
@@ -176,20 +190,20 @@ export function buildTab(c: HubCtx): string {
 // ---------- Market ----------
 const STOCKS = ['Fuel', 'Ammo', 'Parts', 'Rations'];
 export function marketTab(c: HubCtx): string {
-  const s = c.s, d = s.depots[0];
+  const s = c.s, di = Math.min(c.depot ?? 0, s.depots.length - 1), d = s.depots[di];
   const rows = STOCKS.map((nm, q) => {
     const idx = s.market[q] ?? 1, tone = idx > 1.05 ? 'dear' : idx < 0.95 ? 'cheap' : '';
     return `<div class="mrow"><b>${nm}</b>${meter(idx, 3, `${nm} price ${idx.toFixed(2)} times normal`, idx > 1.05 ? 3 : idx < 0.95 ? 1 : 0)}<span class="${tone}">${idx.toFixed(2)}x ${idx > 1.05 ? '▲ dear' : idx < 0.95 ? '▼ cheap' : '● normal'}</span>${d !== undefined ? `<div class="row"><button class="btn sm" data-h="trade:${q}:100">Buy 100</button><button class="btn ghost sm" data-h="trade:${q}:-100">Sell 100</button></div>` : ''}</div>`;
   }).join('');
-  return (d === undefined ? empty('You need a depot to trade: stock moves in and out of one. Build a field depot with an engineer, or a depot structure in a city.') : `<p class="muted">Trading at ${esc(c.placeName(d))}. Treasury ${money(s.funds)}.</p>`) + `<div class="list">${rows}</div>` + why('Prices', `Prices start at 1.00x and move about 1 in e for every ${MARKET_DEPTH} points you trade, then drift back to normal over time. A ${Math.round(FEE * 100)} % fee applies to every trade. Buy when cheap, sell when dear.`);
+  return (d === undefined ? empty('You need a depot to trade: stock moves in and out of one. Build a field depot with an engineer, or a depot structure in a city.') : `<p class="muted">Trading at ${esc(c.placeName(d))}. Treasury ${money(s.funds)}.</p>` + (s.depots.length > 1 ? `<div class="row">${s.depots.map((n, i) => `<button class="btn sm${i === di ? ' on' : ' ghost'}" data-h="depot:${i}" aria-pressed="${i === di}">${esc(c.placeName(n))}</button>`).join('')}</div>` : '') + (s.depotStock.length >= (di + 1) * 4 ? `<p class="muted">Stock here: ${STOCKS.map((nm, q) => nm + ' ' + Math.round(s.depotStock[di * 4 + q] as number).toLocaleString()).join(' · ')}</p>` : '')) + `<div class="list">${rows}</div>` + why('Prices', `Prices start at 1.00x and move about 1 in e for every ${MARKET_DEPTH} points you trade, then drift back to normal over time. A ${Math.round(FEE * 100)} % fee applies to every trade. Buy when cheap, sell when dear.`);
 }
 
-export function hubHtml(c: HubCtx, tab: HubTab, nation = -1): string {
+export function hubHtml(c: HubCtx, tab: HubTab, nation = -1, place = -1): string {
   switch (tab) {
     case 'nations': return nation >= 0 ? nationView(c, nation) : nationsTab(c);
     case 'intel': return intelTab(c);
     case 'money': return moneyTab(c);
-    case 'build': return buildTab(c);
+    case 'build': return place >= 0 ? placeView(c, place) : buildTab(c);
     default: return marketTab(c);
   }
 }

@@ -3,7 +3,7 @@ import { hubHtml, HUB_TABS, meter, contactLabel, STEP_COLOURS, type HubCtx } fro
 import type { Snapshot } from '@frontline/sim';
 
 const snap = {
-  tick: 6000, holders: [[0, 0], [1, 1], [2, 2]], held: [0], wars: [], funds: 1500, taxRate: 1, broke: 0, depots: [7], market: [1, 1.3, 0.8, 1],
+  tick: 6000, holders: [[0, 0], [1, 1], [2, 2]], held: [0], wars: [], funds: 1500, taxRate: 1, broke: 0, depots: [7], depotStock: [100, 200, 300, 400], market: [1, 1.3, 0.8, 1],
   capability: [1, 20, 60, 3], intent: [{ nation: 1, meter: 42, step: 2, reasons: [0, 1], ultimatum: 1, demand: 25, left: 3000 }], deterred: [{ tick: 3000, nation: 2, blocker: 0, step: 1 }],
   news: [{ tick: 5000, kind: 1, a: 1, b: 0, x: 0 }], treaties: [[1, 1, 100]], proposals: [[1, 2, 1200]], answers: [], opinions: [[1, 12, 0, 8, 1, 4]], influence: [[1, 30, 0, 12]], parade: [], alert: 0,
   ledger: { tax: 30, units: 12, modules: 2, net: 16, days: Infinity, byReadiness: [0, 5, 0, 0], upkeepByReadiness: [0, 12, 0, 0] },
@@ -34,5 +34,18 @@ describe('hub', () => {
   });
   it('meter clamps and the step colours are six distinct hues', () => {
     expect(meter(500, 100, 'x')).toContain('width:100%'); expect(new Set(STEP_COLOURS).size).toBe(6);
+  });
+});
+
+describe('hub build and depot', () => {
+  it('place view lists structures with build buttons, disabled when poor', () => {
+    const c: HubCtx = { ...ctx, tier: () => 0 };
+    const h = hubHtml(c, 'build', -1, 3);
+    expect(h).toContain('data-h="struct:3:'); expect(h).toContain('data-h="card:3"');
+    const poor = hubHtml({ ...c, s: { ...snap, funds: 0 } as Snapshot }, 'build', -1, 3); expect(poor).toContain('disabled');
+  });
+  it('depot picker shows only with several depots', () => {
+    expect(hubHtml(ctx, 'market')).not.toContain('data-h="depot:');
+    expect(hubHtml({ ...ctx, s: { ...snap, depots: [7, 8] } as Snapshot }, 'market')).toContain('data-h="depot:1"');
   });
 });
