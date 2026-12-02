@@ -14,7 +14,7 @@ const ctx: HubCtx = { s: snap, states: ['TX', 'OK', 'NM'], placeName: (n) => 'Pl
 
 describe('hub', () => {
   it('renders every tab without throwing and keeps the why cards', () => {
-    for (const [k] of HUB_TABS) { const h = hubHtml(ctx, k); expect(h.length).toBeGreaterThan(50); if (k !== 'build') expect(h).toContain('class="why"'); }
+    for (const [k] of HUB_TABS) { const h = hubHtml(ctx, k); expect(h.length).toBeGreaterThan(50); if (k !== 'build' && k !== 'story') expect(h).toContain('class="why"'); }
   });
   it('shows intent as a labelled meter, never colour alone', () => {
     const h = hubHtml(ctx, 'nations');
@@ -49,3 +49,18 @@ describe('hub build and depot', () => {
     expect(hubHtml({ ...ctx, s: { ...snap, depots: [7, 8] } as Snapshot }, 'market')).toContain('data-h="depot:1"');
   });
 });
+
+describe('story tab (6.3)', () => {
+  const scn = { mode: 0, chapter: 0, tuned: false, custom: false, peaceDays: 14, aggr: 1, provoked: false, hints: 2, coach: 1, home: 0, states: 3, start: 0, peaceLeft: 14400 * 3, streak: 4, best: 4, homes: [[0, [0]], [1, [1, 2]]], miles: [['q0', -1, 4, 3650], ['q1', -1, 4, 7], ['q2', 9000, 1, 1], ['q3', -1, 0, 1], ['q4', -1, 0, 1], ['q5', -1, 2, 30]], chron: [[0, 'start', 0, 0], [9000, 'deter', 1, 2]], prov: [] };
+  it('without a scenario it says the game is a sandbox', () => { expect(hubHtml(ctx, 'story')).toContain('Sandbox'); });
+  it('shows the chapter, opening peace, goal, milestones, streak and the Chronicle with copy and save', () => {
+    const h = hubHtml({ ...ctx, s: { ...snap, scn } as unknown as Snapshot, states: ['Colorado', 'Texas', 'Oklahoma'] }, 'story');
+    for (const t of ['The Quiet Border', 'Guided start', 'Opening peace', 'Ten years of peace', 'First deterrence', '✓', 'Peace streak: 4 days', 'Chronicle (2)', 'data-h="chron:copy"', 'data-h="chron:save"', 'Texas &amp; Oklahoma weighed an attack']) expect(h).toContain(t);
+    expect(h).toContain('role="meter"');
+  });
+  it('names nations after their starting states, and a Tuned game shows no milestones', () => {
+    const h = hubHtml({ ...ctx, s: { ...snap, scn: { ...scn, tuned: true, mode: 4 } } as unknown as Snapshot, states: ['Colorado', 'Texas', 'Oklahoma'] }, 'story');
+    expect(h).toContain('Tuned game'); expect(h).not.toContain('First deterrence');
+  });
+});
+

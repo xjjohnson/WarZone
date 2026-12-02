@@ -45,13 +45,13 @@ export function intentOf(p: Pair): number {
  * One strategic think. `attract` is what the attack would be worth ignoring its costs (aggression x win chance x gain); when it clears the
  * bar but the costs hold the nation back, that is a near-miss.
  */
-export function advance(p: Pair, terms: Terms, t: readonly number[], tick: number, peaceUntil: number, attract: number): LadderEvent[] {
+export function advance(p: Pair, terms: Terms, t: readonly number[], tick: number, peaceUntil: number, attract: number, lessonCap?: number): LadderEvent[] {
   const ev: LadderEvent[] = [];
   p.u = terms.utility; p.th = terms.threshold; p.reasons = terms.reasons; p.blocker = terms.blocker;
   if (p.step >= WAR) return ev;
   const over = terms.utility > terms.threshold;
   p.above = over ? p.above + 1 : 0;
-  if (tick < peaceUntil || tick < p.calm) { if (p.step > COLD) { ev.push({ kind: 'down', to: COLD, from: p.step, blocker: terms.blocker }); p.step = COLD; p.since = tick; p.ult = U_NONE; } return ev; }
+  if ((tick < peaceUntil && lessonCap === undefined) || tick < p.calm) { if (p.step > COLD) { ev.push({ kind: 'down', to: COLD, from: p.step, blocker: terms.blocker }); p.step = COLD; p.since = tick; p.ult = U_NONE; } return ev; }
   if (p.step === COLD) {
     if (p.above >= ABOVE_NEEDED) { p.step = TENSION; p.since = tick; ev.push({ kind: 'up', to: TENSION }); }
     else if (!over && attract > terms.threshold && tick - p.nm >= NEAR_MISS_EVERY) { p.nm = tick; ev.push({ kind: 'nearmiss', blocker: terms.blocker }); }
@@ -59,6 +59,8 @@ export function advance(p: Pair, terms: Terms, t: readonly number[], tick: numbe
   }
   if (over && tick - p.since >= MIN_DWELL * dwellScale(t)) {
     // an ultimatum must be answered or run out before the nation acts on it
+    // the Guided start's coach neighbour may climb to the lesson cap during the opening peace, never beyond it
+    if (lessonCap !== undefined && tick < peaceUntil && p.step >= lessonCap) return ev;
     if (p.step === ULTIMATUM && !(p.ult === U_REFUSED || (p.ult === U_WAIT && tick >= p.deadline))) return ev;
     p.step++; p.since = tick; ev.push({ kind: 'up', to: p.step });
   } else if (terms.utility < terms.threshold * RELEASE) {

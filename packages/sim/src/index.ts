@@ -62,3 +62,6 @@ export { WORK_KINDS, OBSERVATION, RADAR_SITE, RELAY_SITE, FIELD_DEPOT, ROAD_REPA
 export { FREE, HOLD, DEFEND, PATROL, STAND_NAMES, STAND_TIPS, STAND_EVERY, SECTORS_M, SECTOR_DEFAULT_M, PATROL_MIN, PATROL_MAX, PATROL_SPAN_M, PATROL_PAUSE, THREAT_FRESH, DEFEND_MIN_STR, ownLand, standWhy, setStand, standTick, type Stand } from './standing.js';
 export { setAway } from './nations.js';
 export { AWAY_CAPS_H, AWAY_CAP_DEFAULT_H, TICKS_PER_HOUR, awayTicks, catchUp, alertKeys, lookahead, type AlertKind, type AlertItem } from './away.js';
+
+export { GAME_MODES, CHAPTERS, TUNED, GUIDED, GREAT_STATES, planNations, startScenario, scenarioTick, scnView, progressOf, streakDays, provokedNow, chronicleLine, chronicleText, hasMilestone } from './scenario.js';
+export type { ModeDef, Chapter, Milestone, Scn, ScnView, ScenarioCfg } from './scenario.js';

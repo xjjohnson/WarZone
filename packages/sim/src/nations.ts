@@ -15,6 +15,7 @@ import { PARADE_TICKS, PARADE_COST } from './parade.js';
 import { placeTier, CORE, MID } from './places.js';
 import { KINDS } from './nav.js';
 import { influenceOf, UNION_AT, AID_CAP, AID_PER_M, AID_STEPS } from './influence.js';
+import { provokedNow } from './scenario.js';
 import type { World } from './world.js';
 
 /** A computer-run nation: archetype index, its six weights now, and the weights it started with (drift stays near them). */
@@ -145,10 +146,14 @@ export function think(w: World, a: number): void {
     if (t === a) continue;
     const p = pairOf(w, a, t);
     if (atWar(w, a, t)) { p.step = WAR; continue; }
-    const terms = evaluate(k, t, n.t, p.grudge), wasMob = p.step >= MOBILIZATION;
+    const sc = w.scn, human = !w.nations.has(t), raw = evaluate(k, t, n.t, p.grudge), wasMob = p.step >= MOBILIZATION;
+    // scenario switches (design 15.3): a faster AI needs less to act, a peaceful one acts only when provoked, and the Guided coach may climb to Mobilization inside the opening peace
+    const terms = sc && sc.aggr !== 1 ? { ...raw, threshold: raw.threshold / sc.aggr } : raw;
+    let peaceUntil = w.peaceUntil, lesson: number | undefined;
+    if (sc && human) { if (sc.provoked && !provokedNow(w, a, t)) peaceUntil = Infinity; else if (sc.coach === a && w.tick < w.peaceUntil) lesson = MOBILIZATION; }
     const prize = k.places.filter((q) => q.owner === t).reduce((s, q) => s + q.worth, 0);
     const attract = (n.t[0] as number) * terms.pwin * terms.gain;
-    for (const ev of advance(p, terms, n.t, w.tick, w.peaceUntil, attract)) apply(w, a, t, ev, prize);
+    for (const ev of advance(p, terms, n.t, w.tick, peaceUntil, attract, lesson)) apply(w, a, t, ev, prize);
     if (!wasMob && p.step >= MOBILIZATION) setReadiness(w, a, 2);
     if (p.step >= MOBILIZATION && p.step < WAR) mobilised++;
     // the grudge fades slowly

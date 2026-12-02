@@ -47,6 +47,8 @@ export type Command =
   /** A nation holds (or no longer holds) a state: it sees every non-stealth enemy unit there (design 6.1a). */
   /** Make a nation computer-run with an archetype (0 Hawk, 1 Opportunist, 2 Fortress, 3 Diplomat, 4 Merchant, 5 Wildcard). */
   | { type: 'nation'; nation: number; archetype: number }
+  /** Start a scenario (design 15.3): hold the states, the computer nations and their archetypes, the opening peace and the mode's switches; `adj` lists the states next to each state. */
+  | ({ type: 'scenario' } & ScenarioCfg)
   /** Set how long the opening peace lasts, in game hours: no computer nation climbs the escalation ladder before it ends. */
   | { type: 'peace'; hours: number }
   /** Answer an ultimatum from nation `from` aimed at `owner`: pay its demand or refuse. */
@@ -121,6 +123,7 @@ export type Command =
   | { type: 'fly'; unit: number; x: number; y: number; alt: number };
 
 import type { Contact } from './sense.js';
+import type { ScenarioCfg, ScnView } from './scenario.js';
 import type { AlertItem } from './away.js';
 import type { BattleEvent } from './combat.js';
 import type { Ledger } from './economy.js';
@@ -218,6 +221,8 @@ export interface Snapshot {
   stand: Uint8Array; standNode: Int32Array; standOut: Uint8Array; /** Defend sector radius in kilometres (0 for other postures). */ standR: Uint8Array;
   /** Away mode: whether computer nations may attack while you are away, and how many attacks were held back since the game began. */
   attacksAway: boolean; heldFire: number;
+  /** The scenario: mode, chapter, peace left, milestones with progress and the Chronicle (null in a hand-made sandbox). */
+  scn: ScnView | null;
   /** Per unit, 4 numbers: game hours of repair left on Sensors, Weapons, Mobility, Comms (0 working). */
   disabled: Float32Array;
   /** Equipment: modules (2 per unit, 0 empty), loadout preset, hours left of a refit, the slot it is for (-1 a loadout) and the module or preset coming. */
