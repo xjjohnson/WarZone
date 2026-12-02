@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { createWorld, enqueue, step, snapshot, newClock, ticksDue, toSave, fromSave, encodeSave, decodeSave, attachNav, setAway, alertKeys, lookahead, TICK_SECONDS } from '@frontline/sim';
+import { createWorld, enqueue, step, applyCommands, snapshot, newClock, ticksDue, toSave, fromSave, encodeSave, decodeSave, attachNav, setAway, alertKeys, lookahead, TICK_SECONDS } from '@frontline/sim';
 import { decodeGraph, buildAdjacency, findRoute, decodeHorizon, visibleFrom, horizonDeg, decodeSea, isWater, nearestWater, seaRoute, makeTerrainSampler, makeStateGrid, decodeCounties, countyAtPoint } from '@frontline/data';
 import type { FromWorker, ToWorker, World, AlertItem } from '@frontline/sim';
 
@@ -31,7 +31,11 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
     const county = cg ? { countyAt: (x: number, y: number) => countyAtPoint(cg, x, y), counties: { names: cg.names, state: [...cg.state] } } : {};
     attachNav(world, Object.assign(g, county, { adj, los, rugged, sea, terrain, stateAt, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
   }
-  else if (m.kind === 'command') enqueue(world, m.command);
+  else if (m.kind === 'command') {
+    enqueue(world, m.command);
+    // apply a player order the moment it arrives (not at the next 6 game second tick) and show the result at once; before the map data is attached it waits in the queue as before
+    if (world.nav) { applyCommands(world); publish(); }
+  }
   else if (m.kind === 'viewer') viewer = m.nation;
   else if (m.kind === 'speed') ratio = m.ratio;
   else if (m.kind === 'advance') { for (let i = 0; i < Math.min(2000, Math.max(0, m.ticks)); i++) step(world); }
@@ -54,11 +58,16 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
   else if (m.kind === 'save') { const data = encodeSave(toSave(world)); post({ kind: 'saved', data }, [data.buffer]); }
 };
 
+const publish = (): void => {
+  const s = snapshot(world, viewer);
+  post({ kind: 'snapshot', snapshot: s, ratio, behind: lastBehind }, [s.pos.buffer, s.owner.buffer, s.kind.buffer, s.dest.buffer, s.state.buffer, s.node.buffer, s.id.buffer, s.sight.buffer, s.str.buffer, s.mor.buffer, s.dug.buffer, s.env.buffer, s.lift.buffer]);
+};
+let lastBehind = false;
+
 setInterval(() => {
   const now = performance.now();
   const { ticks, behind } = ticksDue(clock, now - last, ratio, BUDGET_TICKS);
-  last = now;
+  last = now; lastBehind = behind;
   for (let i = 0; i < ticks; i++) step(world);
-  const s = snapshot(world, viewer);
-  post({ kind: 'snapshot', snapshot: s, ratio, behind }, [s.pos.buffer, s.owner.buffer, s.kind.buffer, s.dest.buffer, s.state.buffer, s.node.buffer, s.id.buffer, s.sight.buffer, s.str.buffer, s.mor.buffer, s.dug.buffer, s.env.buffer, s.lift.buffer]);
+  publish();
 }, 100);

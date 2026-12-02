@@ -16,7 +16,7 @@
 .cv-back, .cv-funds { min-height: 44px; border: 1px solid var(--cv-edge); border-radius: 12px; background: var(--cv-panel); padding: 0 12px; }
 .cv-name { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--cv-edge); border-radius: 12px; background: var(--cv-panel); padding: 3px 12px; line-height: 1.15; }
 .cv-name b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cv-name small { color: var(--cv-muted); }
+.cv-name small { display: block; color: var(--cv-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-funds { font-variant-numeric: tabular-nums; font-weight: 600; }
 .cv-sw { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 52px); left: 12px; right: 12px; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .cv-sw:empty { display: none; }

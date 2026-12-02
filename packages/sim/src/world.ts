@@ -229,6 +229,17 @@ export function enqueue(w: World, c: Command): void { w.queue.push(c); }
 const STAND_CANCEL = new Set(['moveTo', 'move', 'maneuver', 'sail', 'fly', 'stop', 'board']);
 export function step(w: World): void {
   thinkTick(w); // computer nations decide first, so what they order is applied this tick and the queue is empty between ticks
+  applyCommands(w);
+  stepWorld(w);
+}
+
+/**
+ * Apply everything waiting in the queue, in order, and empty it. The step does this once per tick; the worker also calls it the
+ * moment a player command arrives, so a button press takes effect at once instead of at the next 6 game second tick. Applying early
+ * gives the same state as applying at the start of the next step (the queue order is the same), so a given sequence of
+ * commands and steps still always gives the same world.
+ */
+export function applyCommands(w: World): void {
   for (const c of expandOrders(w, w.queue)) {
     // a unit aboard a transport takes no orders of its own until it is unloaded
     if ('unit' in c && c.unit >= 0 && c.unit < w.count && aboard(w, c.unit)) continue;
@@ -364,6 +375,9 @@ export function step(w: World): void {
     }
   }
   w.queue.length = 0;
+}
+
+function stepWorld(w: World): void {
   const d0 = SPEED * TICK_SECONDS;
   for (let i = 0; i < w.count; i++) {
     // units aboard ride with their carrier (transportTick); a carrier holds still while it loads or unloads
