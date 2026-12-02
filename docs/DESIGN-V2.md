@@ -1371,3 +1371,5 @@ These changes are applied in the same pull request:
 - **Near-miss:** an attack an AI considered but did not make, with the reason.
 - **Deterrence ledger:** your list of near-misses and the streak of peace behind them.
 - **Chronicle:** the readable timeline of your game.
+
+**Away catch-up speed (2026-12-02).** Measured on the real pilot pack: a 12 game hour catch-up took about 70 s in Chromium. After fixing the AI neighbour-gap search (it was quadratic over 2,000+ places), binning units per place sweep and running the operational AI and sensing a third as often while away (`AWAY_SLOW` in `nations.ts`), it takes about 7 s in Node and 8.6 s in a headless Chromium page load including the map pack. The 5 s goal is close but not met on this container; a phone run is on the full-test script (step 37).
