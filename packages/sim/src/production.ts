@@ -15,7 +15,13 @@ import { enqueue } from './world.js';
 const HOUR = 600;
 export const PROD_EVERY = 10;
 export const BARRACKS = 0, MOTOR = 1, AIRBASE = 2, SHIPYARD = 3, MISSILEWORKS = 4, FACTORY = 5, FINANCE = 6, LABS = 7;
-export interface Structure { name: string; cost: number; hours: number; why: string; produces: boolean }
+/** Added in 4B.0 (design 16.7): the command post, the capped defences, supporting structures and the capital-only national ones. */
+export const COMMAND = 8, TOWER = 9, BUNKER = 10, AASITE = 11, RADARPOST = 12, DEPOT = 13, RECRUIT = 14, YARD = 15, STRATCOM = 16, UNIVERSITY = 17, EMBASSY = 18, INTELAGENCY = 19, SILO = 20;
+/**
+ * `multi`: a place can hold several, each one a built instance (the level counts instances, up to the cap; each costs the base price).
+ * `national`: only the national capital can host it. `soon`: the structure is built and counted but its main effect arrives in a later chunk.
+ */
+export interface Structure { name: string; cost: number; hours: number; why: string; produces: boolean; multi?: boolean; national?: boolean; soon?: boolean }
 /** Base cost in millions and hours for level 1. Level n costs n times as much and takes 1 + 0.6 (n - 1) times as long (as in V1). */
 export const STRUCTURES: Structure[] = [
   { name: 'Barracks', cost: 30, hours: 6, produces: true, why: 'Trains infantry, engineers and, at higher levels, special forces and headquarters.' },
@@ -26,21 +32,48 @@ export const STRUCTURES: Structure[] = [
   { name: 'Factory', cost: 60, hours: 10, produces: false, why: 'Speeds up every production line in the place by 25 % a level.' },
   { name: 'Finance centre', cost: 50, hours: 8, produces: false, why: 'Raises the taxes the place pays by 20 % a level.' },
   { name: 'Research lab', cost: 70, hours: 10, produces: false, why: 'Adds 2 research points an hour per level.' },
+  { name: 'Command post', cost: 40, hours: 8, produces: false, soon: true, why: 'The heart of the compound: its level sets how big the walled base grows and how much it can hold (used by the base view).' },
+  { name: 'Guard tower', cost: 15, hours: 4, produces: false, multi: true, soon: true, why: 'Raises the garrison’s defence in a last stand. Several can stand; each place has a cap.' },
+  { name: 'Bunker', cost: 25, hours: 6, produces: false, multi: true, soon: true, why: 'A hardened firing position that protects the garrison in a last stand. Several can stand; each place has a cap.' },
+  { name: 'Anti-air site', cost: 35, hours: 6, produces: false, multi: true, soon: true, why: 'Shoots at aircraft and missiles over the base in a last stand. Several can stand; each place has a cap.' },
+  { name: 'Radar post', cost: 30, hours: 6, produces: false, multi: true, soon: true, why: 'Watches the sky and ground around the base (its coverage inside the compound arrives with the base view).' },
+  { name: 'Depot', cost: 20, hours: 4, produces: false, why: 'Makes the place a supply depot: fuel, ammunition, parts and rations for units within road reach.' },
+  { name: 'Recruiting office', cost: 25, hours: 5, produces: false, why: 'Cuts training time for every unit built in the place by 15 % a level.' },
+  { name: 'Reconstruction yard', cost: 35, hours: 6, produces: false, why: 'Repair crews: the place rebuilds Integrity 50 % faster a level when it is not under fire.' },
+  { name: 'Strategic command', cost: 120, hours: 16, produces: false, national: true, soon: true, why: 'National headquarters, capital only: widens command range for the whole nation (arrives with the base view).' },
+  { name: 'National university', cost: 100, hours: 14, produces: false, national: true, why: 'Capital only: adds 6 research points an hour per level.' },
+  { name: 'Embassy', cost: 80, hours: 12, produces: false, national: true, soon: true, why: 'Capital only: a standing diplomatic office (its effect on diplomacy arrives in a later update).' },
+  { name: 'Intelligence agency', cost: 90, hours: 12, produces: false, national: true, soon: true, why: 'Capital only: runs the nation’s spies (its effect on agents arrives in a later update).' },
+  { name: 'Strategic silo', cost: 200, hours: 24, produces: false, national: true, multi: true, soon: true, why: 'Capital only: a hardened missile silo. Strategic weapons arrive in a later update.' },
 ];
+/** Research points an hour per level of the National university (the research tick reads it). */
+export const UNI_RP = 6;
+export const RECRUIT_CUT = 0.15, YARD_BOOST = 0.5;
 /** Which structures a kind of place can host, and the highest level it takes. */
 const HOSTS: Record<number, number[]> = {
-  [CORE]: [BARRACKS, MOTOR, AIRBASE, MISSILEWORKS, FACTORY, FINANCE, LABS],
-  [MID]: [BARRACKS, MOTOR, FACTORY, FINANCE, LABS],
-  [SMALL]: [BARRACKS, FINANCE],
-  [AIRFIELD]: [AIRBASE],
-  [PORT]: [SHIPYARD],
-  [BASE]: [BARRACKS, MOTOR, MISSILEWORKS],
+  [CORE]: [BARRACKS, MOTOR, AIRBASE, MISSILEWORKS, FACTORY, FINANCE, LABS, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD, STRATCOM, UNIVERSITY, EMBASSY, INTELAGENCY, SILO],
+  [MID]: [BARRACKS, MOTOR, FACTORY, FINANCE, LABS, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD],
+  [SMALL]: [BARRACKS, FINANCE, TOWER, RADARPOST, DEPOT],
+  [AIRFIELD]: [AIRBASE, AASITE, TOWER, RADARPOST, DEPOT],
+  [PORT]: [SHIPYARD, AASITE, TOWER, DEPOT],
+  [BASE]: [BARRACKS, MOTOR, MISSILEWORKS, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT],
 };
 export const MAX_LEVEL: Record<number, number> = { [CORE]: 3, [MID]: 2, [SMALL]: 1, [AIRFIELD]: 3, [PORT]: 3, [BASE]: 2 };
+/** Per-tier caps that differ from MAX_LEVEL: for a multi structure the number of instances a place holds. */
+const CAPS: Record<number, Record<number, number>> = {
+  [CORE]: { [TOWER]: 6, [BUNKER]: 4, [AASITE]: 4, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [SILO]: 2, [STRATCOM]: 1, [UNIVERSITY]: 3, [EMBASSY]: 1, [INTELAGENCY]: 1, [COMMAND]: 5 },
+  [MID]: { [TOWER]: 4, [BUNKER]: 3, [AASITE]: 3, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [COMMAND]: 3 },
+  [SMALL]: { [TOWER]: 2, [RADARPOST]: 1, [DEPOT]: 1 },
+  [AIRFIELD]: { [AASITE]: 4, [TOWER]: 2, [RADARPOST]: 2, [DEPOT]: 1 },
+  [PORT]: { [AASITE]: 2, [TOWER]: 2, [DEPOT]: 1 },
+  [BASE]: { [TOWER]: 6, [BUNKER]: 4, [AASITE]: 4, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [COMMAND]: 3 },
+};
+/** The highest level (or, for a multi structure, the most instances) a kind of place takes of this structure. */
+export const maxLevel = (tier: number, s: number): number => CAPS[tier]?.[s] ?? MAX_LEVEL[tier] ?? 1;
 export const hosts = (tier: number): number[] => HOSTS[tier] ?? [];
 export const levelOf = (p: Place | undefined, s: number): number => p?.b?.[s] ?? 0;
-export const buildCost = (s: number, level: number): number => (STRUCTURES[s] as Structure).cost * level;
-export const buildHours = (s: number, level: number): number => (STRUCTURES[s] as Structure).hours * (1 + 0.6 * (level - 1));
+export const buildCost = (s: number, level: number): number => (STRUCTURES[s] as Structure).cost * ((STRUCTURES[s] as Structure).multi ? 1 : level);
+export const buildHours = (s: number, level: number): number => (STRUCTURES[s] as Structure).hours * ((STRUCTURES[s] as Structure).multi ? 1 : 1 + 0.6 * (level - 1));
 
 /** What builds each unit kind: [structure, level]. Same order as KINDS. */
 export const NEEDS: [number, number][] = [
@@ -55,7 +88,7 @@ export const QUEUE_MAX = 5;
 /** Production time of a unit in ticks at this place: faster with the structure's level and the place's factory. */
 export function unitTicks(p: Place, kind: number): number {
   const [s, need] = NEEDS[kind] as [number, number], lvl = Math.max(need, levelOf(p, s));
-  return Math.round(((BUILD_HOURS[kind] as number) / (1 + 0.2 * (lvl - 1)) / (1 + 0.25 * levelOf(p, FACTORY))) * HOUR);
+  return Math.round(((BUILD_HOURS[kind] as number) / (1 + 0.2 * (lvl - 1)) / (1 + 0.25 * levelOf(p, FACTORY)) / (1 + RECRUIT_CUT * levelOf(p, RECRUIT))) * HOUR);
 }
 /** Finance centres raise what a place pays. */
 export const financeMul = (p: Place): number => 1 + 0.2 * levelOf(p, FINANCE);
@@ -66,9 +99,10 @@ export function buildWhy(w: World, owner: number, node: number, s: number): stri
   if (!p || p.owner !== owner) return 'You do not hold it.';
   const tier = placeTier(nav, node);
   if (!hosts(tier).includes(s)) return `A ${STRUCTURES[s]?.name.toLowerCase() ?? 'structure'} cannot go here.`;
+  if ((STRUCTURES[s] as Structure).national && p.cap !== owner + 1) return 'Only your national capital can host it.';
   if (p.bq) return 'Already building something here: one at a time.';
   const next = levelOf(p, s) + 1;
-  if (next > (MAX_LEVEL[tier] ?? 1)) return 'Already as high as this kind of place goes.';
+  if (next > maxLevel(tier, s)) return (STRUCTURES[s] as Structure).multi ? `This place already holds as many as it can (${maxLevel(tier, s)}).` : 'Already as high as this kind of place goes.';
   if (p.occ > 0) return 'Troops are taking the place: no building.';
   if (buildCost(s, next) > (w.funds.get(owner) ?? 0)) return `It costs $${buildCost(s, next)}M.`;
   return null;
@@ -112,7 +146,12 @@ export function productionTick(w: World): void {
     if (!working(w, p)) continue;
     if (p.bq) {
       p.bq.left -= PROD_EVERY;
-      if (p.bq.left <= 0) { const b = (p.b ??= [0, 0, 0, 0, 0, 0, 0]); b[p.bq.s] = (b[p.bq.s] ?? 0) + 1; delete p.bq; }
+      if (p.bq.left <= 0) {
+        const b = (p.b ??= [0, 0, 0, 0, 0, 0, 0]); while (b.length <= p.bq.s) b.push(0);
+        b[p.bq.s] = (b[p.bq.s] ?? 0) + 1;
+        if (p.bq.s === DEPOT) enqueue(w, { type: 'depot', owner: p.owner, node });
+        delete p.bq;
+      }
     }
     if (p.q) {
       for (const sKey of Object.keys(p.q).map(Number).sort((a, b) => a - b)) {

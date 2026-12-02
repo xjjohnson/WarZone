@@ -3,7 +3,7 @@ import type { Command, Snapshot, Industry } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
 import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNear, PORT_REACH_M, type Nav } from './nav.js';
 import type { Place } from './places.js';
-import { claimState, buyWhy, buy, cede, placeRep } from './places.js';
+import { claimState, buyWhy, buy, cede, placeRep, compoundTick } from './places.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
@@ -11,7 +11,7 @@ import { NORMAL, LINK_NOW, sightOf, type Pending } from './comms.js';
 import { repairTick, isOut, MOBILITY } from './systems.js';
 import { modulesTick, startFit, startLoadout, loadoutWhy, has, speedMul, offroadMul, burnMul, BRIDGING } from './modules.js';
 import { nearAirfield } from './transport.js';
-import { productionTick, buildWhy, trainWhy, startBuild, queueUnit, cancelUnit } from './production.js';
+import { productionTick, STRUCTURES, buildWhy, trainWhy, startBuild, queueUnit, cancelUnit } from './production.js';
 import { missionTick, skipMission, measure, type Missions } from './missions.js';
 import { marketTick, tradeWhy, trade, newIndex } from './market.js';
 import { researchTick, researchWhy, startResearch, researchRate, fxOf, type Research } from './research.js';
@@ -316,6 +316,7 @@ export function step(w: World): void {
   modulesTick(w);
   economyTick(w);
   productionTick(w);
+  if (w.tick % 600 === 0) compoundTick(w);
   researchTick(w);
   marketTick(w);
   missionTick(w);
@@ -362,7 +363,7 @@ export function hashWorld(w: World): string {
   if (w.xc.subarray(0, w.count).some((v) => v)) h = fnv1a(Uint8Array.from(w.xc.subarray(0, w.count)), h);
   if (w.carrier.subarray(0, w.count).some((v) => v >= 0) || w.busy.subarray(0, w.count).some((v) => v)) { h = fnv1a(new Uint8Array(Int32Array.from(w.carrier.subarray(0, w.count)).buffer), h); h = fnv1a(new Uint8Array(Int32Array.from(w.busy.subarray(0, w.count)).buffer), h); h = fnv1a(Uint8Array.from(w.unloading.subarray(0, w.count)), h); }
   h = fnv1a(new Uint8Array(w.fuel.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.sup.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.ammo.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.parts.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.cargo.buffer, 0, w.count * 4), h); h = fnv1a(Uint8Array.from(w.fallback.subarray(0, w.count)), h); h = fnv1a(Uint8Array.from(w.fellBack.subarray(0, w.count)), h); h = fnv1a(Uint8Array.from(w.emit.subarray(0, w.count)), h); h = fnv1a(new Uint8Array(w.dis.buffer, 0, w.count * 16), h); h = fnv1a(Uint8Array.from(w.mods.subarray(0, w.count * 2)), h); h = fnv1a(Uint8Array.from(w.load.subarray(0, w.count)), h); h = fnv1a(new Uint8Array(w.fitLeft.buffer, 0, w.count * 4), h); h = fnv1a(Uint8Array.from(w.fitSlot.subarray(0, w.count), (v) => v & 255), h); h = fnv1a(Uint8Array.from(w.fitMod.subarray(0, w.count)), h); if (w.pending.length) h = fnv1a(new Uint8Array(Int32Array.from(w.pending.flatMap((p) => [p.owner, p.at, p.c.unit, Math.round(p.c.x), Math.round(p.c.y), p.c.t, p.c.level])).buffer), h); for (const [u, box] of w.outbox) { const a: number[] = [u]; for (const c of box.values()) a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); } if (w.depotStock.length) h = fnv1a(new Uint8Array(Int32Array.from(w.depotStock.flat().map((v) => Math.round(v * 100))).buffer), h); h = fnv1a(new Uint8Array(w.workEdge.buffer, 0, w.count * 4), h); h = fnv1a(new Uint8Array(w.workLeft.buffer, 0, w.count * 4), h);
-  { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) { a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); if (p.rep) for (const [k, v] of Object.entries(p.rep)) a.push(-2, Number(k), Math.round(v * 100)); } for (const [o, v] of [...w.funds].sort((x, y) => x[0] - y[0])) a.push(-3, o, Math.round(v * 100)); for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) if (p.b || p.bq || p.q) { a.push(-4, n, ...(p.b ?? []), -6, p.bq ? p.bq.s : -1, p.bq ? p.bq.left : 0); for (const k of Object.keys(p.q ?? {}).map(Number).sort((x, y) => x - y)) { a.push(-7, k); for (const j of (p.q as Record<number, { kind: number; left: number }[]>)[k] as { kind: number; left: number }[]) a.push(j.kind, j.left); } } h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
+  { const a: number[] = []; for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) { a.push(n, p.owner, p.first, Math.round(p.integrity * 100), p.occ, p.empty); if (p.cmp || p.cap) a.push(-8, p.cmp ? 1 : 0, p.cap ?? 0); if (p.rep) for (const [k, v] of Object.entries(p.rep)) a.push(-2, Number(k), Math.round(v * 100)); } for (const [o, v] of [...w.funds].sort((x, y) => x[0] - y[0])) a.push(-3, o, Math.round(v * 100)); for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) if (p.b || p.bq || p.q) { a.push(-4, n, ...(p.b ?? []), -6, p.bq ? p.bq.s : -1, p.bq ? p.bq.left : 0); for (const k of Object.keys(p.q ?? {}).map(Number).sort((x, y) => x - y)) { a.push(-7, k); for (const j of (p.q as Record<number, { kind: number; left: number }[]>)[k] as { kind: number; left: number }[]) a.push(j.kind, j.left); } } h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.ladder.size || w.wars.size || w.news.length || w.ledger.length || w.peaceUntil !== OPENING_PEACE) { const a: number[] = [-5, w.peaceUntil, w.news.length, w.ledger.length]; for (const [k, v] of [...w.ladder].sort((x, y) => x[0] - y[0])) a.push(k, v.step, v.since, v.above, Math.round(v.grudge * 1000), v.calm, v.nm, v.ult, v.demand, v.deadline); for (const [k, v] of [...w.wars].sort((x, y) => x[0] - y[0])) a.push(-4, k, v); for (const l of w.ledger) a.push(l.tick, l.by, l.target, l.blocker, l.step); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.parades.length || w.alert.size || w.hollow.size) { const a: number[] = [-5]; for (const p of w.parades) a.push(p.owner, p.node, p.until); for (const [k, v] of [...w.alert].sort((x, y) => x[0] - y[0])) a.push(-6, k, v); for (const [k, v] of [...w.hollow].sort((x, y) => x[0] - y[0])) a.push(-7, k, v); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.aid.size) { const a: number[] = [-4]; for (const [k, v] of [...w.aid].sort((x, y) => x[0] - y[0])) a.push(k, Math.round(v * 100)); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
@@ -394,8 +395,8 @@ function placesView(w: World, me: number): Int32Array {
 function industryView(w: World, me: number): Industry[] {
   const out: Industry[] = [];
   for (const [n, p] of [...w.places].sort((x, y) => x[0] - y[0])) {
-    if (p.owner !== me || !(p.b || p.bq || p.q)) continue;
-    out.push({ node: n, levels: [...(p.b ?? [0, 0, 0, 0, 0, 0, 0])], building: p.bq ? [p.bq.s, (p.bq.left * TICK_SECONDS) / 3600] : null,
+    if (p.owner !== me || !(p.b || p.bq || p.q || p.cmp)) continue;
+    out.push({ node: n, cmp: p.cmp ? 1 : 0, cap: p.cap === me + 1 ? 1 : 0, levels: Array.from({ length: STRUCTURES.length }, (_, k) => p.b?.[k] ?? 0), building: p.bq ? [p.bq.s, (p.bq.left * TICK_SECONDS) / 3600] : null,
       queues: Object.keys(p.q ?? {}).map(Number).sort((a, b) => a - b).map((k) => [k, ((p.q as Record<number, { kind: number; left: number }[]>)[k] as { kind: number; left: number }[]).map((j) => [j.kind, (j.left * TICK_SECONDS) / 3600] as [number, number])] as [number, [number, number][]]) });
   }
   return out;

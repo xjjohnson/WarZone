@@ -37,6 +37,8 @@ TECHS.forEach((t, i) => { for (const k of t.unlocks ?? []) LOCKED.set(k, i); });
 export interface Research { done: number[]; cur: number; got: number }
 /** Research points per game hour: each core city, plus each research lab level (structure index 7). */
 export const CORE_RP = 1.5, LAB_RP = 2, LAB = 7;
+/** National university (production.ts index 17, a literal here to avoid an import cycle): points an hour per level, at the capital only. */
+const UNI_RP = 6;
 
 const fxCache = new WeakMap<Research, Record<string, number>>();
 export function fxOf(w: World, owner: number, key: 'fuel' | 'speed' | 'sight' | 'build' | 'upkeep' | 'tax'): number {
@@ -72,7 +74,7 @@ export function researchRate(w: World, owner: number): number {
   for (const [node, p] of w.places) {
     if (p.owner !== owner || p.occ > 0) continue;
     if (placeTier(nav, node) === CORE) rp += CORE_RP;
-    rp += LAB_RP * (p.b?.[LAB] ?? 0);
+    rp += LAB_RP * (p.b?.[LAB] ?? 0) + UNI_RP * (p.cap === owner + 1 ? (p.b?.[17] ?? 0) : 0);
   }
   return rp;
 }
