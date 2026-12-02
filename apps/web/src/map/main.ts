@@ -1,7 +1,7 @@
 import { isTap, startsPan } from './gesture.js';
 import '../style.css';
 import './map.css';
-import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, decodeCounties, type CountyGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, decodeCounties, countyEdges, countyAtPoint, type CountyGrid, type CountyEdges, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
 import { Inbox, autoSlowTo, clockText, type NoteKind } from './inbox';
 import { newPicker, pickerCard, summary } from './orders';
@@ -217,6 +217,7 @@ function draw(): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   paintBase(dark);
   if (route) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 5; ctx.beginPath(); for (const e of route.edges) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); }
+  if (!snap && showCounties) drawCountyLines();
   drawUnits();
   updateWhere();
   // state names
@@ -355,7 +356,7 @@ function tap(sx: number, sy: number): void {
   }
   if (unitMode) { unitTap(sx, sy, bestN); return; }
   if (!routeMode && snap && playTap(sx, sy, bestN)) return;
-  if (intelMode && !routeMode && bestN < 0 && sg) { selNode = -1; intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
+  if (intelMode && !routeMode && bestN < 0 && sg) { selNode = -1; selCounty = 0; { const c = cgrid && showCounties ? countyAtPoint(cgrid, (sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale) : 0; selCounty = c; intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale), c ? countyCardHtml(c) : ''); dirty = true; } return; }
   if (routeMode && bestN >= 0) {
     if (routeFrom < 0 || route) { routeFrom = bestN; route = null; selNode = -1; showCard(`<h3>Route</h3><span class="k">Now tap the destination.</span>`); }
     else { route = findRoute(g, adj, routeFrom, bestN); selNode = bestN; showRoute(routeFrom, bestN); }
@@ -376,7 +377,7 @@ function tap(sx: number, sy: number): void {
     }
     selEdge = be;
   }
-  if (selNode >= 0) { if (snap && placeTierOf(selNode) >= 0) placeCard(selNode); else showNode(selNode); } else if (selEdge >= 0) showEdge(selEdge); else $('card').hidden = true;
+  if (selNode >= 0) { if (snap && placeTierOf(selNode) >= 0) placeCard(selNode); else showNode(selNode); } else if (selEdge >= 0) showEdge(selEdge); else if (!routeMode && countyTap(sx, sy)) return; else { selCounty = 0; $('card').hidden = true; }
   dirty = true;
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
@@ -460,6 +461,8 @@ $('card').addEventListener('click', (e) => {
   if (lk && snap) { const n = Number(lk.dataset['look']); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; placeCard(n); dirty = true; return; }
   const rl = (e.target as HTMLElement).closest<HTMLElement>('[data-reloc]');
   if (rl) { const n = Number(rl.dataset['reloc']); post({ kind: 'command', command: { type: 'relocate', owner: 0, node: n } }); setTimeout(() => placeCard(n), 500); return; }
+  const cp = (e.target as HTMLElement).closest<HTMLElement>('[data-cplace]');
+  if (cp && snap) { const n = Number(cp.dataset['cplace']); selNode = n; selCounty = 0; placeCard(n); dirty = true; return; }
   const en = (e.target as HTMLElement).closest<HTMLElement>('[data-enter]');
   if (en) { void openCity(Number(en.dataset['enter'])); return; }
   const sb = (e.target as HTMLElement).closest<HTMLElement>('[data-struct]');
@@ -676,6 +679,48 @@ function drawCounties(s: Snapshot): void {
   const img = countyImage(s); if (!img || !cgrid) return;
   ctx.imageSmoothingEnabled = false; ctx.drawImage(img, X(cgrid.x0), Y(cgrid.y1), cgrid.w * cgrid.cell * cam.scale, cgrid.h * cgrid.cell * cam.scale);
 }
+/** County borders: thin and quiet, the selected county outlined in the accent colour. Shown with the Counties button. */
+let cEdges: CountyEdges | null = null, selCounty = 0;
+function drawCountyLines(): void {
+  if (!cgrid) return;
+  const e = (cEdges = cEdges ?? countyEdges(cgrid)), z = zoomF(), dark = css().dark, n = e.a.length;
+  const base = new Path2D(), pick = new Path2D();
+  for (let k = 0; k < n; k++) {
+    const ax = X(e.seg[k * 4] as number), ay = Y(e.seg[k * 4 + 1] as number), bx = X(e.seg[k * 4 + 2] as number), by = Y(e.seg[k * 4 + 3] as number);
+    if ((ax < -20 && bx < -20) || (ax > W + 20 && bx > W + 20) || (ay < -20 && by < -20) || (ay > H + 20 && by > H + 20)) continue;
+    const p = selCounty && (e.a[k] === selCounty || e.b[k] === selCounty) ? pick : base;
+    p.moveTo(ax, ay); p.lineTo(bx, by);
+  }
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = dark ? `rgba(235,235,235,${Math.min(0.34, 0.14 + 0.06 * z)})` : `rgba(30,30,30,${Math.min(0.4, 0.16 + 0.08 * z)})`; ctx.lineWidth = 1; ctx.stroke(base);
+  if (selCounty) { ctx.strokeStyle = dark ? 'rgba(120,190,255,0.95)' : 'rgba(10,90,190,0.95)'; ctx.lineWidth = 2.5; ctx.stroke(pick); }
+  ctx.restore();
+}
+/** Places (towns, cities, ports, airfields, bases) of each county, built once. */
+let cPlaces: Map<number, number[]> | null = null;
+function placesOfCounty(c: number): number[] {
+  if (!cPlaces) { cPlaces = new Map(); for (let n = 0; n < g.header.nodes; n++) { if (placeTierOf(n) < 0) continue; const k = countyAtNode(n); if (k) (cPlaces.get(k) ?? cPlaces.set(k, []).get(k) as number[]).push(n); } }
+  return cPlaces.get(c) ?? [];
+}
+/** The card for a tapped county: name, state, what you hold and what the tint means, its places with their holders, and its mood. */
+function countyCardHtml(c: number): string {
+  if (!cgrid || !snap) return '';
+  let top = -1, topPct = 0, mine = 0, mood = -1;
+  for (let k = 0; k + 4 < snap.counties.length; k += 5) if (snap.counties[k] === c) { top = snap.counties[k + 1] as number; topPct = snap.counties[k + 2] as number; mine = snap.counties[k + 3] as number; mood = snap.counties[k + 4] as number; }
+  const ps = placesOfCounty(c).slice().sort((a, b) => placeTierOf(a) - placeTierOf(b) || (g.nodePop[b] as number) - (g.nodePop[a] as number));
+  let pop = 0; for (const n of ps) pop += g.nodePop[n] as number;
+  const st = cgrid.state[c - 1] as number, holderName = (o: number): string => (o < 0 ? 'Nobody' : o === 0 ? 'You' : 'The enemy');
+  const tint = top < 0 || topPct < 25 ? 'No tint: nobody holds a quarter of it.' : `<span class="sw" style="background:${OWNER_COL[top] ?? '#888'}"></span> Tinted for ${top === 0 ? 'you' : 'the enemy'}, who hold${top === 0 ? '' : 's'} ${topPct} % of it (a light tint is 25 to 50 %, a strong one over 50 %).`;
+  const sees = mine > 50 ? 'you see every unit in it' : mine >= 25 ? 'you see blips of units in it' : 'it shows you nothing by itself';
+  const list = ps.slice(0, 8).map((n) => { const p = placeInfo(snap as Snapshot, n); return `<button class="blow" data-cplace="${n}" title="Open this place">${placeName(n)}</button> <span class="k">${TIER_NAMES[placeTierOf(n)] ?? 'Place'} · ${holderName(p ? p.owner : -1)}</span>`; }).join('<br>') + (ps.length > 8 ? `<br><span class="k">and ${ps.length - 8} more</span>` : '');
+  return `<h3>${cgrid.names[c - 1] ?? 'County'}</h3><table>${row('State', stateName(st))}${row('You hold', `${mine} % of it: ${sees}`)}${top >= 0 && top !== 0 ? row('Biggest holder', `The enemy, ${topPct} %`) : ''}${pop ? row('Population in its places', pop.toLocaleString()) : ''}${mood >= 0 ? row('County mood of you', `${mood} / 100 (average of its towns)`) : ''}</table><span class="k">${tint} Counties are never bought or lost; you hold one by holding its places.</span><h4>Places (${ps.length})</h4>${ps.length ? list : '<span class="k">No towns recorded here yet.</span>'}`;
+}
+/** Shows the county under a screen point (0 = none). Returns whether a card was shown. */
+function countyTap(sx: number, sy: number): boolean {
+  if (!cgrid || !showCounties || !snap) return false;
+  const c = countyAtPoint(cgrid, (sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale); if (!c) return false;
+  selCounty = c; selNode = -1; selEdge = -1; showCard(countyCardHtml(c)); dirty = true; return true;
+}
 /** The county card rows of a place: its name, how much of it you hold, what that shows you, and its mood. */
 function countyRows(n: number): string {
   if (!cgrid || !snap) return '';
@@ -778,7 +823,7 @@ function headingOf(id: number, x: number, y: number, goal?: [number, number]): n
 const ageText = (s: number): string => (s < 90 ? 'now' : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
 function drawUnits(): void {
   if (!snap) return;
-  if (showCounties) drawCounties(snap);
+  if (showCounties) { drawCounties(snap); drawCountyLines(); }
   if (!god) drawFog(snap);
   drawBorders(snap);
   if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
@@ -912,7 +957,7 @@ function intelImage(s: Snapshot): HTMLCanvasElement | null {
   c.putImageData(d, 0, 0); tc.putImageData(td, 0, 0); return intelImg;
 }
 /** The intel card of a state: reputation, what it costs in visibility, and what raises it. */
-function intelCard(st: number): void {
+function intelCard(st: number, pre = ''): void {
   if (!snap || st === NO_STATE) return;
   const name = g.header.states[st] ?? '?', mine = snap.held.includes(st), r = repFor(snap, st), cl = clarity(snap, st);
   const h = hideThreshold(r), slip = h < 1 ? 'Nothing slips by: every unit and group is reported.' : `Groups smaller than ${h.toFixed(1)} slip by unreported (a foot patrol is 1, a truck column 3, an armoured column 5; units within 3 km count together)${h >= 5 ? ', so even a lone armoured column can move unseen' : ', but armour is always reported'}.`;
@@ -920,7 +965,7 @@ function intelCard(st: number): void {
   const what = mine ? `${cl === 2 ? 'Clear.' : cl === 1 ? 'Hazy.' : 'Grey: the locals are hiding what goes on.'} ${slip} ${detail} Your own units and sensors still see normally.`
     : r >= REP_LOCAL_INTEL ? `Not yours, but the locals like you: they report blips of enemy movement. ${slip}` : 'Not yours: you see only what your own units, sensors and spies see. Scout it.';
   const next = mine ? (cl === 2 ? 'Keep it: reputation falls with fighting in its towns and with damage left unrepaired.' : `Raise it to ${cl === 1 ? REP_CLEAR : REP_HAZY} for ${cl === 1 ? 'clear' : 'hazy'} intel.`) : `Locals report blips at ${REP_LOCAL_INTEL} or more.`;
-  showCard(`<h3>${name} intel</h3><table>${row('Held by you', mine ? 'Yes' : 'No')}${row('Locals\u2019 reputation of you', `${r} / 100`)}</table><span class="k">${what} ${next}</span>
+  showCard(pre + `<h3>${name} intel</h3><table>${row('Held by you', mine ? 'Yes' : 'No')}${row('Locals\u2019 reputation of you', `${r} / 100`)}</table><span class="k">${what} ${next}</span>
     <h4>What raises reputation here</h4><ul class="k"><li>Keep fighting out of its towns, and protect civilians</li><li>Garrison its cities and keep supply flowing</li><li>Rebuild damaged places</li><li>Keep taxes moderate</li></ul><span class="k">These levers arrive with cities and the economy; until then the demo buttons set it.</span>`, -1,
     `<button class="blow" data-rep="${st}:-10">Locals -10</button> <button class="blow" data-rep="${st}:10">Locals +10</button>`);
 }

@@ -50,3 +50,30 @@ export function fillCounty(g: CountyGrid, id: number, rings: [number, number][][
     }
   }
 }
+
+/** County borders as straight runs along cell edges: `seg` holds x0, y0, x1, y1 in map metres per run; `a` and `b` are the two counties either side (both above 0). */
+export interface CountyEdges { seg: Float32Array; a: Uint16Array; b: Uint16Array }
+export function countyEdges(g: CountyGrid): CountyEdges {
+  const seg: number[] = [], A: number[] = [], B: number[] = [];
+  const at = (i: number, j: number): number => (i < 0 || j < 0 || i >= g.w || j >= g.h ? 0 : (g.ids[j * g.w + i] as number));
+  const X = (i: number): number => g.x0 + i * g.cell, Y = (j: number): number => g.y1 - j * g.cell;
+  // horizontal runs: the line between row j - 1 and row j
+  for (let j = 1; j < g.h; j++) {
+    let s = -1, pa = 0, pb = 0;
+    for (let i = 0; i <= g.w; i++) {
+      const a = i < g.w ? at(i, j - 1) : 0, b = i < g.w ? at(i, j) : 0, on = a > 0 && b > 0 && a !== b;
+      if (s >= 0 && (!on || a !== pa || b !== pb)) { seg.push(X(s), Y(j), X(i), Y(j)); A.push(pa); B.push(pb); s = -1; }
+      if (on && s < 0) { s = i; pa = a; pb = b; }
+    }
+  }
+  // vertical runs: the line between column i - 1 and column i
+  for (let i = 1; i < g.w; i++) {
+    let s = -1, pa = 0, pb = 0;
+    for (let j = 0; j <= g.h; j++) {
+      const a = j < g.h ? at(i - 1, j) : 0, b = j < g.h ? at(i, j) : 0, on = a > 0 && b > 0 && a !== b;
+      if (s >= 0 && (!on || a !== pa || b !== pb)) { seg.push(X(i), Y(s), X(i), Y(j)); A.push(pa); B.push(pb); s = -1; }
+      if (on && s < 0) { s = j; pa = a; pb = b; }
+    }
+  }
+  return { seg: Float32Array.from(seg), a: Uint16Array.from(A), b: Uint16Array.from(B) };
+}

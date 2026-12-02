@@ -6,9 +6,11 @@ const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8'), html =
 describe('counties wiring', () => {
   it('has the button, the shading call and the card rows', () => {
     expect(html).toContain('id="counties"');
-    expect(main).toContain("if (showCounties) drawCounties(snap)");
+    expect(main).toContain("if (showCounties) { drawCounties(snap); drawCountyLines(); }");
     expect(main).toContain("$('counties').addEventListener('click'");
     expect(main).toContain('countyRows(');
+    expect(main).toContain('drawCountyLines()');
+    expect(main).toContain('countyTap(sx, sy)');
   });
   it('loads the county raster from the pack manifest', () => {
     expect(packs).toContain('m.counties?.file');
