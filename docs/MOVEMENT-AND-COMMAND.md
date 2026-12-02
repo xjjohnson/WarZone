@@ -252,3 +252,9 @@ Not applied in this pull request, because the answers in section 7 change the wo
 1. Add one sentence to the V2 status: "movement intentions, occupation and unrest, divisions, corps and Governor policy and county borders are planned (docs/MOVEMENT-AND-COMMAND.md, chunks 6.4 to 6.9, including the Organise screen)".
 2. In the V2 direction list, add a bullet **Command and occupation (Justin, 2026-12-02)** with: playable unit is the platoon; company and battalion combine; division is an administrative tag; corps is per domain Land, Air, Sea; the player is the Governor setting per-corps policy; the Order button with intentions; occupation with unrest and Required presence; borders follow counties.
 3. When chunks land, move each to the built list with its module names (`intent.ts`, `divisions.ts`, `policy.ts`) as other chunks are.
+
+## 10. Build status (2026-12-02)
+
+Built and merged: 6.4 orders kept during regroup (`formations.ts` pend), 6.6 Order button and intentions (`intent.ts`, Order sheet in `apps/web/src/map/main.ts`), 6.7 occupation and unrest (`places.ts`: Unsettled, Unrest, Required presence, half taxes, uprising returns the place), 6.5b Add to a company on the unit card and the Hub Organise tab (`assign` command), 6.5 divisions by arm (`divisions.ts`), 6.8 Governor policy for readiness, emission and fall-back (`policy.ts`, Hub Policy tab), 6.9 county front line (a two-colour line where neighbouring counties have different biggest holders, `drawFront` in `main.ts`).
+
+Not built yet: the AI leaving a garrison after it captures, research and training pausing while a place is Unsettled, the Leave X behind choice on Occupy and Garrison, rules of engagement, supply priority, occupation policy and default loadout in Governor policy, Bring together at, Swap, Undo and Auto-organise in Organise, a battalion move in Organise (split the battalion first), tree view by corps and division.
