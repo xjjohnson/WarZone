@@ -46,6 +46,7 @@ export const LOADOUTS: Record<number, Loadout[]> = {
     { name: 'Strike', atk: [12, 10, 6, 4], sight: 1, range: 0.85, why: 'Bombs for ground targets; shorter reach.' },
     { name: 'Recon pod', atk: [0, 0, 6, 0], sight: 2, range: 1, why: 'Cameras: sight doubled, little to fight with.' },
     { name: 'Long range', atk: [0, 0, 16, 0], sight: 1, range: 1.5, why: 'Drop tanks: range +50 %, fewer missiles.' },
+    { name: 'Anti-radar', atk: [0, 0, 4, 0], sight: 1, range: 0.9, why: 'Homing missiles that fly at any radar or decoy emitter that is radiating within 40 km. A radar on Silent, or a packed one, cannot be hit.' },
   ],
   [BOMBER]: [
     { name: 'Strike', atk: [30, 26, 0, 8], sight: 1, range: 1, why: 'A heavy load for ground targets.' },
