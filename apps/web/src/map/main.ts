@@ -1,7 +1,7 @@
 import { isTap, startsPan } from './gesture.js';
 import '../style.css';
 import './map.css';
-import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, decodeCounties, type CountyGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
+import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, decodeCounties, countyEdges, countyAtPoint, type CountyGrid, type CountyEdges, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
 import { Inbox, autoSlowTo, clockText, type NoteKind } from './inbox';
 import { newPicker, pickerCard, summary } from './orders';
@@ -217,6 +217,7 @@ function draw(): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   paintBase(dark);
   if (route) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 5; ctx.beginPath(); for (const e of route.edges) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); }
+  if (!snap && showCounties) drawCountyLines();
   drawUnits();
   updateWhere();
   // state names
@@ -343,19 +344,21 @@ function zoomAt(sx: number, sy: number, f: number): void {
 
 // ---------- selection ----------
 function tap(sx: number, sy: number): void {
-  let bestN = -1, bd = 32;
+  let bestN = -1, bd = 44;
   // only what was drawn can be hit: below 4x every place shown last frame, above it also plain junctions (to place units)
+  // priority: a place within a generous reach (44 px) always beats a junction, however close the junction is
   const z = zoomF();
   if (dirty) draw();
   for (const p of drawnPlaces) { const d = Math.hypot(p.x - sx, p.y - sy); if (d < bd) { bd = d; bestN = p.i; } }
-  if (z >= 4) for (let i = 0; i < g.header.nodes; i++) {
+  if (bestN < 0) bd = 28;
+  if (bestN < 0 && z >= 4) for (let i = 0; i < g.header.nodes; i++) {
     if (g.nodeKind[i] !== NODE_KIND.junction) continue;
     const d = Math.hypot(X(g.nodeX[i] as number) - sx, Y(g.nodeY[i] as number) - sy);
     if (d < bd) { bd = d; bestN = i; }
   }
   if (unitMode) { unitTap(sx, sy, bestN); return; }
   if (!routeMode && snap && playTap(sx, sy, bestN)) return;
-  if (intelMode && !routeMode && bestN < 0 && sg) { selNode = -1; intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
+  if (intelMode && !routeMode && bestN < 0 && sg) { selNode = -1; selCounty = 0; { const c = cgrid && showCounties ? countyAtPoint(cgrid, (sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale) : 0; selCounty = c; intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale), c ? countyCardHtml(c) : ''); dirty = true; } return; }
   if (routeMode && bestN >= 0) {
     if (routeFrom < 0 || route) { routeFrom = bestN; route = null; selNode = -1; showCard(`<h3>Route</h3><span class="k">Now tap the destination.</span>`); }
     else { route = findRoute(g, adj, routeFrom, bestN); selNode = bestN; showRoute(routeFrom, bestN); }
@@ -376,7 +379,7 @@ function tap(sx: number, sy: number): void {
     }
     selEdge = be;
   }
-  if (selNode >= 0) { if (snap && placeTierOf(selNode) >= 0) placeCard(selNode); else showNode(selNode); } else if (selEdge >= 0) showEdge(selEdge); else $('card').hidden = true;
+  if (selNode >= 0) { if (snap && placeTierOf(selNode) >= 0) placeCard(selNode); else showNode(selNode); } else if (selEdge >= 0) showEdge(selEdge); else if (!routeMode && countyTap(sx, sy)) return; else { selCounty = 0; $('card').hidden = true; }
   dirty = true;
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
@@ -397,7 +400,7 @@ function showCard(html: string, unit = -1, acts = ''): void {
 $('card').addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'); if (d) moreOpen = d.open; }, 0); return; }
   { const nt = (e.target as HTMLElement).closest<HTMLElement>('[data-note]'); if (nt) { const n = inbox.notes.find((x) => x.id === Number(nt.dataset['note'])); if (n && n.x !== undefined && n.y !== undefined) { cam.cx = n.x; cam.cy = n.y; cam.scale = Math.max(cam.scale, coverScale * 6); clampCam(); dirty = true; } return; } }
-  { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const ids = mates(snap, q).map((j) => snap!.id[j] as number).slice(0, (CAPS[1] as number[])[1]); post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech: 1 } }); toast(`Merging ${ids.length} units into a company.`); } return; } }
+  { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const loose = mates(snap, q).map((j) => snap!.id[j] as number).filter((id) => !smallFormOf(snap!, id)), ch = companyChunks(loose); if (!ch.length) { toast('Nothing loose to merge here: the others already belong to a company. Split one first, or drag a banner onto it.'); return; } for (const units of ch) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech: 1 } }); toast(ch.length > 1 ? `Merging ${loose.length} units into ${ch.length} companies.` : `Merging ${loose.length} units into a company.`); } return; } }
   { const ms = (e.target as HTMLElement).closest<HTMLElement>('[data-msel]'); if (ms) { multiAct(ms.dataset['msel'] as string); return; } }
   const rp = (e.target as HTMLElement).closest<HTMLElement>('[data-rep]');
   if (rp && snap) { const [st, dv] = (rp.dataset['rep'] as string).split(':').map(Number) as [number, number]; post({ kind: 'command', command: { type: 'reputation', nation: 0, state: st, value: Math.max(0, Math.min(100, repFor(snap, st) + dv)) } }); setTimeout(() => intelCard(st), 400); dirty = true; return; }
@@ -421,6 +424,8 @@ $('card').addEventListener('click', (e) => {
     if (rn && snap) { const f = snap.forms.find((x) => x.id === Number(rn.dataset['rename'])); const nm = f ? window.prompt('Name this formation (empty for the automatic name)', f.name || formName(f)) : null; if (f && nm !== null) post({ kind: 'command', command: { type: 'rename', owner: 0, form: f.id, name: nm === formName(f) ? '' : nm } }); return; } }
   const eq = (e.target as HTMLElement).closest<HTMLElement>('[data-equip]');
   if (eq && snap) { equipFor = eq.dataset['equip'] === 'back' ? -1 : selUnit; const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
+  const gt = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
+  if (gt && snap) { const n = Number(gt.dataset['goto']); post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node: n } }); toast(`Heading for ${placeName(n) || 'the place'}. Open Equipment again when it arrives.`); return; }
   const ft = (e.target as HTMLElement).closest<HTMLElement>('[data-fit]');
   if (ft && snap) { const [slot, mod] = (ft.dataset['fit'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'fit', unit: selUnit, slot: slot as number, module: mod as number } }); toast(mod ? `Fitting ${MODULES[mod as number]?.name.toLowerCase()}: ${MODULES[mod as number]?.hours} h. It stays put until done.` : `Removing it: ${REMOVE_HOURS} h, half the price back.`); equipFor = -1; return; }
   const ld = (e.target as HTMLElement).closest<HTMLElement>('[data-load]');
@@ -460,6 +465,8 @@ $('card').addEventListener('click', (e) => {
   if (lk && snap) { const n = Number(lk.dataset['look']); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; placeCard(n); dirty = true; return; }
   const rl = (e.target as HTMLElement).closest<HTMLElement>('[data-reloc]');
   if (rl) { const n = Number(rl.dataset['reloc']); post({ kind: 'command', command: { type: 'relocate', owner: 0, node: n } }); setTimeout(() => placeCard(n), 500); return; }
+  const cp = (e.target as HTMLElement).closest<HTMLElement>('[data-cplace]');
+  if (cp && snap) { const n = Number(cp.dataset['cplace']); selNode = n; selCounty = 0; placeCard(n); dirty = true; return; }
   const en = (e.target as HTMLElement).closest<HTMLElement>('[data-enter]');
   if (en) { void openCity(Number(en.dataset['enter'])); return; }
   const sb = (e.target as HTMLElement).closest<HTMLElement>('[data-struct]');
@@ -660,13 +667,18 @@ const hexRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3),
 /** One pixel per county cell: the colour of the biggest holder, stronger the larger its share (under a quarter stays clear). */
 function countyImage(s: Snapshot): HTMLCanvasElement | null {
   if (!cgrid || !s.counties.length) return null;
-  const key = s.counties.join(',');
+  const key = s.counties.join(',') + '|' + s.held.join(',');
   if (key === cKey && cImg) return cImg;
   cKey = key; cImg = cImg ?? document.createElement('canvas'); cImg.width = cgrid.w; cImg.height = cgrid.h;
   const top = new Map<number, [number, number]>(); for (let k = 0; k + 4 < s.counties.length; k += 5) top.set(s.counties[k] as number, [s.counties[k + 1] as number, s.counties[k + 2] as number]);
   const c = cImg.getContext('2d') as CanvasRenderingContext2D, d = c.createImageData(cgrid.w, cgrid.h);
   for (let j = 0; j < cgrid.h; j++) for (let i = 0; i < cgrid.w; i++) {
-    const t = top.get(cgrid.ids[j * cgrid.w + i] as number); if (!t || t[1] < 25) continue;
+    const cid = cgrid.ids[j * cgrid.w + i] as number, t = top.get(cid), p0 = (j * cgrid.w + i) * 4;
+    if (!t || t[1] < 25) {
+      // a county inside a state you hold, where you own too little of it to count: a faint wash of your colour so the state still reads as yours
+      if (cid && s.held.includes(cgrid.state[cid - 1] as number)) { const [r0, g0, b0] = hexRgb(OWNER_COL[0] ?? '#3b82f6'); d.data[p0] = r0; d.data[p0 + 1] = g0; d.data[p0 + 2] = b0; d.data[p0 + 3] = 14; }
+      continue;
+    }
     const [r, gg, b] = hexRgb(OWNER_COL[t[0]] ?? '#888888'), p = (j * cgrid.w + i) * 4;
     d.data[p] = r; d.data[p + 1] = gg; d.data[p + 2] = b; d.data[p + 3] = t[1] > 50 ? 70 + Math.round((t[1] - 50) * 0.8) : 38;
   }
@@ -676,6 +688,48 @@ function drawCounties(s: Snapshot): void {
   const img = countyImage(s); if (!img || !cgrid) return;
   ctx.imageSmoothingEnabled = false; ctx.drawImage(img, X(cgrid.x0), Y(cgrid.y1), cgrid.w * cgrid.cell * cam.scale, cgrid.h * cgrid.cell * cam.scale);
 }
+/** County borders: thin and quiet, the selected county outlined in the accent colour. Shown with the Counties button. */
+let cEdges: CountyEdges | null = null, selCounty = 0;
+function drawCountyLines(): void {
+  if (!cgrid) return;
+  const e = (cEdges = cEdges ?? countyEdges(cgrid)), z = zoomF(), dark = css().dark, n = e.a.length;
+  const base = new Path2D(), pick = new Path2D();
+  for (let k = 0; k < n; k++) {
+    const ax = X(e.seg[k * 4] as number), ay = Y(e.seg[k * 4 + 1] as number), bx = X(e.seg[k * 4 + 2] as number), by = Y(e.seg[k * 4 + 3] as number);
+    if ((ax < -20 && bx < -20) || (ax > W + 20 && bx > W + 20) || (ay < -20 && by < -20) || (ay > H + 20 && by > H + 20)) continue;
+    const p = selCounty && (e.a[k] === selCounty || e.b[k] === selCounty) ? pick : base;
+    p.moveTo(ax, ay); p.lineTo(bx, by);
+  }
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = dark ? `rgba(235,235,235,${Math.min(0.34, 0.14 + 0.06 * z)})` : `rgba(30,30,30,${Math.min(0.4, 0.16 + 0.08 * z)})`; ctx.lineWidth = 1; ctx.stroke(base);
+  if (selCounty) { ctx.strokeStyle = dark ? 'rgba(120,190,255,0.95)' : 'rgba(10,90,190,0.95)'; ctx.lineWidth = 2.5; ctx.stroke(pick); }
+  ctx.restore();
+}
+/** Places (towns, cities, ports, airfields, bases) of each county, built once. */
+let cPlaces: Map<number, number[]> | null = null;
+function placesOfCounty(c: number): number[] {
+  if (!cPlaces) { cPlaces = new Map(); for (let n = 0; n < g.header.nodes; n++) { if (placeTierOf(n) < 0) continue; const k = countyAtNode(n); if (k) (cPlaces.get(k) ?? cPlaces.set(k, []).get(k) as number[]).push(n); } }
+  return cPlaces.get(c) ?? [];
+}
+/** The card for a tapped county: name, state, what you hold and what the tint means, its places with their holders, and its mood. */
+function countyCardHtml(c: number): string {
+  if (!cgrid || !snap) return '';
+  let top = -1, topPct = 0, mine = 0, mood = -1;
+  for (let k = 0; k + 4 < snap.counties.length; k += 5) if (snap.counties[k] === c) { top = snap.counties[k + 1] as number; topPct = snap.counties[k + 2] as number; mine = snap.counties[k + 3] as number; mood = snap.counties[k + 4] as number; }
+  const ps = placesOfCounty(c).slice().sort((a, b) => placeTierOf(a) - placeTierOf(b) || (g.nodePop[b] as number) - (g.nodePop[a] as number));
+  let pop = 0; for (const n of ps) pop += g.nodePop[n] as number;
+  const st = cgrid.state[c - 1] as number, holderName = (o: number): string => (o < 0 ? 'Nobody' : o === 0 ? 'You' : 'The enemy');
+  const tint = top < 0 || topPct < 25 ? 'No tint: nobody holds a quarter of it.' : `<span class="sw" style="background:${OWNER_COL[top] ?? '#888'}"></span> Tinted for ${top === 0 ? 'you' : 'the enemy'}, who hold${top === 0 ? '' : 's'} ${topPct} % of it (a light tint is 25 to 50 %, a strong one over 50 %).`;
+  const sees = mine > 50 ? 'you see every unit in it' : mine >= 25 ? 'you see blips of units in it' : 'it shows you nothing by itself';
+  const list = ps.slice(0, 8).map((n) => { const p = placeInfo(snap as Snapshot, n); return `<button class="blow" data-cplace="${n}" title="Open this place">${placeName(n)}</button> <span class="k">${TIER_NAMES[placeTierOf(n)] ?? 'Place'} · ${holderName(p ? p.owner : -1)}</span>`; }).join('<br>') + (ps.length > 8 ? `<br><span class="k">and ${ps.length - 8} more</span>` : '');
+  return `<h3>${cgrid.names[c - 1] ?? 'County'}</h3><table>${row('State', stateName(st))}${row('You hold', `${mine} % of it: ${sees}`)}${top >= 0 && top !== 0 ? row('Biggest holder', `The enemy, ${topPct} %`) : ''}${pop ? row('Population in its places', pop.toLocaleString()) : ''}${mood >= 0 ? row('County mood of you', `${mood} / 100 (average of its towns)`) : ''}</table><span class="k">${tint} Counties are never bought or lost; you hold one by holding its places.</span><h4>Places (${ps.length})</h4>${ps.length ? list : '<span class="k">No towns recorded here yet.</span>'}`;
+}
+/** Shows the county under a screen point (0 = none). Returns whether a card was shown. */
+function countyTap(sx: number, sy: number): boolean {
+  if (!cgrid || !showCounties || !snap) return false;
+  const c = countyAtPoint(cgrid, (sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale); if (!c) return false;
+  selCounty = c; selNode = -1; selEdge = -1; showCard(countyCardHtml(c)); dirty = true; return true;
+}
 /** The county card rows of a place: its name, how much of it you hold, what that shows you, and its mood. */
 function countyRows(n: number): string {
   if (!cgrid || !snap) return '';
@@ -683,7 +737,7 @@ function countyRows(n: number): string {
   let mine = 0, mood = -1, top = -1, topPct = 0;
   for (let k = 0; k + 4 < snap.counties.length; k += 5) if (snap.counties[k] === c) { top = snap.counties[k + 1] as number; topPct = snap.counties[k + 2] as number; mine = snap.counties[k + 3] as number; mood = snap.counties[k + 4] as number; }
   const sees = mine > 50 ? 'you see every unit in it' : mine >= 25 ? 'you see blips of units in it' : 'it shows you nothing';
-  return row('County', cgrid.names[c - 1] ?? '?') + row('You hold', `${mine} % of it: ${sees}`) + (top >= 0 && top !== 0 ? row('Biggest holder', `${top === 0 ? 'You' : 'The enemy'}, ${topPct} %`) : '') + (mood >= 0 ? row('County mood of you', `${mood} / 100 (average of its towns)`) : '');
+  return row('County', cgrid.names[c - 1] ?? '?') + row('You hold', `${mine} % of it: ${sees}`) + (top >= 0 && top !== 0 ? row('Biggest holder', `${top === 0 ? 'You' : 'The enemy'}, ${topPct} %`) : '') + (mood >= 0 ? row('County mood of you', `${mood} / 100 (average of the towns here; it sets how locals treat you)`) : '');
 }
 function countyAtNode(n: number): number {
   if (!cgrid) return 0;
@@ -778,7 +832,7 @@ function headingOf(id: number, x: number, y: number, goal?: [number, number]): n
 const ageText = (s: number): string => (s < 90 ? 'now' : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
 function drawUnits(): void {
   if (!snap) return;
-  if (showCounties) drawCounties(snap);
+  if (showCounties) { drawCounties(snap); drawCountyLines(); }
   if (!god) drawFog(snap);
   drawBorders(snap);
   if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
@@ -912,7 +966,7 @@ function intelImage(s: Snapshot): HTMLCanvasElement | null {
   c.putImageData(d, 0, 0); tc.putImageData(td, 0, 0); return intelImg;
 }
 /** The intel card of a state: reputation, what it costs in visibility, and what raises it. */
-function intelCard(st: number): void {
+function intelCard(st: number, pre = ''): void {
   if (!snap || st === NO_STATE) return;
   const name = g.header.states[st] ?? '?', mine = snap.held.includes(st), r = repFor(snap, st), cl = clarity(snap, st);
   const h = hideThreshold(r), slip = h < 1 ? 'Nothing slips by: every unit and group is reported.' : `Groups smaller than ${h.toFixed(1)} slip by unreported (a foot patrol is 1, a truck column 3, an armoured column 5; units within 3 km count together)${h >= 5 ? ', so even a lone armoured column can move unseen' : ', but armour is always reported'}.`;
@@ -920,7 +974,7 @@ function intelCard(st: number): void {
   const what = mine ? `${cl === 2 ? 'Clear.' : cl === 1 ? 'Hazy.' : 'Grey: the locals are hiding what goes on.'} ${slip} ${detail} Your own units and sensors still see normally.`
     : r >= REP_LOCAL_INTEL ? `Not yours, but the locals like you: they report blips of enemy movement. ${slip}` : 'Not yours: you see only what your own units, sensors and spies see. Scout it.';
   const next = mine ? (cl === 2 ? 'Keep it: reputation falls with fighting in its towns and with damage left unrepaired.' : `Raise it to ${cl === 1 ? REP_CLEAR : REP_HAZY} for ${cl === 1 ? 'clear' : 'hazy'} intel.`) : `Locals report blips at ${REP_LOCAL_INTEL} or more.`;
-  showCard(`<h3>${name} intel</h3><table>${row('Held by you', mine ? 'Yes' : 'No')}${row('Locals\u2019 reputation of you', `${r} / 100`)}</table><span class="k">${what} ${next}</span>
+  showCard(pre + `<h3>${name} intel</h3><table>${row('Held by you', mine ? 'Yes' : 'No')}${row('Locals\u2019 reputation of you', `${r} / 100`)}</table><span class="k">${what} ${next}</span>
     <h4>What raises reputation here</h4><ul class="k"><li>Keep fighting out of its towns, and protect civilians</li><li>Garrison its cities and keep supply flowing</li><li>Rebuild damaged places</li><li>Keep taxes moderate</li></ul><span class="k">These levers arrive with cities and the economy; until then the demo buttons set it.</span>`, -1,
     `<button class="blow" data-rep="${st}:-10">Locals -10</button> <button class="blow" data-rep="${st}:10">Locals +10</button>`);
 }
@@ -970,7 +1024,8 @@ function placeCard(n: number): void {
   const name = placeName(n), owner = p ? p.owner : -1, myRep = p ? p.myRep : repFor(snap, st);
   const price = priceOf(t, pop, p ? p.integrity : 100, myRep);
   const why = saleWhy({ tier: t, owner, buyer: 0, buyerRep: myRep, holderRep: p ? p.holderRep : 100, funds: snap.funds, price, occ: p ? p.occ : 0 });
-  const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? 'You' : 'The enemy';
+  const sh = snap.holders.find((h) => h[0] === st), outpost = owner === 0 && sh !== undefined && sh[1] !== 0;
+  const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? (outpost ? `You (an outpost: the rest of ${g.header.states[st] as string} is held by the enemy)` : 'You') : 'The enemy';
   const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + countyRows(n) + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
     + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '')
     + row('Locals’ view of you', `${myRep} / 100`) + (p && owner !== 0 ? row('Their view of the holder', `${p.holderRep} / 100`) : '')
@@ -1140,6 +1195,17 @@ function fitSite(s: Snapshot, i: number): number {
   }
   return -1;
 }
+/** The nearest place of the right tier your nation holds, by straight line, to offer as a destination when a unit is too far to refit. */
+function nearestFitSite(s: Snapshot, i: number): number {
+  const x = s.pos[i * 2] as number, y = s.pos[i * 2 + 1] as number, o = s.owner[i] as number, ship = isShip(s.kind[i] as number);
+  let best = -1, bd = Infinity;
+  for (let k = 0; k + 5 < s.places.length; k += 6) {
+    const n = s.places[k] as number; if (s.places[k + 1] !== o) continue;
+    const t = placeTierOf(n); if (ship ? t !== PORT : t !== CORE && t !== MID && t !== BASE) continue;
+    const d = Math.hypot((g.nodeX[n] as number) - x, (g.nodeY[n] as number) - y); if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
 function atAirfield(s: Snapshot, i: number): boolean {
   const x = s.pos[i * 2] as number, y = s.pos[i * 2 + 1] as number;
   for (let n = 0; n < g.nodeKind.length; n++) if (g.nodeKind[n] === NODE_KIND.airfield && Math.abs((g.nodeX[n] as number) - x) <= AIRFIELD_M && Math.hypot((g.nodeX[n] as number) - x, (g.nodeY[n] as number) - y) <= AIRFIELD_M) return true;
@@ -1163,9 +1229,11 @@ function equipCard(i: number): void {
   const rows = fitted.map((id, q) => row(`Slot ${q + 1}`, id ? `${MODULES[id]?.name}, $${MODULES[id]?.upkeep}M a day` : 'Empty')).join('') + avail.map(({ m }) => row(m.name, `$${m.cost}M, ${m.hours} h, $${m.upkeep}M a day`)).join('');
   const whys = [...fitted.filter(Boolean).map((id) => `<b>${MODULES[id]?.name}</b> (fitted): ${MODULES[id]?.why}`), ...avail.map(({ m }) => `<b>${m.name}</b>: ${m.why}`)].join(' ');
   const can = !busy && site >= 0;
-  const acts = fitted.map((id, q) => (id ? ` <button class="blow" data-fit="${q}:0"${can ? '' : ' disabled'}>Remove ${MODULES[id]?.name} (+$${(MODULES[id]?.cost ?? 0) * REMOVE_REFUND}M)</button>` : '')).join('') +
+  const near = !busy && site < 0 ? nearestFitSite(s, i) : -1;
+  const lead = busy ? '' : site < 0 ? `<b>Cannot fit here.</b> ${isShip(k) ? 'Ships' : 'Units'} must be within ${FIT_M / 1000} km of a ${isShip(k) ? 'port' : 'city or military base'} you hold.${near >= 0 ? ` The nearest is ${placeName(near) || 'a place of yours'}, ${(Math.hypot((g.nodeX[near] as number) - (s.pos[i * 2] as number), (g.nodeY[near] as number) - (s.pos[i * 2 + 1] as number)) / 1000).toFixed(0)} km away.` : ' You hold none yet.'} ` : free < 0 ? '<b>Every slot is full.</b> Remove a module first. ' : '';
+  const acts = (near >= 0 && isGround(k) ? `<button class="blow" data-goto="${near}">Send to ${placeName(near) || 'the nearest place'} to fit</button> ` : '') + fitted.map((id, q) => (id ? ` <button class="blow" data-fit="${q}:0"${can ? '' : ' disabled'}>Remove ${MODULES[id]?.name} (+$${(MODULES[id]?.cost ?? 0) * REMOVE_REFUND}M)</button>` : '')).join('') +
     avail.map(({ m, id }) => ` <button class="blow" data-fit="${free}:${id}"${can && free >= 0 && funds >= m.cost ? '' : ' disabled'}>Fit ${m.name}</button>`).join('') + ' <button class="blow" data-equip="back">Back</button>';
-  showCard(`<h3>${name}: equipment</h3><table>${rows}${row('Treasury', `$${Math.round(funds).toLocaleString()}M`)}</table><span class="k">${n} slot${n > 1 ? 's' : ''}. ${where}${free < 0 ? ' Every slot is full: remove a module first.' : ''} ${whys}</span>`, s.id[i] as number, acts);
+  showCard(`<h3>${name}: equipment</h3><table>${rows}${row('Treasury', `$${Math.round(funds).toLocaleString()}M`)}</table><span class="k">${lead}${n} slot${n > 1 ? 's' : ''}. ${where}${free < 0 ? ' Every slot is full: remove a module first.' : ''} ${whys}</span>`, s.id[i] as number, acts);
 }
 
 // ---------- disabled systems (design 9.1) ----------
@@ -1333,6 +1401,13 @@ const smallFormOf = (s: Snapshot, id: number): Form | undefined => { let best: F
 const topFormOf = (s: Snapshot, id: number): Form | undefined => { let f = smallFormOf(s, id); while (f && f.parent) f = s.forms.find((x) => x.id === f?.parent); return f; };
 const formName = (f: Form): string => f.name || `${ordinal(f.ord)} ${ECH_NAMES[f.ech]}, ${placeName(f.at)}`;
 const groupPick = new Set<number>();
+/** Split loose units into companies of 2 to 4 (balanced), so eight units make two companies of four and five make three and two. */
+function companyChunks(ids: number[]): number[][] {
+  const max = (CAPS[1] as number[])[1] as number, n = ids.length; if (n < 2) return [];
+  const k = Math.ceil(n / max), out: number[][] = []; let at = 0;
+  for (let c = 0; c < k; c++) { const take = Math.floor(n / k) + (c < n % k ? 1 : 0); out.push(ids.slice(at, at + take)); at += take; }
+  return out;
+}
 /** Own ground units standing still at the same place as unit i. */
 function mates(s: Snapshot, i: number): number[] {
   const n = s.node[i] as number, out: number[] = [];
@@ -1400,11 +1475,12 @@ function dragMerge(a: number, b: number): void {
   const tn = s.node[ib] as number; post({ kind: 'command', command: { type: 'moveTo', unit: a, node: tn } }); gather = { ids: [a, b], ech: 1, node: tn }; toast(`${c.why} It heads to ${placeName(tn) || 'the other unit'} and merges on arrival.`);
 }
 /** Why the picked units cannot be grouped right now, in plain words (null when they can; a spread-out group is handled by gathering first). */
-function groupCheck(s: Snapshot, ids: number[], ech: number): { why: string | null; apart: boolean } {
+function groupCheck(s: Snapshot, ids: number[], ech: number, many = false): { why: string | null; apart: boolean } {
   const idx = ids.map((id) => s.id.indexOf(id)).filter((i) => i >= 0), caps = CAPS[ech] as number[];
   if (idx.some((i) => !isGround(s.kind[i] as number))) return { why: 'Only ground units form companies and battalions: pick foot, armour and trucks.', apart: false };
   if (ech === 1 && idx.length < (caps[0] as number)) return { why: `A company needs at least ${caps[0]} units; ${idx.length} picked.`, apart: false };
-  if (ech === 1 && idx.length > (caps[1] as number)) return { why: `A company takes at most ${caps[1]} units; ${idx.length} picked.`, apart: false };
+  if (ech === 1 && idx.some((i) => smallFormOf(s, s.id[i] as number))) return { why: 'Some of them already belong to a company. Split it first, or drag a banner onto it to add a unit.', apart: false };
+  if (ech === 1 && !many && idx.length > (caps[1] as number)) return { why: `A company takes at most ${caps[1]} units; ${idx.length} picked.`, apart: false };
   if (idx.some((i) => s.state[i] === 1)) return { why: 'Some of them are still on the move. Stop them, or wait until they arrive.', apart: false };
   const nodes = new Set(idx.map((i) => s.node[i] as number));
   if (nodes.size > 1 || nodes.has(-1)) { const a = idx[0] as number; let far = 0; for (const i of idx) far = Math.max(far, Math.hypot((s.pos[i * 2] as number) - (s.pos[a * 2] as number), (s.pos[i * 2 + 1] as number) - (s.pos[a * 2 + 1] as number))); return { why: `Not at the same place: up to ${(far / 1000).toFixed(1)} km apart.`, apart: true }; }
@@ -1413,8 +1489,9 @@ function groupCheck(s: Snapshot, ids: number[], ech: number): { why: string | nu
 /** Merge the selection: group at once if they share a spot, else send them to the primary unit's place and group on arrival. */
 function mergeSelection(ech: number): void {
   const s = snap as Snapshot, ids = pickedIds().filter((id) => { const q = s.id.indexOf(id); return q >= 0 && isGround(s.kind[q] as number); });
-  const c = groupCheck(s, ids, ech);
-  if (!c.why) { post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech } }); toast(`Merging ${ids.length} units into a ${ech === 1 ? 'company' : 'battalion'}.`); return; }
+  const many = ech === 1 && ids.length > ((CAPS[1] as number[])[1] as number);
+  const c = groupCheck(s, ids, ech, many);
+  if (!c.why) { if (many) { const ch = companyChunks(ids); for (const units of ch) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech } }); toast(`Merging ${ids.length} units into ${ch.length} companies.`); } else { post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech } }); toast(`Merging ${ids.length} units into a ${ech === 1 ? 'company' : 'battalion'}.`); } return; }
   if (!c.apart) { toast(c.why); return; }
   const pq = s.id.indexOf(selUnit), target = pq >= 0 && (s.node[pq] as number) >= 0 ? (s.node[pq] as number) : (s.node[s.id.indexOf(ids[0] as number)] as number);
   if (target < 0) { toast('Wait until the primary unit stands on a junction, then try again.'); return; }
@@ -1427,7 +1504,7 @@ function gatherTick(s: Snapshot): void {
   const gt = gather; if (!gt) return;
   const idx = gt.ids.map((id) => s.id.indexOf(id));
   if (idx.some((i) => i < 0 || s.owner[i] !== 0)) { gather = null; return; }
-  if (idx.every((i) => s.node[i] === gt.node && s.state[i] === 0)) { gather = null; post({ kind: 'command', command: { type: 'group', owner: 0, units: gt.ids, ech: gt.ech } }); toast(`Gathered: ${gt.ids.length} units merge into a ${gt.ech === 1 ? 'company' : 'battalion'}.`); }
+  if (idx.every((i) => s.node[i] === gt.node && s.state[i] === 0)) { gather = null; const parts = gt.ech === 1 ? companyChunks(gt.ids) : [gt.ids]; for (const units of parts) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech: gt.ech } }); toast(`Gathered: ${gt.ids.length} units merge into ${gt.ech === 1 ? (parts.length > 1 ? parts.length + ' companies' : 'a company') : 'a battalion'}.`); }
 }
 /** One order for the whole selection: each unit goes by its own kind (road, sail or fly). */
 function multiOrder(node: number): void {

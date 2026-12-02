@@ -7,6 +7,7 @@ import { toMerc, fromMerc, type Pt, type Poly } from './geo.ts';
 import { downsample, type Dem } from './terrain.ts';
 import { oceanGrid } from './sea.ts';
 import { countyGrid } from './counties.ts';
+import { countySeats } from './seats.ts';
 import { encodeCounties, encodeSea, encodeHorizon, rayHorizonBands, encodeAngle, HORIZON_AZ, HORIZON_BANDS } from '@frontline/data';
 import type { Region } from './region.ts';
 
@@ -14,7 +15,7 @@ export interface Line { pts: Pt[]; tag: ({ kind: number; name: string } | null)[
 export interface Site { p: Pt; kind: number; name: string; pop: number; flag: number; state: number }
 export interface NamedPass { p: Pt; name: string }
 export interface AssembleInput {
-  region: Region; dem: Dem; lines: Line[]; sites: Site[]; namedPasses?: NamedPass[];
+  region: Region; dem: Dem; lines: Line[]; sites: Site[]; /** small places that can stand in as a county's seat */ minorSites?: Site[]; namedPasses?: NamedPass[];
   out: string; source: string; extract: string; attribution: string;
   /** vertex merge distance in metres (400 for generalised data, 2 for OSM where shared nodes are exact) */
   quant: number;
@@ -160,6 +161,13 @@ const lineV: number[][] = lines.map((ln) => {
   return ids;
 });
 
+// every county gets at least one town (seats.ts): add a seat to each county that has none
+const cg = await countyGrid(STATES, [mx0, my0, mx1, my1], [Math.round((mx0 + mx1) / 2), Math.round((my0 + my1) / 2)]);
+{
+  const { added, report } = countySeats(sites, inp.minorSites ?? [], cg, [Math.round((mx0 + mx1) / 2), Math.round((my0 + my1) / 2)]);
+  sites.push(...added);
+  console.log(`county seats: ${report.empty} counties had no city or town; ${report.fromOsm} got a small OSM place, ${report.synthetic} a seat at their middle`);
+}
 console.log(`sites ${sites.length}`);
 const vGrid = new Map<string, number[]>();
 verts.forEach((v, i) => { const k = Math.floor(v.p[0] / CELL) + ',' + Math.floor(v.p[1] / CELL); const a = vGrid.get(k) ?? []; a.push(i); vGrid.set(k, a); });
@@ -314,7 +322,6 @@ console.log(`terrain ${t.w}x${t.h} ${(tb.length / 1024).toFixed(0)} KB`);
 }
 // county raster (counties as a mood and vision layer, design 16.7)
 {
-  const cg = await countyGrid(STATES, [mx0, my0, mx1, my1], [ox, oy]);
   const cb = gzipSync(encodeCounties(cg), { level: 9 });
   writeFileSync(OUT + 'counties.bin.gz', cb);
   console.log(`county grid ${cg.w}x${cg.h}, ${cg.names.length} counties ${(cb.length / 1024).toFixed(0)} KB`);

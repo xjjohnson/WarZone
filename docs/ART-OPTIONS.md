@@ -14,3 +14,6 @@ Required style (decided): slightly stylised modern military, readable on a phone
 **Recommendation:** start with B plus A for the first playable (clear, readable, no licence worries), render everything through one pipeline so the style is consistent, and keep the manifest so Option C can replace pieces later (capital and hero structures first) if you want a distinctive look. Do not use D for shipped art.
 
 **Decision needed from you, not urgent:** which of A and B you want as the base look, and whether a commissioned set is something you want to budget for before beta.
+
+
+**Decided (Justin, 2026-12-02):** base look is the low-poly 3D render (style options mockups in the project files, `design/art-options/`, option B), built from procedural models through one render pipeline (options A and B of the table above). A commissioned set remains optional later for hero pieces. See DESIGN-V2 decision 46.
