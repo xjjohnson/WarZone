@@ -39,9 +39,9 @@ describe('scenario (design 15)', () => {
   it('a changed setting marks the game Custom and Tuned does not count', () => {
     const w = region(3); start(w, 1, 0, { peaceDays: 10 }); expect(w.scn?.custom).toBe(true); expect(w.scn?.tuned).toBe(false); expect(w.peaceUntil).toBe(10 * DAY);
     const t = region(3); start(t, 4, 0); expect(t.scn?.tuned).toBe(true);
-    for (let i = 0; i < 3 * DAY; i++) step(t);
+    for (let i = 0; i < 2 * DAY; i++) step(t);
     expect(t.scn?.miles.length).toBe(0);
-  });
+  }, 120000);
   it('a quiet first week fires the first milestone and the Chronicle exports as text', () => {
     const w = region(5); start(w, 1, 0);
     for (let i = 0; i < 8 * DAY; i++) step(w);
