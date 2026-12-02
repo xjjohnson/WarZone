@@ -44,7 +44,7 @@ export const STRUCTURES: Structure[] = [
   { name: 'Strategic command', cost: 120, hours: 16, produces: false, national: true, soon: true, why: 'National headquarters, capital only: widens command range for the whole nation (arrives with the base view).' },
   { name: 'National university', cost: 100, hours: 14, produces: false, national: true, why: 'Capital only: adds 6 research points an hour per level.' },
   { name: 'Embassy', cost: 80, hours: 12, produces: false, national: true, soon: true, why: 'Capital only: a standing diplomatic office (its effect on diplomacy arrives in a later update).' },
-  { name: 'Intelligence agency', cost: 90, hours: 12, produces: false, national: true, soon: true, why: 'Capital only: runs the nation’s spies (its effect on agents arrives in a later update).' },
+  { name: 'Intelligence agency', cost: 90, hours: 12, produces: false, national: true, why: 'Capital only: the counter-spy service. Each level adds 20 Counterintel against enemy agents and 10 Cover to your own agents abroad.' },
   { name: 'Strategic silo', cost: 200, hours: 24, produces: false, national: true, multi: true, soon: true, why: 'Capital only: a hardened missile silo. Strategic weapons arrive in a later update.' },
   { name: 'Oil well', cost: 30, hours: 6, produces: false, multi: true, why: 'Pumps $1.2M an hour into its own store (up to $30M); tap the well in the compound, or Collect all, to bank it. Taxes stay automatic.' },
 ];
@@ -63,7 +63,7 @@ const HOSTS: Record<number, number[]> = {
 export const MAX_LEVEL: Record<number, number> = { [CORE]: 3, [MID]: 2, [SMALL]: 1, [AIRFIELD]: 3, [PORT]: 3, [BASE]: 2 };
 /** Per-tier caps that differ from MAX_LEVEL: for a multi structure the number of instances a place holds. */
 const CAPS: Record<number, Record<number, number>> = {
-  [CORE]: { [TOWER]: 6, [BUNKER]: 4, [AASITE]: 4, [RADARPOST]: 3, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [SILO]: 2, [OILWELL]: 3, [STRATCOM]: 1, [UNIVERSITY]: 3, [EMBASSY]: 1, [INTELAGENCY]: 1, [COMMAND]: 5 },
+  [CORE]: { [TOWER]: 6, [BUNKER]: 4, [AASITE]: 4, [RADARPOST]: 3, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [SILO]: 2, [OILWELL]: 3, [STRATCOM]: 1, [UNIVERSITY]: 3, [EMBASSY]: 1, [INTELAGENCY]: 3, [COMMAND]: 5 },
   [MID]: { [OILWELL]: 2, [TOWER]: 4, [BUNKER]: 3, [AASITE]: 3, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [COMMAND]: 3 },
   [SMALL]: { [TOWER]: 2, [RADARPOST]: 1, [DEPOT]: 1 },
   [AIRFIELD]: { [AASITE]: 4, [TOWER]: 2, [RADARPOST]: 2, [DEPOT]: 1 },

@@ -8,7 +8,7 @@ import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
 import { promote, claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
 import { takeCommand, orderSquad, setPosts, commitReserve, relocate, relocateWhy, assaultsView, garrisonOf, garrisonMax } from './assault.js';
-import { spiesTick, type Agent, type Incident } from './spies.js';
+import { RECRUIT_COST_M, spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
 import { NORMAL, LINK_NOW, sightOf, type Pending } from './comms.js';
@@ -295,7 +295,8 @@ export function step(w: World): void {
       w.x[i] = w.tx[i] = sx; w.y[i] = w.ty[i] = sy; w.owner[i] = c.owner; w.kind[i] = c.kind ?? 0; if (w.kind[i] === MISSILE) w.str[i] = MISSILE_STRENGTH; if (w.kind[i] === 0) w.cargo[i] = CARGO_MAX;
     } else if (c.type === 'claim' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && !w.places.has(c.node)) {
       w.places.set(c.node, { owner: c.owner, first: c.owner, integrity: 100, occ: 0, empty: 0 });
-    } else if (c.type === 'agent' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && c.owner !== c.target) {
+    } else if (c.type === 'agent' && w.nav && c.node >= 0 && c.node < w.nav.nodeX.length && c.owner !== c.target && (w.funds.get(c.owner) ?? 0) >= RECRUIT_COST_M) {
+      w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) - RECRUIT_COST_M);
       w.agents.push({ id: w.nextAgent++, owner: c.owner, target: c.target, node: c.node, mode: c.mode, cover: Math.max(0, Math.min(100, c.cover)) });
     } else if (c.type === 'recall') {
       w.agents = w.agents.filter((a) => a.id !== c.agent);
