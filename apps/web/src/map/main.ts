@@ -109,6 +109,11 @@ const homeSet = new Set<number>();
 /** Full state name for a state index (the pack lists postal codes). */
 const stateName = (i: number): string => overlay.states.find((x) => x.postal === g.header.states[i])?.name ?? g.header.states[i] ?? '?';
 let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, kindSel = 1, selUnit = -1, simRatio = 60, sideSel = 0, god = false, showSupply = false;
+/** Units picked besides `selUnit` (the primary): a drag box, Select all, or Add mode. Empty for a single unit. */
+const selSet = new Set<number>();
+/** Units sent to meet at one place, merged into a formation when they all stand there. */
+let gather: { ids: number[]; ech: number; node: number } | null = null;
+let addMode = false, boxFrom: [number, number] | null = null, boxTo: [number, number] | null = null, boxTimer = 0;
 let supplyKey = '', supplyEdges: number[] = [];
 /** Intel mode, and who holds each place (design 6.0c), drawn as rings in Intel mode. */
 let intelMode = false, placeOwner = new Map<number, number>();
@@ -284,7 +289,9 @@ function markerAt(sx: number, sy: number, not = -1): number {
   return hit;
 }
 canvas.addEventListener('pointerdown', (e) => { try { canvas.setPointerCapture(e.pointerId); } catch { /* a pointer that already ended */ } pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) {
-    panning = false; downAt = performance.now(); downX = e.clientX; downY = e.clientY; held = false; dragFrom = -1; dragPos = null; clearTimeout(holdTimer);
+    panning = false; downAt = performance.now(); downX = e.clientX; downY = e.clientY; held = false; dragFrom = -1; dragPos = null; clearTimeout(holdTimer); clearTimeout(boxTimer); boxFrom = boxTo = null;
+    // press and hold on empty ground, then drag: a selection box (a quick drag still pans)
+    if (snap && markerAt(e.clientX, e.clientY) < 0 && !routeMode && !unitMode) boxTimer = window.setTimeout(() => { if (pts.size === 1 && !panning) { boxFrom = [downX, downY]; boxTo = [downX, downY]; held = true; navigator.vibrate?.(12); dirty = true; } }, 420);
     // a banner you already selected can be dragged onto another to merge; holding any grouped banner splits its formation
     const hit = markerAt(e.clientX, e.clientY);
     if (snap && hit >= 0 && snap.id[hit] === selUnit && isGround(snap.kind[hit] as number)) dragFrom = hit;
@@ -297,25 +304,27 @@ canvas.addEventListener('pointermove', (e) => {
     const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
     const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); pinch = d;
   } else {
+    if (boxFrom) { boxTo = [e.clientX, e.clientY]; dirty = true; return; }
     // the map stays put until the finger has clearly left the spot it touched, so a shaky tap does not nudge it
     if (dragFrom >= 0 && startsPan(downX, downY, e.clientX, e.clientY)) { dragPos = [e.clientX, e.clientY]; clearTimeout(holdTimer); dirty = true; return; }
     if (!panning && !startsPan(downX, downY, e.clientX, e.clientY)) return;
-    if (!panning) { clearTimeout(holdTimer); panning = true; return; }
+    if (!panning) { clearTimeout(holdTimer); clearTimeout(boxTimer); panning = true; return; }
     cam.cx -= dx / cam.scale; cam.cy += dy / cam.scale; clampCam(); dirty = true;
   }
   lastTouch = performance.now();
 });
 const up = (e: PointerEvent): void => {
-  const had = pts.has(e.pointerId); pts.delete(e.pointerId); pinch = 0; clearTimeout(holdTimer);
+  const had = pts.has(e.pointerId); pts.delete(e.pointerId); pinch = 0; clearTimeout(holdTimer); clearTimeout(boxTimer);
+  if (boxFrom && boxTo) { const [a, b] = [boxFrom, boxTo]; boxFrom = boxTo = null; held = false; dirty = true; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 24) selectBox(a[0], a[1], b[0], b[1]); else toast('Hold on empty ground and drag to draw a selection box.'); return; }
   if (had && pts.size === 0 && dragFrom >= 0 && dragPos && snap) {
     const to = markerAt(e.clientX, e.clientY, dragFrom), from = snap.id[dragFrom] as number; dragFrom = -1; dragPos = null; dirty = true;
-    if (to >= 0) { post({ kind: 'command', command: { type: 'merge', owner: 0, a: from, b: snap.id[to] as number } }); toast('Merging: units at the same place and standing still join a company, a company and a unit make a bigger one, three or more companies make a battalion.'); }
+    if (to >= 0) dragMerge(from, snap.id[to] as number);
     return;
   }
   dragFrom = -1; dragPos = null;
   if (had && held) { held = false; return; }
   if (had && pts.size === 0 && isTap(downX, downY, e.clientX, e.clientY, performance.now() - downAt)) tap(e.clientX, e.clientY); };
-canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = 0; });
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = 0; clearTimeout(boxTimer); boxFrom = boxTo = null; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 function zoomAt(sx: number, sy: number, f: number): void {
   const ns = Math.max(fitScale, Math.min(fitScale * 160, cam.scale * f)), wx = (sx - W / 2) / cam.scale + cam.cx, wy = cam.cy - (sy - H / 2) / cam.scale;
@@ -362,7 +371,7 @@ function tap(sx: number, sy: number): void {
 }
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-let cardFor = -1, xcMode = false;
+let cardFor = -1, xcMode = false, moreOpen = false;
 function showCard(html: string, unit = -1, acts = ''): void {
   const c = $('card');
   // a live card (the selected unit) only rewrites its body and buttons, each only when it changed, so buttons stay put under a finger
@@ -375,6 +384,9 @@ function showCard(html: string, unit = -1, acts = ''): void {
   cardFor = unit; c.innerHTML = `<button class="x" aria-label="Close">×</button><div class="body">${html}</div><div class="acts">${acts}</div>`; c.hidden = false;
 }
 $('card').addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'); if (d) moreOpen = d.open; }, 0); return; }
+  { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const ids = mates(snap, q).map((j) => snap!.id[j] as number).slice(0, (CAPS[1] as number[])[1]); post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech: 1 } }); toast(`Merging ${ids.length} units into a company.`); } return; } }
+  { const ms = (e.target as HTMLElement).closest<HTMLElement>('[data-msel]'); if (ms) { multiAct(ms.dataset['msel'] as string); return; } }
   const rp = (e.target as HTMLElement).closest<HTMLElement>('[data-rep]');
   if (rp && snap) { const [st, dv] = (rp.dataset['rep'] as string).split(':').map(Number) as [number, number]; post({ kind: 'command', command: { type: 'reputation', nation: 0, state: st, value: Math.max(0, Math.min(100, repFor(snap, st) + dv)) } }); setTimeout(() => intelCard(st), 400); dirty = true; return; }
   const pl = (e.target as HTMLElement).closest<HTMLElement>('[data-place]');
@@ -457,8 +469,8 @@ $('card').addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('[data-xc]')) { xcMode = !xcMode; const i = snap ? snap.id.indexOf(selUnit) : -1; if (i >= 0) unitCard(i); return; }
   const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
   const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
-  if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selUnit = -1; xcMode = false; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
-$('counties').addEventListener('click', () => { showCounties = !showCounties; $('counties').classList.toggle('on', showCounties); dirty = true; });
+  if ((e.target as HTMLElement).closest('.x')) { $('card').hidden = true; selUnit = -1; selSet.clear(); addMode = false; xcMode = false; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
+$('counties').addEventListener('click', () => { if (!cgrid) { toast('County shading needs the newest map pack, which is still building. It switches on by itself once the pack is published.'); return; } showCounties = !showCounties; $('counties').classList.toggle('on', showCounties); dirty = true; });
 $('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
   const nm = (g.header.names[g.nodeName[i] as number] as string) || KIND_NAME[g.nodeKind[i] as number];
@@ -554,7 +566,9 @@ function startSim(): void {
   sim.onmessage = (ev: MessageEvent<FromWorker>): void => {
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true; cityView?.update();
+    $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap);
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
+    if (selSet.size) { for (const id of [...selSet]) if (snap.id.indexOf(id) < 0 || snap.owner[snap.id.indexOf(id)] !== 0) selSet.delete(id); if (snap.id.indexOf(selUnit) < 0 && selSet.size) { selUnit = [...selSet][0] as number; selSet.delete(selUnit); } }
     if (cardFor >= PLACE_CARD && !$('card').hidden) placeCard(cardFor - PLACE_CARD);
     else if (cardFor >= 0 && !$('card').hidden) { const i = snap.id.indexOf(cardFor); if (i >= 0) unitCard(i); }
     for (const r of snap.reports) { const key = `${r.tick}:${r.unit}`; if (seenReports.has(key)) continue; seenReports.add(key); if (snap.tick - r.tick < 20) toast(`${r.owner === 0 ? 'Your' : 'Enemy'} ${(KINDS[r.kind]?.name ?? 'unit').toLowerCase()} ${r.reason === 'disabled' ? `had its ${(SYSTEM_NAMES[r.system ?? 0] ?? 'system').toLowerCase()} knocked out` : r.reason === 'destroyed' ? 'was destroyed' : r.reason === 'flanked' ? 'was flanked and broke' : r.reason === 'out of supply' ? 'broke, out of supply' : r.reason === 'captured' ? 'was captured' : 'broke under fire'}`); }
@@ -603,6 +617,7 @@ function drawFog(s: Snapshot): void {
 // ---------- counties (design 16.7): shaded by who holds most of each county ----------
 const cgrid: CountyGrid | null = pack.counties ? decodeCounties(pack.counties) : null;
 let showCounties = true, cKey = '', cImg: HTMLCanvasElement | null = null;
+if (!cgrid) { const cb = $('counties') as HTMLButtonElement; cb.classList.remove('on'); cb.title = 'County shading needs the newest map pack, which is still building. It switches on by itself once the pack is published.'; showCounties = false; }
 const hexRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 /** One pixel per county cell: the colour of the biggest holder, stronger the larger its share (under a quarter stays clear). */
 function countyImage(s: Snapshot): HTMLCanvasElement | null {
@@ -730,7 +745,7 @@ function drawUnits(): void {
   drawBorders(snap);
   if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
   if (showSupply) drawSupply(snap);
-  drawDrag();
+  drawDrag(); drawBox();
   if (snap.closed.length) { ctx.strokeStyle = '#8fd3ff'; ctx.lineWidth = 6; ctx.setLineDash([2, 5]); ctx.beginPath(); for (const e of snap.closed) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
   ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   // field works: a small diamond (hollow while being built, dashed ring for radar and relay sites), red when it is an enemy's
@@ -763,12 +778,12 @@ function drawUnits(): void {
     if (!isFinite(x) || !isFinite(y) || !isFinite(x0) || !isFinite(y0) || x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     // a marker pushed aside to keep a crowd tappable keeps a thin line to where the unit really is
     if (x !== x0 || y !== y0) { ctx.strokeStyle = '#fffc'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x0, y0, 2.5, 0, 7); ctx.fill(); }
-    const edge = i === selIdx ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 25 || (snap.fuel[i] as number) < 15 || (snap.ammo[i] as number) < 25 || (snap.parts[i] as number) < PARTS_LOW ? '#ffb020' : '#fff';
+    const edge = i === selIdx || selSet.has(snap.id[i] as number) ? '#ffd24a' : (snap.sup[i] as number) <= 0 ? '#ff2a2a' : (snap.sup[i] as number) < 25 || (snap.fuel[i] as number) < 15 || (snap.ammo[i] as number) < 25 || (snap.parts[i] as number) < PARTS_LOW ? '#ffb020' : '#fff';
     if (zoomF() >= FIGURE_ZOOM && (snap.carrier[i] as number) < 0) { // zoomed right in, the unit's figures open out behind its banner
       const own = snap.owner[i] === 0, hd = headingOf(snap.id[i] as number, snap.pos[i * 2] as number, snap.pos[i * 2 + 1] as number, goalOf(snap, i));
       drawFigures(ctx, x, y, snap.kind[i] as number, snap.str[i] as number, hd, own ? '#4aa3ff' : '#e0645c', own ? '#0d3b66' : '#7a1010');
     }
-    drawBanner(ctx, x, y, { col: OWNER_COL[snap.owner[i] as number] ?? '#888', edge, letter: KIND_LETTER[snap.kind[i] as number] ?? '?', str: snap.str[i] as number, fuel: snap.fuel[i] as number, broken: (snap.mor[i] as number) <= BROKEN, moving: snap.state[i] === 1, known: true, ghost: false }, i === selIdx ? 12 : 11);
+    drawBanner(ctx, x, y, { col: OWNER_COL[snap.owner[i] as number] ?? '#888', edge, letter: KIND_LETTER[snap.kind[i] as number] ?? '?', str: snap.str[i] as number, fuel: snap.fuel[i] as number, broken: (snap.mor[i] as number) <= BROKEN, moving: snap.state[i] === 1, known: true, ghost: false }, i === selIdx || selSet.has(snap.id[i] as number) ? 12 : 11);
     { const f = topFormOf(snap, snap.id[i] as number); if (f) { drawEchelon(ctx, x, y, f.ech); if (selIdx >= 0 && topFormOf(snap, selUnit)?.id === f.id && i !== selIdx) { ctx.strokeStyle = '#ffd24acc'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 17, 0, 7); ctx.stroke(); ctx.setLineDash([]); } } }
     ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if ((snap.disabled[i * 4] as number) + (snap.disabled[i * 4 + 1] as number) + (snap.disabled[i * 4 + 2] as number) + (snap.disabled[i * 4 + 3] as number) > 0) { ctx.fillStyle = '#ef4b3c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fillRect(x + 6, y + 6, 7, 7); ctx.strokeRect(x + 6, y + 6, 7, 7); }
@@ -1230,15 +1245,128 @@ function groupBits(s: Snapshot, i: number): { rows: string; why: string; acts: s
     const parts = f.ech === 2 ? `${f.subs.length} ${f.subs.length === 1 ? 'company' : 'companies'}${f.units.length - f.subs.reduce((a, c) => a + (s.forms.find((x) => x.id === c)?.units.length ?? 0), 0) ? ' and loose units' : ''}` : `${f.units.length} units`;
     return { rows: row(ECH_NAMES[f.ech] as string, formName(f)) + row('Made of', `${parts} (${f.units.length} units)`), why: `${regroup}${mix}An order to one goes to all, at the pace of the slowest. `, acts: `<button class="blow" data-rename="${f.id}">Rename</button> <button class="blow" data-split="${f.id}"${f.left > 0 ? ' disabled' : ''}>${f.ech === 2 ? 'Split into companies' : 'Split up'}</button>` + (small && small.id !== f.id ? ` <button class="blow" data-split="${small.id}"${small.left > 0 ? ' disabled' : ''}>Split ${ECH_NAMES[small.ech]?.toLowerCase()} up</button>` : '') };
   }
-  const near = mates(s, i); if (near.length < 2) return { rows: '', why: '', acts: '' };
+  const near = mates(s, i); if (near.length < 2) return { rows: '', why: 'To merge: hold on empty ground and drag a box around units, then tap Merge; they gather and join. ', acts: '' };
   if (!groupPick.size) groupPick.add(id);
   const picks = near.map((j) => `<button class="blow${groupPick.has(s.id[j] as number) ? ' on' : ''}" data-gpick="${s.id[j]}">${KINDS[s.kind[j] as number]?.name}${smallFormOf(s, s.id[j] as number) ? ' ✓' : ''}</button>`).join(' ');
   const n = [...groupPick].filter((u) => near.some((j) => s.id[j] === u)).length;
-  return { rows: row('Here', `${near.length} units standing still (tap to pick: ${n} picked)`) , why: `Group units at this place: a company takes ${(CAPS[1] as number[])[0]} to ${(CAPS[1] as number[])[1]} units, a battalion ${(CAPS[2] as number[])[0]} to ${(CAPS[2] as number[])[1]} companies or units. Regrouping takes 30 minutes for a company and 90 for a battalion. `, acts: `<div>${picks}</div><button class="blow" data-group="1">Group as company</button> <button class="blow" data-group="2">Group as battalion</button> <button class="blow" data-formbat="${s.node[i]}">Form battalion here</button>` };
+  return { rows: row('Here', `${near.length} units standing still (tap to pick: ${n} picked)`) , why: `To merge: tap Merge all, or pick units and Group. A company takes ${(CAPS[1] as number[])[0]} to ${(CAPS[1] as number[])[1]} units, a battalion ${(CAPS[2] as number[])[0]} to ${(CAPS[2] as number[])[1]} companies or units. Regrouping takes 30 minutes for a company and 90 for a battalion. `, acts: `<button class="msel" data-mergeall="1">Merge all ${near.length} here into a company</button><div>${picks}</div><button class="blow" data-group="1">Group as company</button> <button class="blow" data-group="2">Group as battalion</button> <button class="blow" data-formbat="${s.node[i]}">Form battalion here</button>` };
+}
+// ---------- selection set (Phase 6.1): box, Select all, Add, group orders ----------
+/** Everything picked, primary first. */
+const pickedIds = (): number[] => [selUnit, ...selSet].filter((x) => x >= 0);
+/** Tap on a marker: replaces the selection, or with Add on, toggles that unit in or out of it. */
+function pickUnit(hit: number): void {
+  const s = snap as Snapshot, id = s.id[hit] as number;
+  if (addMode && s.owner[hit] === 0 && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) {
+    if (id === selUnit) { const nx = [...selSet][0]; if (nx !== undefined) { selSet.delete(nx); selUnit = nx; } else { addMode = false; unitCard(hit); return; } }
+    else if (selSet.has(id)) selSet.delete(id); else selSet.add(id);
+    selNode = -1; if (selSet.size) multiCard(); else { const i = s.id.indexOf(selUnit); if (i >= 0) unitCard(i); }
+    dirty = true; return;
+  }
+  selSet.clear(); addMode = false; selUnit = id; selNode = -1; unitCard(hit); dirty = true;
+}
+/** Make these units the selection (the first is the primary). */
+function selectIds(ids: number[], what: string): void {
+  if (!ids.length) { toast(`No units of yours ${what}.`); return; }
+  gather = null; selSet.clear(); addMode = false; xcMode = false; selUnit = ids[0] as number; selNode = -1; selEdge = -1;
+  for (const id of ids.slice(1)) selSet.add(id);
+  if (selSet.size) multiCard(); else { const i = (snap as Snapshot).id.indexOf(selUnit); if (i >= 0) unitCard(i); }
+  dirty = true;
+}
+/** Your units that can take orders (not those riding in a carrier). */
+function myUnitIdx(): number[] { const out: number[] = []; if (snap) for (let i = 0; i < snap.count; i++) if (snap.owner[i] === 0 && (snap.carrier[i] as number) < 0) out.push(i); return out; }
+function selectAll(): void { if (snap) selectIds(myUnitIdx().map((i) => snap!.id[i] as number), 'to select'); }
+function selectBox(x0: number, y0: number, x1: number, y1: number): void {
+  if (!snap) return; const at = markerLayout(snap), r = canvas.getBoundingClientRect(), lx = Math.min(x0, x1) - r.left, hx = Math.max(x0, x1) - r.left, ly = Math.min(y0, y1) - r.top, hy = Math.max(y0, y1) - r.top;
+  selectIds(myUnitIdx().filter((i) => { const x = at[i * 2] as number, y = at[i * 2 + 1] as number; return x >= lx && x <= hx && y >= ly && y <= hy; }).map((i) => snap!.id[i] as number), 'inside that box');
+}
+function drawBox(): void {
+  if (!boxFrom || !boxTo) return; const r = canvas.getBoundingClientRect(), x = Math.min(boxFrom[0], boxTo[0]) - r.left, y = Math.min(boxFrom[1], boxTo[1]) - r.top, w = Math.abs(boxFrom[0] - boxTo[0]), h = Math.abs(boxFrom[1] - boxTo[1]);
+  ctx.fillStyle = '#ffd24a33'; ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+}
+/** Drop one banner on another: merge now, or walk it over and merge on arrival, or say plainly why not. */
+function dragMerge(a: number, b: number): void {
+  const s = snap as Snapshot, ia = s.id.indexOf(a), ib = s.id.indexOf(b);
+  if (ia < 0 || ib < 0) return;
+  if (smallFormOf(s, a) || smallFormOf(s, b)) { post({ kind: 'command', command: { type: 'merge', owner: 0, a, b } }); toast('Merging into the bigger formation, if they are at the same place.'); return; }
+  const c = groupCheck(s, [a, b], 1);
+  if (!c.why) { post({ kind: 'command', command: { type: 'merge', owner: 0, a, b } }); toast('Merging into a company.'); return; }
+  if (!c.apart || (s.node[ib] as number) < 0) { toast(c.why); return; }
+  const tn = s.node[ib] as number; post({ kind: 'command', command: { type: 'moveTo', unit: a, node: tn } }); gather = { ids: [a, b], ech: 1, node: tn }; toast(`${c.why} It heads to ${placeName(tn) || 'the other unit'} and merges on arrival.`);
+}
+/** Why the picked units cannot be grouped right now, in plain words (null when they can; a spread-out group is handled by gathering first). */
+function groupCheck(s: Snapshot, ids: number[], ech: number): { why: string | null; apart: boolean } {
+  const idx = ids.map((id) => s.id.indexOf(id)).filter((i) => i >= 0), caps = CAPS[ech] as number[];
+  if (idx.some((i) => !isGround(s.kind[i] as number))) return { why: 'Only ground units form companies and battalions: pick foot, armour and trucks.', apart: false };
+  if (ech === 1 && idx.length < (caps[0] as number)) return { why: `A company needs at least ${caps[0]} units; ${idx.length} picked.`, apart: false };
+  if (ech === 1 && idx.length > (caps[1] as number)) return { why: `A company takes at most ${caps[1]} units; ${idx.length} picked.`, apart: false };
+  if (idx.some((i) => s.state[i] === 1)) return { why: 'Some of them are still on the move. Stop them, or wait until they arrive.', apart: false };
+  const nodes = new Set(idx.map((i) => s.node[i] as number));
+  if (nodes.size > 1 || nodes.has(-1)) { const a = idx[0] as number; let far = 0; for (const i of idx) far = Math.max(far, Math.hypot((s.pos[i * 2] as number) - (s.pos[a * 2] as number), (s.pos[i * 2 + 1] as number) - (s.pos[a * 2 + 1] as number))); return { why: `Not at the same place: up to ${(far / 1000).toFixed(1)} km apart.`, apart: true }; }
+  return { why: null, apart: false };
+}
+/** Merge the selection: group at once if they share a spot, else send them to the primary unit's place and group on arrival. */
+function mergeSelection(ech: number): void {
+  const s = snap as Snapshot, ids = pickedIds().filter((id) => { const q = s.id.indexOf(id); return q >= 0 && isGround(s.kind[q] as number); });
+  const c = groupCheck(s, ids, ech);
+  if (!c.why) { post({ kind: 'command', command: { type: 'group', owner: 0, units: ids, ech } }); toast(`Merging ${ids.length} units into a ${ech === 1 ? 'company' : 'battalion'}.`); return; }
+  if (!c.apart) { toast(c.why); return; }
+  const pq = s.id.indexOf(selUnit), target = pq >= 0 && (s.node[pq] as number) >= 0 ? (s.node[pq] as number) : (s.node[s.id.indexOf(ids[0] as number)] as number);
+  if (target < 0) { toast('Wait until the primary unit stands on a junction, then try again.'); return; }
+  let slow = 0, n = 0; const blocked = new Set([...s.blown, ...s.closed]);
+  for (const id of ids) { const q = s.id.indexOf(id), from = s.node[q] as number; if (from === target) continue; post({ kind: 'command', command: { type: 'moveTo', unit: id, node: target } }); n++; const r = from >= 0 ? findRoute(g, adj, from, target, blocked) : null; if (r) slow = Math.max(slow, r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, s.kind[q] as number), 0)); }
+  gather = { ids, ech, node: target }; toast(`${n} units head for ${placeName(target) || 'the meeting point'}${slow ? ` (the last arrives in ${hmin(slow)} at 1:1)` : ''}. They merge on arrival.`);
+}
+/** Called with each snapshot: finish a gather once every unit stands at the meeting place. */
+function gatherTick(s: Snapshot): void {
+  const gt = gather; if (!gt) return;
+  const idx = gt.ids.map((id) => s.id.indexOf(id));
+  if (idx.some((i) => i < 0 || s.owner[i] !== 0)) { gather = null; return; }
+  if (idx.every((i) => s.node[i] === gt.node && s.state[i] === 0)) { gather = null; post({ kind: 'command', command: { type: 'group', owner: 0, units: gt.ids, ech: gt.ech } }); toast(`Gathered: ${gt.ids.length} units merge into a ${gt.ech === 1 ? 'company' : 'battalion'}.`); }
+}
+/** One order for the whole selection: each unit goes by its own kind (road, sail or fly). */
+function multiOrder(node: number): void {
+  const s = snap as Snapshot; let n = 0, slowest = 0, noRoute = 0;
+  const blocked = new Set([...s.blown, ...s.closed]);
+  for (const id of pickedIds()) {
+    const q = s.id.indexOf(id); if (q < 0 || s.owner[q] !== 0 || (s.carrier[q] as number) >= 0) continue;
+    const kind = s.kind[q] as number, tx = g.nodeX[node] as number, ty = g.nodeY[node] as number; n++;
+    if (isShip(kind)) post({ kind: 'command', command: { type: 'sail', unit: id, x: tx, y: ty } });
+    else if (isAir(kind)) { const ground = g.nodeElev[node] as number, alt = kind === 6 ? Math.min(4500, ground + 300) : kind === 13 ? Math.min(3000, ground + 150) : 8000; post({ kind: 'command', command: { type: 'fly', unit: id, x: tx, y: ty, alt } }); }
+    else {
+      post({ kind: 'command', command: { type: 'moveTo', unit: id, node } });
+      const from = s.node[q] as number, r = from >= 0 ? findRoute(g, adj, from, node, blocked) : null;
+      if (!r) noRoute++; else slowest = Math.max(slowest, r.edges.reduce((a, e) => a + (g.edgeLen[e] as number) / edgeSpeedMs(g as unknown as Nav, e, kind), 0));
+    }
+  }
+  toast(`${n} units ordered to ${placeName(node) || 'that junction'}${slowest ? `: the slowest arrives in ${hmin(slowest)} at 1:1` : ''}${noRoute ? `. ${noRoute} found no open road and wait` : ''}.`);
+  dirty = true;
+}
+function multiCard(): void {
+  const s = snap as Snapshot, ids = pickedIds().map((id) => s.id.indexOf(id)).filter((i) => i >= 0);
+  if (!ids.length) return;
+  const by = new Map<string, number>(); let str = 0, moving = 0, inForm = 0; const posts = new Set<number>();
+  for (const i of ids) { const nm = KINDS[s.kind[i] as number]?.name ?? 'Unit'; by.set(nm, (by.get(nm) ?? 0) + 1); str += s.str[i] as number; if (s.state[i] === 1) moving++; if (smallFormOf(s, s.id[i] as number)) inForm++; posts.add(s.emit[i] as number); }
+  const mix = [...by].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(', '), post1 = posts.size === 1 ? (POSTURES[[...posts][0] as number] ?? 'Normal') : 'Mixed';
+  const acts = `<button class="msel" data-msel="stop">Stop</button><button class="msel" data-msel="emit" title="Emission posture for all: Silent hides, Active shows its strength">Posture: ${post1}</button><button class="msel" data-msel="group1">Merge into company</button><button class="msel" data-msel="group2">Merge into battalion</button>${inForm ? '<button class="msel" data-msel="split">Split up</button>' : ''}<button class="msel${addMode ? ' on' : ''}" data-msel="add">${addMode ? 'Done adding' : 'Add units'}</button><button class="msel" data-msel="all">Select all</button><button class="msel" data-msel="xc">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button><button class="msel" data-msel="clear">Clear</button>`;
+  showCard(`<h3>${ids.length} units selected</h3><table>${row('Made of', mix)}${row('Average strength', `${Math.round(str / ids.length)} %`)}${row('On the move', `${moving} of ${ids.length}`)}${row('Posture', post1)}</table><span class="k">${addMode ? 'Tap your banners to add or remove them. ' : ''}Tap a place or junction to send all of them there: each goes by road, sea or air as its kind allows, and the slowest sets the arrival time. Drag a box (press and hold on empty ground, then drag) to pick a crowd.</span>`, s.id[ids[0] as number] as number, acts);
+}
+function multiAct(a: string): void {
+  const s = snap as Snapshot, ids = pickedIds();
+  if (a === 'stop') { for (const id of ids) post({ kind: 'command', command: { type: 'stop', unit: id } }); toast(`${ids.length} units stop where they are.`); }
+  else if (a === 'emit') { const cur = s.emit[s.id.indexOf(selUnit)] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; for (const id of ids) post({ kind: 'command', command: { type: 'emit', unit: id, posture: next } }); toast(POSTURE_TIP[next] as string); }
+  else if (a === 'group1' || a === 'group2') mergeSelection(a === 'group1' ? 1 : 2);
+  else if (a === 'split') { const done = new Set<number>(); for (const id of ids) { const f = topFormOf(s, id); if (f && !done.has(f.id) && f.left === 0) { done.add(f.id); post({ kind: 'command', command: { type: 'split', owner: 0, form: f.id } }); } } toast(done.size ? `Split ${done.size} formation${done.size > 1 ? 's' : ''}.` : 'Nothing to split yet: a formation that is still regrouping cannot be split.'); }
+  else if (a === 'add') addMode = !addMode;
+  else if (a === 'all') { selectAll(); return; }
+  else if (a === 'xc') xcMode = !xcMode;
+  else if (a === 'clear') { selSet.clear(); selUnit = -1; addMode = false; xcMode = false; $('card').hidden = true; dirty = true; return; }
+  multiCard(); dirty = true;
 }
 /** The selected unit's card: kept up to date while it is open, so losses and morale show as they happen. */
 function unitCard(i: number): void {
   if (!snap) return;
+  if (selSet.size) { multiCard(); return; }
   if (equipFor === snap.id[i]) { equipCard(i); return; }
   const k = snap.kind[i] as number, str = snap.str[i] as number, mor = snap.mor[i] as number, dug = snap.dug[i] as number;
   const status = mor <= BROKEN ? 'Broken: it no longer fights and needs rest.' : snap.state[i] === 2 ? 'No open road to the destination (a blown bridge, a pass closed by snow, or an island).' : snap.state[i] === 1 ? 'On the move.' : dug > 1.02 ? `Holding and digging in: defence x${dug.toFixed(2)} (up to x1.8 after 2 hours still).` : 'Waiting for orders.';
@@ -1248,14 +1376,14 @@ function unitCard(i: number): void {
   const wkBtns = k === 5 ? WORK_KINDS.map((d, q) => `<button class="blow${workKind === q ? ' on' : ''}" data-wk="${q}" title="${d.why}">${workKind === q ? 'Tap a spot on your land' : d.name}: $${d.cost + DISPATCH_FEE}M, ${d.hours ? d.hours + ' h' : 'by damage'}</button> `).join('') : '';
   const xcBtn = wkBtns + (canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '');
   const tb = transportBits(snap, i), gb = groupBits(snap, i);
-  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}${tb.rows}</table><span class="k">${tb.status}${status} ${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + gb.acts + xcBtn + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
+  showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><span class="k">${tb.status}${status} ${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + gb.acts + xcBtn + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
 }
 /** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
 function playTap(sx: number, sy: number, node: number): boolean {
   const at = markerLayout(snap as Snapshot), s = snap as Snapshot;
   let hit = -1, hd = 30;
   for (let i = 0; i < s.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
-  if (hit >= 0) { selUnit = s.id[hit] as number; selNode = -1; unitCard(hit); dirty = true; return true; }
+  if (hit >= 0) { pickUnit(hit); return true; }
   if (xcMode && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) { unitTap(sx, sy, node); return true; }
   const near = node >= 0 && placeTierOf(node) >= 0;
   // with one of your units selected, a tap sends it (an owned place still shows its card through the unit card's close button)
@@ -1270,7 +1398,8 @@ function unitTap(sx: number, sy: number, node: number): void {
   // the nearest marker within reach wins, so a tap in a crowd picks the one under the finger
   let hit = -1, hd = 30;
   if (snap && at) for (let i = 0; i < snap.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
-  if (snap && hit >= 0) { selUnit = snap.id[hit] as number; unitCard(hit); dirty = true; return; }
+  if (snap && hit >= 0) { pickUnit(hit); return; }
+  if (xcMode && selSet.size && snap) { const x = (sx - W / 2) / cam.scale + cam.cx, y = cam.cy - (sy - H / 2) / cam.scale; let n = 0; for (const id of pickedIds()) { const q = snap.id.indexOf(id); if (q >= 0 && canManeuver(snap.kind[q] as number)) { post({ kind: 'command', command: { type: 'maneuver', unit: id, x, y } }); n++; } } xcMode = false; toast(`${n} units head straight across country.`); multiCard(); dirty = true; return; }
   if (xcMode && selUnit >= 0 && snap && snap.id.indexOf(selUnit) >= 0) {
     // across country: straight to the tapped point at the speed the ground allows
     const x = (sx - W / 2) / cam.scale + cam.cx, y = cam.cy - (sy - H / 2) / cam.scale;
@@ -1280,6 +1409,7 @@ function unitTap(sx: number, sy: number, node: number): void {
   // a unit is selected and the tap missed every town: take the nearest road junction within reach, so an order never needs a pixel-perfect tap
   if (node < 0 && snap && snap.id.indexOf(selUnit) >= 0) { let bd = 44; for (let i = 0; i < g.header.nodes; i++) { const dx = X(g.nodeX[i] as number) - sx; if (dx > bd || dx < -bd) continue; const d = Math.hypot(dx, Y(g.nodeY[i] as number) - sy); if (d < bd) { bd = d; node = i; } } }
   if (node < 0) { showCard('<h3>Place units (test tool)</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); return; }
+  if (selSet.size && snap && node >= 0 && snap.id.indexOf(selUnit) >= 0) { multiOrder(node); return; }
   const si = snap ? snap.id.indexOf(selUnit) : -1;
   if (selUnit >= 0 && snap && si >= 0) {
     const from = snap.node[si] as number, kind = snap.kind[si] as number;
@@ -1342,6 +1472,7 @@ $('god').addEventListener('click', () => { god = !god; $('god').classList.toggle
 // ---------- toolbar ----------
 document.querySelectorAll<HTMLButtonElement>('#views button[data-v]').forEach((b) => b.addEventListener('click', () => { if (b.disabled) return; view = b.dataset['v'] as 'terrain' | 'sat' | 'dash'; document.querySelectorAll('#views button').forEach((x) => x.classList.toggle('on', x === b)); dirty = true; }));
 $('route').addEventListener('click', () => { routeMode = !routeMode; $('route').classList.toggle('on', routeMode); routeFrom = -1; route = null; if (routeMode) showCard('<h3>Route</h3><span class="k">Tap two places to see the road distance and drive time.</span>'); else $('card').hidden = true; dirty = true; });
+$('selall').addEventListener('click', selectAll);
 $('fit').addEventListener('click', () => { fit(); dirty = true; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { dirty = true; });
 (window as unknown as { __map: unknown }).__map = { g, cam, get dirty() { return dirty; }, get snap() { return snap; }, get sg() { return sg; }, drawNow: () => { const t = performance.now(); draw(); return performance.now() - t; }, fit, clampCam };

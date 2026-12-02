@@ -99,7 +99,7 @@ export function drawEchelon(c: CanvasRenderingContext2D, x: number, y: number, e
   c.restore();
 }
 /** How wide the figure wedge may be on screen: figures appear once the map is zoomed in this far. */
-export const FIGURE_ZOOM = 10;
+export const FIGURE_ZOOM = 20;
 /** Figures that open from a banner when zoomed in close: the unit's own figure set (design 16.4), count by strength, in a wedge behind the heading. */
 export function drawFigures(c: CanvasRenderingContext2D, x: number, y: number, kind: number, str: number, heading: number, fill: string, ink: string): number {
   const f = FIGURES[kind]; if (!f) return 0;
