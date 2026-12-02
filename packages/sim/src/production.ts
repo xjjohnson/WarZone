@@ -83,9 +83,10 @@ export const NEEDS: [number, number][] = [
   [SHIPYARD, 2], [SHIPYARD, 3], [MISSILEWORKS, 1], [MISSILEWORKS, 1], [AIRBASE, 3], [AIRBASE, 2], [BARRACKS, 2], [BARRACKS, 1], [BARRACKS, 2], [MOTOR, 1], [MOTOR, 2],
   [BARRACKS, 1], [BARRACKS, 1], [MOTOR, 1], [BARRACKS, 1], [MOTOR, 2], [MOTOR, 2], [AIRBASE, 1], [AIRBASE, 2],
   [AIRBASE, 2], [AIRBASE, 2], [AIRBASE, 1],
+  [MOTOR, 1], [MOTOR, 2], [MOTOR, 2], [MOTOR, 2],
 ];
 /** Game hours to build one at level 1 of its structure. */
-export const BUILD_HOURS = [3, 8, 2, 4, 3, 4, 10, 12, 24, 10, 16, 36, 48, 6, 8, 40, 20, 6, 4, 6, 3, 6, 4, 3, 6, 3, 8, 10, 6, 24, 14, 16, 10];
+export const BUILD_HOURS = [3, 8, 2, 4, 3, 4, 10, 12, 24, 10, 16, 36, 48, 6, 8, 40, 20, 6, 4, 6, 3, 6, 4, 3, 6, 3, 8, 10, 6, 24, 14, 16, 10, 8, 14, 12, 16];
 /** Price in millions: fifteen days of the unit's upkeep. */
 export const unitCost = (kind: number): number => Math.max(2, Math.round(upkeepKind(kind) * 15));
 export const QUEUE_MAX = 5;

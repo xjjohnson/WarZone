@@ -38,6 +38,8 @@ export const TECHS: Tech[] = [
   { name: 'Strategic early warning', branch: 3, tier: 5, cost: 600, req: 18, fx: { radar: 1.4 }, why: 'Every radar reaches another 40 % farther: ground radar and post level 3 about 250 km. Airborne radars stop at 500 km.' },
   { name: 'Attack aviation', branch: 1, tier: 2, cost: 60, unlocks: [30, 32], why: 'Unlocks attack helicopters and close air support jets.' },
   { name: 'Multirole aircraft', branch: 1, tier: 3, cost: 150, req: 21, unlocks: [31], why: 'Unlocks multirole fighters.' },
+  { name: 'Heavy armour', branch: 0, tier: 3, cost: 150, req: 1, unlocks: [34], why: 'Unlocks heavy tanks.' },
+  { name: 'Long-range fires', branch: 0, tier: 3, cost: 150, unlocks: [35, 36], why: 'Unlocks self-propelled howitzers and rocket artillery.' },
 ];
 /** Tech index that lets a radar post reach level 3. */
 export const PHASED_ARRAY = 15;

@@ -5,7 +5,7 @@
 //  - SHORT_AA units shoot aircraft that are low and close, on a fresh contact (a radar, a recon unit, a nearby friend).
 import { RATE, ENGAGE_EVERY, DEF, dugIn, alive, broken } from './combat.js';
 import { contactsOf, CLASSIFIED } from './sense.js';
-import { isAir } from './nav.js';
+import { isAir, SP_HOWITZER, ROCKET_ARTY } from './nav.js';
 import { isOut, WEAPONS } from './systems.js';
 import { ammoAttack, AMMO_PER_SWEEP } from './supply.js';
 import { defMul } from './modules.js';
@@ -19,7 +19,10 @@ export const VS: Record<number, [number, number]> = { [AT_TEAM]: [0.4, 6] };
 export const vsMul = (attacker: number, target: number): number => (VS[attacker]?.[targetClass(target) === 1 ? 1 : 0] ?? 1);
 
 /** Indirect fire: reach in metres and attack points; an armoured target takes only HARD_SHARE of it. */
-export const INDIRECT: Record<number, { range: number; atk: number }> = { [MORTAR]: { range: 5000, atk: 0.9 }, [HOWITZER]: { range: 25000, atk: 1.4 } };
+export const INDIRECT: Record<number, { range: number; atk: number }> = { [MORTAR]: { range: 5000, atk: 0.9 }, [HOWITZER]: { range: 25000, atk: 1.4 }, [SP_HOWITZER]: { range: 35000, atk: 2 }, [ROCKET_ARTY]: { range: 70000, atk: 2.6 } };
+/** Integrity an enemy place loses per sweep from this gun while a friendly unit is within SPOT_M of it, and the spotting distance. */
+export const SIEGE: Record<number, number> = { [HOWITZER]: 0.3, [SP_HOWITZER]: 0.6, [ROCKET_ARTY]: 1 };
+export const SPOT_M = 8000;
 export const HARD_SHARE = 0.5;
 /** Short-range anti-air: reach and the highest altitude (metres above sea level) it can hit, and strength taken off per sweep. */
 export const SHORT_AA: Record<number, { range: number; ceiling: number; dmg: number }> = { [MANPADS]: { range: 4000, ceiling: 3500, dmg: 4 }, [AA_GUN]: { range: 5000, ceiling: 4500, dmg: 7 } };
@@ -37,6 +40,15 @@ export function indirectFire(w: World): void {
       if (Math.hypot((w.x[u] as number) - ax, (w.y[u] as number) - ay) > spec.range) continue;
       const dmg = (targetClass(k) === 1 ? HARD_SHARE : 1) / ((DEF[k] as number) * dugIn(w, u) * defMul(w, u));
       if (dmg > bestDmg) { best = u; bestDmg = dmg; }
+    }
+    const siege = SIEGE[w.kind[a] as number];
+    if (siege && w.nav) for (const [node, p] of w.places) {
+      if (p.owner === owner || p.integrity <= 0) continue;
+      const px = w.nav.nodeX[node] as number, py = w.nav.nodeY[node] as number;
+      if (Math.hypot(px - ax, py - ay) > spec.range) continue;
+      let spotted = false;
+      for (let u = 0; u < w.count && !spotted; u++) spotted = u !== a && w.owner[u] === owner && alive(w, u) && Math.hypot((w.x[u] as number) - px, (w.y[u] as number) - py) <= SPOT_M;
+      if (spotted) { p.integrity = Math.max(0, p.integrity - siege * ((w.str[a] as number) / 100)); w.ammo[a] = Math.max(0, (w.ammo[a] as number) - AMMO_PER_SWEEP * 2); }
     }
     if (best < 0) continue;
     lose(w, best, RATE * ENGAGE_EVERY * spec.atk * bestDmg * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number), 'destroyed');
