@@ -12,6 +12,7 @@ import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner,
 import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
+import { contactAt, contactCard, contactTrack, drawContactSel } from './contact';
 import { hubHtml, HUB_TABS, hubUi0, nationName as hubNationName, type HubTab, type HubCtx } from './hub';
 import { profiles, adjacency, defaultChoice, pickMode, toCfg, startHtml, PEACE_STEPS, type StartChoice, type StateProfile } from './onboarding';
 import { GUIDED_HINTS, HELP_TOPICS, advanceHints, initialHints, type HintState } from './hints';
@@ -387,7 +388,7 @@ const hm = (h: number): string => { const m = Math.round(h * 60); return m >= 60
 let cardFor = -1, xcMode = false, moreOpen = false;
 const picker = newPicker();
 function showCard(html: string, unit = -1, acts = ''): void {
-  const c = $('card');
+  const c = $('card'); delete c.dataset['contact'];
   // a live card (the selected unit) only rewrites its body and buttons, each only when it changed, so buttons stay put under a finger
   if (unit >= 0 && unit === cardFor && !c.hidden) {
     const b = c.querySelector('.body'), a = c.querySelector('.acts');
@@ -422,6 +423,7 @@ $('card').addEventListener('click', (e) => {
     if (sp) { post({ kind: 'command', command: { type: 'split', owner: 0, form: Number(sp.dataset['split']) } }); toast('Split up: the units are free to move on their own again.'); return; }
     const rn = el.closest<HTMLElement>('[data-rename]');
     if (rn && snap) { const f = snap.forms.find((x) => x.id === Number(rn.dataset['rename'])); const nm = f ? window.prompt('Name this formation (empty for the automatic name)', f.name || formName(f)) : null; if (f && nm !== null) post({ kind: 'command', command: { type: 'rename', owner: 0, form: f.id, name: nm === formName(f) ? '' : nm } }); return; } }
+  { const cr = (e.target as HTMLElement).closest<HTMLElement>('[data-crecon]'); if (cr && snap) { const [uid, cid] = (cr.dataset['crecon'] as string).split(':').map(Number) as [number, number], c = snap.contacts.find((x) => x.unit === cid), i = snap.id.indexOf(uid); if (c && i >= 0 && canManeuver(snap.kind[i] as number)) { post({ kind: 'command', command: { type: 'maneuver', unit: uid, x: c.x, y: c.y } }); toast(`${KINDS[snap.kind[i] as number]?.name ?? 'Your recon unit'} is heading for the contact. It sees about ${Math.round((KINDS[snap.kind[i] as number]?.sight ?? 0) / 1000)} km, so it has to get close to tell what it is.`); } else toast('That unit cannot leave the road.'); return; } }
   const eq = (e.target as HTMLElement).closest<HTMLElement>('[data-equip]');
   if (eq && snap) { equipFor = eq.dataset['equip'] === 'back' ? -1 : selUnit; const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
   const gt = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
@@ -492,7 +494,7 @@ $('card').addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('[data-xc]')) { xcMode = !xcMode; const i = snap ? snap.id.indexOf(selUnit) : -1; if (i >= 0) unitCard(i); return; }
   const wk = (e.target as HTMLElement).closest<HTMLElement>('[data-work]'); if (wk) { post({ kind: 'command', command: { type: 'work', unit: selUnit, edge: Number(wk.dataset['work']) } }); $('card').hidden = true; return; }
   const bl = (e.target as HTMLElement).closest<HTMLElement>('.blow'); if (bl) { post({ kind: 'command', command: { type: 'blow', edge: Number(bl.dataset['edge']) } }); $('card').hidden = true; selEdge = -1; dirty = true; return; }
-  if ((e.target as HTMLElement).closest('.x')) { picker.open = false; picker.pts = null; $('card').hidden = true; selUnit = -1; selSet.clear(); addMode = false; xcMode = false; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
+  if ((e.target as HTMLElement).closest('.x')) { picker.open = false; picker.pts = null; $('card').hidden = true; selContact = -1; selUnit = -1; selSet.clear(); addMode = false; xcMode = false; selNode = -1; selEdge = -1; routeFrom = -1; route = null; dirty = true; } });
 $('counties').addEventListener('click', () => { if (!cgrid) { toast('County shading needs the newest map pack, which is still building. It switches on by itself once the pack is published.'); return; } showCounties = !showCounties; $('counties').classList.toggle('on', showCounties); dirty = true; });
 $('key').addEventListener('click', () => { const l = $('legend'); l.hidden = !l.hidden; $('key').classList.toggle('on', !l.hidden); });
 function showNode(i: number): void {
@@ -607,7 +609,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0, seed = 1): void {
     if (ev.data.kind === 'caughtUp') { onCaughtUp(ev.data); return; }
     if (ev.data.kind === 'alerts') { onAlerts(ev.data); return; }
     if (ev.data.kind !== 'snapshot') return;
-    snap = ev.data.snapshot; dirty = true; cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
+    snap = ev.data.snapshot; dirty = true; if (selContact >= 0) renderContactCard(); cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
     $('selall').hidden = myUnitIdx().length < 2; gatherTick(snap); hintTick();
     { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
@@ -863,6 +865,10 @@ function drawUnits(): void {
     }
     if (!fresh) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(ageText(age), x, y + 20); ctx.fillText(ageText(age), x, y + 20); }
     ctx.globalAlpha = 1;
+  }
+  if (selContact >= 0 && $('card').dataset['contact'] === String(selContact)) {
+    const c = snap.contacts.find((q) => q.unit === selContact);
+    if (c) { const tr = selTrack; drawContactSel(ctx, X(c.x), Y(c.y), tr, cam.scale, tr?.dest ? { x: X(g.nodeX[tr.dest.node] as number), y: Y(g.nodeY[tr.dest.node] as number) } : null); }
   }
   const selIdx = snap.id.indexOf(selUnit), at = markerLayout(snap);
   for (let i = 0; i < snap.count; i++) {
@@ -1436,6 +1442,7 @@ function groupBits(s: Snapshot, i: number): { rows: string; why: string; acts: s
 const pickedIds = (): number[] => [selUnit, ...selSet].filter((x) => x >= 0);
 /** Tap on a marker: replaces the selection, or with Add on, toggles that unit in or out of it. */
 function pickUnit(hit: number): void {
+  selContact = -1;
   const s = snap as Snapshot, id = s.id[hit] as number;
   if (addMode && s.owner[hit] === 0 && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) {
     if (id === selUnit) { const nx = [...selSet][0]; if (nx !== undefined) { selSet.delete(nx); selUnit = nx; } else { addMode = false; unitCard(hit); return; } }
@@ -1562,6 +1569,28 @@ function unitCard(i: number): void {
   showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><span class="k">${tb.status}${status} ${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : tb.acts + gb.acts + xcBtn + standBtn(snap, i) + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i));
 }
 /** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
+// ---------- the enemy detail card (sensors S1) ----------
+let selContact = -1, lastContactHtml = '';
+let contactPlaceList: [number, number, number][] | null = null, selTrack: ReturnType<typeof contactTrack> = null;
+const contactPlaces = (): [number, number, number][] => (contactPlaceList ??= placeOrder.map((i) => [i, g.nodeX[i] as number, g.nodeY[i] as number]));
+function renderContactCard(force = false): void {
+  const s = snap; if (!s) return;
+  const c = s.contacts.find((x) => x.unit === selContact);
+  if (!c) { selContact = -1; $('card').hidden = true; return; }
+  let recon: { id: number; name: string; distM: number } | null = null, rd = Infinity;
+  for (let i = 0; i < s.count; i++) {
+    if (s.owner[i] !== 0 || (s.carrier[i] as number) >= 0 || ((s.kind[i] as number) !== 3 && (s.kind[i] as number) !== 18)) continue;
+    const d = Math.hypot((s.pos[i * 2] as number) - c.x, (s.pos[i * 2 + 1] as number) - c.y); if (d < rd) { rd = d; recon = { id: s.id[i] as number, name: KINDS[s.kind[i] as number]?.name ?? 'recon', distM: Math.round(d) }; }
+  }
+  const card = contactCard(c, { seconds: s.seconds, tick: s.tick, placeName, places: contactPlaces(), ownerName: (n) => nationName(s, n), recon });
+  selTrack = contactTrack(c, { tick: s.tick, places: contactPlaces() });
+  const key = card.html + card.acts;
+  if (!force && key === lastContactHtml && $('card').dataset['contact'] === String(c.unit) && !$('card').hidden) return;
+  lastContactHtml = key; showCard(card.html, -1, card.acts); $('card').dataset['contact'] = String(c.unit); dirty = true;
+}
+function pickContact(c: { unit: number }): void {
+  selUnit = -1; selSet.clear(); addMode = false; xcMode = false; selNode = -1; selEdge = -1; selContact = c.unit; renderContactCard(true);
+}
 function playTap(sx: number, sy: number, node: number): boolean {
   const at = markerLayout(snap as Snapshot), s = snap as Snapshot;
   // while the orders card is up, a map tap picks patrol waypoints or is ignored; once another card replaces it the picker resets
@@ -1569,6 +1598,7 @@ function playTap(sx: number, sy: number, node: number): boolean {
   let hit = -1, hd = 30;
   for (let i = 0; i < s.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
   if (hit >= 0) { pickUnit(hit); return true; }
+  { const ch = contactAt(s.contacts, sx, sy, X, Y); if (ch) { pickContact(ch); return true; } }
   if (xcMode && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) { unitTap(sx, sy, node); return true; }
   const near = node >= 0 && placeTierOf(node) >= 0;
   // with one of your units selected, a tap sends it (an owned place still shows its card through the unit card's close button)
@@ -1584,6 +1614,7 @@ function unitTap(sx: number, sy: number, node: number): void {
   let hit = -1, hd = 30;
   if (snap && at) for (let i = 0; i < snap.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
   if (snap && hit >= 0) { pickUnit(hit); return; }
+  if (snap) { const ch = contactAt(snap.contacts, sx, sy, X, Y); if (ch) { pickContact(ch); return; } }
   if (xcMode && selSet.size && snap) { const x = (sx - W / 2) / cam.scale + cam.cx, y = cam.cy - (sy - H / 2) / cam.scale; let n = 0; for (const id of pickedIds()) { const q = snap.id.indexOf(id); if (q >= 0 && canManeuver(snap.kind[q] as number)) { post({ kind: 'command', command: { type: 'maneuver', unit: id, x, y } }); n++; } } xcMode = false; toast(`${n} units head straight across country.`); multiCard(); dirty = true; return; }
   if (xcMode && selUnit >= 0 && snap && snap.id.indexOf(selUnit) >= 0) {
     // across country: straight to the tapped point at the speed the ground allows
