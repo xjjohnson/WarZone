@@ -3,7 +3,7 @@
 // state). The rest of the AI code takes a `Knowledge` and cannot reach the world; a test checks that.
 import { KINDS, CATS } from '../nav.js';
 import { unitCost } from '../production.js';
-import { placeTier } from '../places.js';
+import { placeTier, placeRep, requiredOf } from '../places.js';
 import { warKey, pairKey } from '../pairs.js';
 import { PARADE_SEE_M, PARADE_BOOST, PARADE_TICKS } from '../parade.js';
 import { perceive } from './perception.js';
@@ -92,7 +92,7 @@ export function knowledgeOf(w: World, me: number): Knowledge {
   const nations = [...new Set([...holder.values(), ...places.map((p) => p.owner)])].sort((a, b) => a - b);
   const own: Own = { units: [], places: [], funds: w.funds.get(me) ?? 0, depots: w.depots.filter((d) => d[0] === me).map((d) => d[1]), techOptions: [], researching: (w.research.get(me)?.cur ?? -1) >= 0, taxRate: w.taxRate.get(me) ?? 1, broke: (w.broke.get(me) ?? 0) > 0 };
   for (let i = 0; i < w.count; i++) if (w.owner[i] === me && (w.str[i] as number) > 0 && (w.carrier[i] as number) < 0) own.units.push({ id: i, kind: w.kind[i] as number, x: w.x[i] as number, y: w.y[i] as number, node: w.node[i] as number, str: w.str[i] as number, moving: !!w.routes[i] || (w.dest[i] as number) >= 0 || w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i], fallback: w.fallback[i] as number });
-  if (nav) for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) if (p.owner === me) own.places.push({ node: n, x: nav.nodeX[n] as number, y: nav.nodeY[n] as number, tier: placeTier(nav, n), levels: [...(p.b ?? [0, 0, 0, 0, 0, 0, 0])], building: !!p.bq, queued: Object.values(p.q ?? {}).reduce((a, q) => a + q.length, 0), integrity: p.integrity });
+  if (nav) for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) if (p.owner === me) own.places.push({ node: n, x: nav.nodeX[n] as number, y: nav.nodeY[n] as number, tier: placeTier(nav, n), levels: [...(p.b ?? [0, 0, 0, 0, 0, 0, 0])], building: !!p.bq, queued: Object.values(p.q ?? {}).reduce((a, q) => a + q.length, 0), integrity: p.integrity, unrest: p.un, need: requiredOf(placeTier(nav, n), placeRep(w, n, me)) });
   for (let i = 0; i < TECHS.length; i++) if (!researchWhy(w, me, i)) own.techOptions.push(i);
 const diplo: Diplo = {
     treaties: [...w.treaties].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v.kind, v.since] as [number, number, number, number]),

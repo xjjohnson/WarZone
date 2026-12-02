@@ -6,6 +6,7 @@ import {
   ARCHETYPES, makePersonality, neededRatio, AGGRESSION, CAUTION, perceive, knowledgeOf, assess, drift, THINK_TICKS, DRIFT_MAX, STALE_TICKS, type World, type Knowledge, type Sighting,
 } from './index.js';
 import { tablesOf } from './ai/knowledge.js';
+import { garrisonSlots } from './ai/operations.js';
 
 const KM = 1000, ARMOUR = 1, FOOT = 2;
 const run = (w: World, n: number): void => { for (let t = 0; t < n; t++) step(w); };
@@ -103,6 +104,15 @@ describe('perceived strength', () => {
     // and what is visible does change it
     spawn(b, 6, ARMOUR, 3); run(b, 8);
     expect(perceive(kn(b), 1, 0.5).high).toBeGreaterThan(perceive(ka, 1, 0.5).high);
+  });
+  it('a place the AI took gets its Required presence in foot units, and is filled before the quiet places', () => {
+    const own = (node: number, tier: number, unrest?: number, need = 25) => ({ node, x: node * 1000, y: 0, tier, levels: [], building: false, queued: 0, integrity: 100, unrest, need });
+    const k = { own: { places: [own(1, 0), own(2, 1), own(3, 2, 40, 25), own(4, 1, 60, 75)] }, places: [] } as unknown as Knowledge;
+    const slots = garrisonSlots(k, { target: -1, war: false, mobilized: false, enemies: [] });
+    expect(slots.find((s) => s.node === 3)?.cap).toBe(1); // a small town taken: one foot unit
+    expect(slots.find((s) => s.node === 4)?.cap).toBe(3); // a city taken: 75 points, three units
+    expect(slots.slice(0, 2).every((s) => s.taken)).toBe(true);
+    expect(slots.find((s) => s.node === 2)?.cap).toBe(1); // a quiet city stays as before
   });
   it('the AI source files cannot reach the world: only knowledge.ts may import it', () => {
     const dir = new URL('./ai/', import.meta.url);

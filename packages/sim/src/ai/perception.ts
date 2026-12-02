@@ -14,7 +14,7 @@ export interface Tables {
   cat: [number, number][]; blip: [number, number];
 }
 export interface OwnUnit { id: number; kind: number; x: number; y: number; node: number; str: number; moving: boolean; fallback: number }
-export interface OwnPlace { node: number; x: number; y: number; tier: number; levels: number[]; building: boolean; queued: number; integrity: number }
+export interface OwnPlace { node: number; x: number; y: number; tier: number; levels: number[]; building: boolean; queued: number; integrity: number; /** 6.7: Unrest of a place it took (undefined once Secured or if never taken) and the ground strength it needs (a full foot unit is 25). */ unrest?: number; need: number }
 export interface Own { units: OwnUnit[]; places: OwnPlace[]; funds: number; depots: number[]; techOptions: number[]; researching: boolean; taxRate: number; broke: boolean }
 export interface Knowledge {
   me: number; tick: number;
