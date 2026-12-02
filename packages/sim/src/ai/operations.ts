@@ -24,7 +24,9 @@ export interface Posture {
 }
 
 // Indices into the kind and structure lists (production.ts) and place tiers (places.ts), kept here so this file stays pure.
-const TRUCK = 0, ARMOUR = 1, FOOT = 2, RECON = 3, ENGINEER = 5;
+const TRUCK = 0, ARMOUR = 1, FOOT = 2, RECON = 3, ENGINEER = 5, MOBILE_RADAR = 27;
+/** Index of the Air defence tech in TECHS: it unlocks the mobile radar. */
+const AIR_DEFENCE_TECH = 8;
 const BARRACKS = 0, MOTOR = 1, FINANCE = 6, LABS = 7;
 const CORE = 0, MID = 1, BASE = 5;
 /** Ground kinds the layer commands. */
@@ -85,6 +87,13 @@ export function plan(k: Knowledge, t: readonly number[], post: Posture, neededRa
     }
   }
 
+  // ---- sensors (design S7): once Air defence is researched, one mobile radar per nation, parked at a place with a motor pool level 2.
+  // A unit that stands still deploys by itself, so parking it is all the AI has to do.
+  if (!own.techOptions.includes(AIR_DEFENCE_TECH) && !own.units.some((u) => u.kind === MOBILE_RADAR) && budget >= (KIND_COST[MOBILE_RADAR] as number)) {
+    const at = own.places.filter((p) => (p.levels[MOTOR] ?? 0) >= 2 && (queuedAt.get(p.node) ?? 0) < 3).sort((x, y) => x.node - y.node)[0];
+    if (at) { out.push({ t: 'train', node: at.node, kind: MOBILE_RADAR }); budget -= KIND_COST[MOBILE_RADAR] as number; queued++; }
+  }
+
   // ---- garrison: foot units hold the places that need them, the border ones first
   const foot = units.filter((u) => u.kind === FOOT);
   const free = slots.map((s) => ({ ...s, left: s.cap })), assigned = new Set<number>();
@@ -123,7 +132,7 @@ export function plan(k: Knowledge, t: readonly number[], post: Posture, neededRa
 }
 
 /** Price of each trainable kind in millions (production.ts unitCost), for budgeting. */
-const KIND_COST: Record<number, number> = { [FOOT]: 5, [ARMOUR]: 23, [RECON]: 8, [ENGINEER]: 8 };
+const KIND_COST: Record<number, number> = { [FOOT]: 5, [ARMOUR]: 23, [RECON]: 8, [ENGINEER]: 8, [MOBILE_RADAR]: 15 };
 
 /** Where foot units should stand: a few at each core city, one at each city and base, more at the places facing the threat. */
 export function garrisonSlots(k: Knowledge, post: Posture): { node: number; x: number; y: number; cap: number }[] {
