@@ -39,7 +39,8 @@ export function classify(t: Record<string, string>): { cls: number; flags: numbe
   return { cls, flags, name };
 }
 
-export interface OsmData { lines: Line[]; sites: Site[]; passes: NamedPass[] }
+/** `minor` holds the small places left out of `sites` (villages under 3000, hamlets): candidates for a county's seat (seats.ts). */
+export interface OsmData { lines: Line[]; sites: Site[]; passes: NamedPass[]; minor: Site[] }
 
 const centre = (g: { type: string; coordinates: unknown }): Pt | null => {
   if (g.type === 'Point') { const c = g.coordinates as number[]; return [c[0] as number, c[1] as number]; }
@@ -52,7 +53,7 @@ const centre = (g: { type: string; coordinates: unknown }): Pt | null => {
 
 /** Accumulates features from one or more extracts; ways that cross a state border appear in both extracts and are counted once. */
 export class OsmReader {
-  data: OsmData = { lines: [], sites: [], passes: [] };
+  data: OsmData = { lines: [], sites: [], passes: [], minor: [] };
   private seen = new Set<string>();
   private milAir = new Set<Site>();
   private stateAt: (lon: number, lat: number) => number;
@@ -101,8 +102,10 @@ export class OsmReader {
     if (t['place'] && name && g.type === 'Point') {
       const pop = parseInt((t['population'] ?? '').replace(/[,\s]/g, ''), 10) || 0;
       const place = t['place'];
-      if (place === 'village' && pop < 3000) return;
-      if (pop > 0 && pop < 2000) return;
+      const small = (): void => { this.data.minor.push({ p, kind: NODE_KIND.town, name, pop, flag: 0, state: st }); };
+      if (place === 'hamlet') { small(); return; }
+      if (place === 'village' && pop < 3000) { small(); return; }
+      if (pop > 0 && pop < 2000) { small(); return; }
       if (place !== 'city' && place !== 'town' && place !== 'village') return;
       const size = pop || (place === 'city' ? 100000 : 5000);
       this.data.sites.push({ p, kind: place === 'city' || size >= 100000 ? NODE_KIND.city : NODE_KIND.town, name, pop: size, flag: t['capital'] === '4' ? NODE_FLAG.capital : 0, state: st });
