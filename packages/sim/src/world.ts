@@ -5,7 +5,7 @@ import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNea
 import type { Place } from './places.js';
 import { setPolicy, resetUnit, markSet, F_READY, F_EMIT, F_FALL } from './policy.js';
 import { type Division, divTick, renameDivision, moveToDivision, divName, divisionUnits } from './divisions.js';
-import { type Formation, group, groupWhy, merge, assign, swap, rename, split, formBattalion, expandOrders, formTick } from './formations.js';
+import { type Formation, group, groupWhy, merge, assign, swap, rename, split, formBattalion, tidy, expandOrders, formTick } from './formations.js';
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
 import { promote, claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE, requiredOf, presenceOf, NEAR_M } from './places.js';
@@ -276,6 +276,7 @@ export function applyCommands(w: World): void {
     if (c.type === 'swap') { const why = swap(w, c.owner, c.a, c.b); if (why) refuse(w, c.owner, why); continue; }
     if (c.type === 'assign') { const why = assign(w, c.owner, c.unit, c.to); if (why) refuse(w, c.owner, why); continue; }
     if (c.type === 'formBattalion') { formBattalion(w, c.owner, c.node); continue; }
+    if (c.type === 'tidy') { const why = tidy(w, c.owner, c.node); if (why) refuse(w, c.owner, why); continue; }
     if (c.type === 'peace') { w.peaceUntil = Math.max(0, Math.round(c.hours * 600)); continue; }
     if (c.type === 'propose') { proposeTo(w, c.owner, c.to, c.kind); continue; }
     if (c.type === 'reply') { replyTo(w, c.owner, c.from, c.kind, c.accept); continue; }

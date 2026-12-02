@@ -18,6 +18,7 @@ export type Command =
   | { type: 'policy'; owner: number; scope: number; id: number; field: number; value: number }
   | { type: 'unitReset'; owner: number; unit: number; field: number }
   | { type: 'formBattalion'; owner: number; node: number }
+  | { type: 'tidy'; owner: number; node: number }
   /** A unit on the road graph: appears at a node. kind indexes KINDS. */
   | { type: 'spawnAt'; owner: number; node: number; kind: number }
   /** Order a road unit to a node; it takes the fastest route and reroutes if a bridge on it is blown. */

@@ -105,7 +105,7 @@ export function group(w: World, owner: number, units: number[], ech: number, nam
   const key = owner * 4 + ech, ord = (w.formOrd.get(key) ?? 0) + 1; w.formOrd.set(key, ord);
   const id = w.formNext++;
   const subs = ech === BRIGADE ? [...new Set(units.map((u) => topOf(w, u)?.id ?? 0).filter((x) => x))].sort((a, b) => a - b) : ech === BATTALION ? [...new Set(units.map((u) => formOf(w, u)?.id ?? 0).filter((x) => x))].sort((a, b) => a - b) : [];
-  const f: Formation = { id, owner, ech, ord, at: w.node[units[0] as number] as number, name: clean(name), units: [...units].sort((a, b) => a - b), subs, parent: 0, ready: w.tick + (REGROUP[ech] as number), mixed: mixedOf(w, units) };
+  const f: Formation = { id, owner, ech, ord, at: w.node[units[0] as number] as number, name: clean(name), units: [...units].sort((a, b) => a - b), subs, parent: 0, ready: w.tick + (REGROUP[ech] as number), mixed: ech === BRIGADE ? subs.some((s) => w.forms.get(s)?.mixed) : mixedOf(w, units) };
   for (const s of subs) (w.forms.get(s) as Formation).parent = id;
   w.forms.set(id, f); reindex(w); return f;
 }
@@ -264,7 +264,7 @@ export function formTick(w: World): void {
   for (const f of [...w.forms.values()].sort((a, b) => a.id - b.id)) if (f.pend && w.tick >= f.ready) { for (const c of f.pend) w.queue.push(c as never); delete f.pend; }
   for (const f of [...w.forms.values()].sort((a, b) => a.ech - b.ech || a.id - b.id)) {
     const keep = f.units.filter((u) => u < w.count && (w.str[u] as number) > 0 && w.owner[u] === f.owner);
-    if (keep.length !== f.units.length) { f.units = keep; f.mixed = mixedOf(w, keep); changed = true; }
+    if (keep.length !== f.units.length) { f.units = keep; f.mixed = f.ech === BRIGADE ? f.subs.some((s) => w.forms.get(s)?.mixed) : mixedOf(w, keep); changed = true; }
     if (f.ech === BRIGADE ? f.subs.length < 2 : f.units.length < 2) {
       for (const s of f.subs) { const c = w.forms.get(s); if (c) c.parent = 0; }
       const p = f.parent ? w.forms.get(f.parent) : undefined; if (p) p.subs = p.subs.filter((x) => x !== f.id);
@@ -272,4 +272,46 @@ export function formTick(w: World): void {
     }
   }
   if (changed) reindex(w);
+}
+
+/** Sizes of k near-equal parts of n, each at most `max` (k = ceil(n / max)); empty when n is 0. */
+function parts(n: number, max: number): number[] { if (n <= 0) return []; const k = Math.ceil(n / max); return Array.from({ length: k }, (_, c) => Math.floor(n / k) + (c < n % k ? 1 : 0)); }
+export interface TidyPlan {
+  /** Units of each new company (2 to 4, one arm). */
+  companies: number[][];
+  /** Which companies (indices) make each new battalion (2 to 4, one arm). */
+  battalions: number[][];
+  /** Which battalions (indices) make each new brigade (2 to 4). */
+  brigades: number[][];
+  /** Units left over (a lone unit of its arm). */
+  loose: number[];
+}
+/** Tidy up (army-management plan 6.10c): turn loose units into companies of up to 4 by arm, battalions of up to 4 companies, and a brigade over battalions. Pure, so the Hub can preview it. */
+export function tidyPlan(byArm: [string, number[]][]): TidyPlan {
+  const plan: TidyPlan = { companies: [], battalions: [], brigades: [], loose: [] };
+  const allBats: number[] = [];
+  for (const [, units] of byArm) {
+    if (units.length < 2) { plan.loose.push(...units); continue; }
+    const first = plan.companies.length; let at = 0;
+    for (const n of parts(units.length, 4)) { plan.companies.push(units.slice(at, at + n)); at += n; }
+    const cs = plan.companies.length - first; let cat = first;
+    for (const n of cs >= 2 ? parts(cs, 4) : []) { plan.battalions.push(Array.from({ length: n }, (_, k) => cat + k)); allBats.push(plan.battalions.length - 1); cat += n; }
+  }
+  let bat = 0;
+  for (const n of allBats.length >= 2 ? parts(allBats.length, 4) : []) { plan.brigades.push(allBats.slice(bat, bat + n)); bat += n; }
+  return plan;
+}
+/** Tidy up at a place: apply the plan to your idle loose ground units standing there. Returns why not, or null. */
+export function tidy(w: World, owner: number, node: number): string | null {
+  const byArm = new Map<string, number[]>();
+  for (let u = 0; u < w.count; u++) {
+    if (w.owner[u] !== owner || (w.str[u] as number) <= 0 || w.node[u] !== node || w.routes[u] || (w.dest[u] as number) >= 0 || (w.carrier[u] as number) >= 0 || !isGround(w.kind[u] as number) || formOf(w, u)) continue;
+    const a = armOf(w.kind[u] as number), l = byArm.get(a); if (l) l.push(u); else byArm.set(a, [u]);
+  }
+  const plan = tidyPlan([...byArm].sort((a, b) => a[0].localeCompare(b[0])));
+  if (!plan.companies.length) return 'Nothing to tidy: it needs at least 2 loose units of one kind standing still here.';
+  const comps = plan.companies.map((us) => group(w, owner, us, COMPANY));
+  const bats = plan.battalions.map((cs) => group(w, owner, cs.flatMap((c) => (comps[c] as Formation).units), BATTALION));
+  for (const bs of plan.brigades) group(w, owner, bs.flatMap((b) => (bats[b] as Formation).units), BRIGADE);
+  return null;
 }
