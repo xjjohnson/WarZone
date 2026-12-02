@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import { createWorld, enqueue, step, attachNav, snapshot, toSave, fromSave, encodeSave, decodeSave, type World } from './index.js';
-import { ordinal, nameOf, formOf, topOf, CAPS } from './formations.js';
+import { ordinal, nameOf, formOf, topOf, CAPS, tidyPlan } from './formations.js';
 
 const KM = 1000, INF = 2, ARM = 1, TRUCK = 0, JET = 7;
 function world(): World {
@@ -135,5 +135,15 @@ describe('formations', () => {
     enqueue(w, { type: 'assign', owner: 0, unit: u[1]!, to: u[3]! }); step(w); // full: refused, nothing changes
     expect(formOf(w, u[3]!)!.units.length).toBe(4); expect(w.forms.size).toBe(before);
     expect(snapshot(w, 0).refused.length).toBeGreaterThan(0);
+  });
+  it('Tidy up turns 20 loose units into 5 companies, 2 battalions and 1 brigade, and keeps a lone unit loose', () => {
+    expect(tidyPlan([['a', [1]]])).toEqual({ companies: [], battalions: [], brigades: [], loose: [1] });
+    const w = world(); const u = Array.from({ length: 21 }, (_, k) => spawn(w, k < 20 ? INF : ARM));
+    enqueue(w, { type: 'tidy', owner: 0, node: 0 }); step(w);
+    const fs = [...w.forms.values()];
+    expect(fs.filter((f) => f.ech === 1).length).toBe(5); expect(fs.filter((f) => f.ech === 2).length).toBe(2); expect(fs.filter((f) => f.ech === 3).length).toBe(1);
+    expect(topOf(w, u[0]!)!.ech).toBe(3); expect(topOf(w, u[0]!)!.units.length).toBe(20); expect(formOf(w, u[20]!)).toBeUndefined();
+    expect(topOf(w, u[0]!)!.mixed).toBe(false);
+    enqueue(w, { type: 'tidy', owner: 0, node: 0 }); step(w); expect(snapshot(w, 0).refused.length).toBeGreaterThan(0);
   });
 });
