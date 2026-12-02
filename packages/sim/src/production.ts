@@ -163,7 +163,8 @@ export function productionTick(w: World): void {
         if (done.s === DEPOT) enqueue(w, { type: 'depot', owner: p.owner, node });
       }
     }
-    if (p.q) {
+    // 6.7: the people of a place that is still Unsettled do not train for their new holder (queues keep their place in line)
+    if (p.q && p.un === undefined) {
       for (const sKey of Object.keys(p.q).map(Number).sort((a, b) => a - b)) {
         const q = p.q[sKey] as { kind: number; left: number }[], head = q[0]; if (!head) { delete p.q[sKey]; continue; }
         head.left -= PROD_EVERY;

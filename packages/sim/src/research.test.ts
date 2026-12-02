@@ -18,6 +18,13 @@ function world(): World {
 }
 
 describe('research', () => {
+  it('an Unsettled core city or lab adds no points until it is Secured', () => {
+    const w = world(); w.places.get(0)!.b = [1, 1, 0, 0, 0, 0, 0, 0]; w.places.get(0)!.b![LABS] = 2;
+    w.places.get(0)!.un = 50;
+    expect(researchRate(w, 0)).toBe(0);
+    delete w.places.get(0)!.un;
+    expect(researchRate(w, 0)).toBeCloseTo(CORE_RP + 2 * LAB_RP, 5);
+  });
   it('needs the prerequisite, and only one project runs at a time', () => {
     const w = world();
     expect(researchWhy(w, 0, idx('Strategic aviation'))).toMatch(/Heavy lift/);
