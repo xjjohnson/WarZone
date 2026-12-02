@@ -1665,6 +1665,17 @@ function notifyOs(text: string): void {
 }
 async function persistSession(data: Uint8Array): Promise<void> { if (!resumeDone) return; try { sessions ??= await Saves.open('map'); await sessions.save(SLOT, data, snap?.day ?? 0); } catch { /* storage blocked or full: the game keeps running, it just cannot be resumed */ } }
 /** Open the saved game of this device, if any, run the time that passed while the app was closed (within the cap) and show the briefing. */
+/** Remember where the camera was and the speed, so a resumed game opens on the same view at the same speed. */
+const VIEW_KEY = 'frontline_view';
+function saveView(): void { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ cx: cam.cx, cy: cam.cy, z: cam.scale / coverScale, r: simRatio })); } catch { /* storage blocked: the next visit opens on the default view */ } }
+function restoreView(): void {
+  try {
+    const o = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null') as { cx: number; cy: number; z: number; r: number } | null;
+    if (!o || ![o.cx, o.cy, o.z, o.r].every(Number.isFinite)) return;
+    cam.cx = o.cx; cam.cy = o.cy; cam.scale = Math.max(coverScale * 0.5, o.z * coverScale); clampCam(); dirty = true;
+    const b = document.querySelector<HTMLElement>(`#sim button[data-r="${o.r}"]`); if (b) setSpeed(b);
+  } catch { /* unreadable: keep the default view */ }
+}
 async function resumeSession(): Promise<void> {
   let saved: Uint8Array | undefined, ticks = 0;
   try {
@@ -1679,6 +1690,7 @@ async function resumeSession(): Promise<void> {
   } catch { /* no saved game, or storage blocked: start fresh */ }
   resumeDone = true;
   if (!saved && !SANDBOX) { openStart(false); return; }
+  if (saved) restoreView();
   startSim(saved, ticks);
 }
 function onCaughtUp(m: Extract<FromWorker, { kind: 'caughtUp' }>): void {
@@ -1691,13 +1703,13 @@ function onAlerts(m: Extract<FromWorker, { kind: 'alerts' }>): void {
   try { localStorage.setItem('frontline_away_alerts', JSON.stringify({ at: Date.now(), from: m.from, due: due.map((d) => ({ atMs: d.atMs, text: d.text })) })); } catch { /* storage blocked */ }
   if (document.hidden && awaySet.alerts) scheduler.schedule(due);
 }
-setInterval(() => { if (resumeDone && sim && snap && !document.hidden) post({ kind: 'save' }); }, 20000);
+setInterval(() => { if (resumeDone && sim && snap && !document.hidden) { saveView(); post({ kind: 'save' }); } }, 20000);
 document.addEventListener('visibilitychange', () => {
   if (!sim || !resumeDone) return;
-  if (document.hidden) { post({ kind: 'save' }); if (awaySet.live && awaySet.alerts) post({ kind: 'lookahead', ticks: awaySet.capHours * 600 }); if (!awaySet.live) post({ kind: 'speed', ratio: 0 }); }
+  if (document.hidden) { saveView(); post({ kind: 'save' }); if (awaySet.live && awaySet.alerts) post({ kind: 'lookahead', ticks: awaySet.capHours * 600 }); if (!awaySet.live) post({ kind: 'speed', ratio: 0 }); }
   else { scheduler.cancel(); if (!awaySet.live) post({ kind: 'speed', ratio: simRatio }); }
 });
-window.addEventListener('pagehide', () => { if (sim && resumeDone) post({ kind: 'save' }); });
+window.addEventListener('pagehide', () => { if (sim && resumeDone) { saveView(); post({ kind: 'save' }); } });
 /** The Away mode card: clock when closed, the cap, whether attacks may land while you are away, phone alerts. */
 function awayCard(): void {
   const on = (b: boolean): string => (b ? ' on' : ''), a = awaySet, atk = !!snap?.attacksAway;

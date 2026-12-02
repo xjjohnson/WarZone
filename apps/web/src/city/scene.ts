@@ -67,14 +67,15 @@ export class CityScene {
   resize(w: number, h: number): void { this.W = w; this.H = h; this.app.renderer.resize(w, h); this.fit(); this.render(); }
   /** Camera bounds: the compound plus a margin, and zoom between 0.5x and 2.5x of the fit. */
   private bounds(): { x0: number; x1: number; y0: number; y1: number } {
-    const n = Math.max(1, this.view.size), pts = [iso(0, 0), iso(n, 0), iso(n, n), iso(0, n)], m = 50;
+    const n = Math.max(1, this.view.size), pts = [iso(0, 0), iso(n, 0), iso(n, n), iso(0, n)], m = 24;
     return { x0: Math.min(...pts.map((p) => p[0])) - m, x1: Math.max(...pts.map((p) => p[0])) + m, y0: Math.min(...pts.map((p) => p[1])) - m - 40, y1: Math.max(...pts.map((p) => p[1])) + m };
   }
   private fitScale(): number { const b = this.bounds(); return Math.min(this.W / (b.x1 - b.x0), this.H * 0.8 / (b.y1 - b.y0)); }
-  fit(): void { const b = this.bounds(); this.scale = this.fitScale(); this.cx = (b.x0 + b.x1) / 2; this.cy = (b.y0 + b.y1) / 2; }
+  /** Open closer than the whole picture: the diamond is wide and flat, so on a portrait phone the full fit leaves it a third of the screen. A bigger compound opens a little closer still, and panning shows the rest. */
+  fit(): void { const b = this.bounds(); this.scale = this.fitScale() * Math.min(2, 1 + Math.max(0, this.view.size - 6) / 20); this.cx = (b.x0 + b.x1) / 2; this.cy = (b.y0 + b.y1) / 2; }
   private clamp(): void {
     const b = this.bounds(), f = this.fitScale();
-    this.scale = Math.max(f * 0.8, Math.min(f * 3.2, this.scale));
+    this.scale = Math.max(f * 0.8, Math.min(f * 3.6, this.scale));
     const hw = this.W / 2 / this.scale, hh = this.H / 2 / this.scale;
     this.cx = b.x1 - b.x0 <= 2 * hw ? (b.x0 + b.x1) / 2 : Math.max(b.x0 + hw, Math.min(b.x1 - hw, this.cx));
     this.cy = b.y1 - b.y0 <= 2 * hh ? (b.y0 + b.y1) / 2 : Math.max(b.y0 + hh, Math.min(b.y1 - hh, this.cy));
