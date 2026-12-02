@@ -10,13 +10,14 @@ import { upkeepKind } from './economy.js';
 import { isShip } from './nav.js';
 import { unlockedFor, fxOf } from './research.js';
 import type { World } from './world.js';
+import { roomWhy, placeBuilt, adjacent, autoSpot, MULTI, BARRACKS_I, RECRUIT_I, PAIR_TRAIN } from './layout.js';
 import { enqueue } from './world.js';
 
 const HOUR = 600;
 export const PROD_EVERY = 10;
 export const BARRACKS = 0, MOTOR = 1, AIRBASE = 2, SHIPYARD = 3, MISSILEWORKS = 4, FACTORY = 5, FINANCE = 6, LABS = 7;
 /** Added in 4B.0 (design 16.7): the command post, the capped defences, supporting structures and the capital-only national ones. */
-export const COMMAND = 8, TOWER = 9, BUNKER = 10, AASITE = 11, RADARPOST = 12, DEPOT = 13, RECRUIT = 14, YARD = 15, STRATCOM = 16, UNIVERSITY = 17, EMBASSY = 18, INTELAGENCY = 19, SILO = 20;
+export const COMMAND = 8, TOWER = 9, BUNKER = 10, AASITE = 11, RADARPOST = 12, DEPOT = 13, RECRUIT = 14, YARD = 15, STRATCOM = 16, UNIVERSITY = 17, EMBASSY = 18, INTELAGENCY = 19, SILO = 20, OILWELL = 21;
 /**
  * `multi`: a place can hold several, each one a built instance (the level counts instances, up to the cap; each costs the base price).
  * `national`: only the national capital can host it. `soon`: the structure is built and counted but its main effect arrives in a later chunk.
@@ -45,14 +46,15 @@ export const STRUCTURES: Structure[] = [
   { name: 'Embassy', cost: 80, hours: 12, produces: false, national: true, soon: true, why: 'Capital only: a standing diplomatic office (its effect on diplomacy arrives in a later update).' },
   { name: 'Intelligence agency', cost: 90, hours: 12, produces: false, national: true, soon: true, why: 'Capital only: runs the nation’s spies (its effect on agents arrives in a later update).' },
   { name: 'Strategic silo', cost: 200, hours: 24, produces: false, national: true, multi: true, soon: true, why: 'Capital only: a hardened missile silo. Strategic weapons arrive in a later update.' },
+  { name: 'Oil well', cost: 30, hours: 6, produces: false, multi: true, why: 'Pumps $1.2M an hour into its own store (up to $30M); tap the well in the compound, or Collect all, to bank it. Taxes stay automatic.' },
 ];
 /** Research points an hour per level of the National university (the research tick reads it). */
 export const UNI_RP = 6;
 export const RECRUIT_CUT = 0.15, YARD_BOOST = 0.5;
 /** Which structures a kind of place can host, and the highest level it takes. */
 const HOSTS: Record<number, number[]> = {
-  [CORE]: [BARRACKS, MOTOR, AIRBASE, MISSILEWORKS, FACTORY, FINANCE, LABS, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD, STRATCOM, UNIVERSITY, EMBASSY, INTELAGENCY, SILO],
-  [MID]: [BARRACKS, MOTOR, FACTORY, FINANCE, LABS, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD],
+  [CORE]: [BARRACKS, MOTOR, AIRBASE, MISSILEWORKS, FACTORY, FINANCE, LABS, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD, STRATCOM, UNIVERSITY, EMBASSY, INTELAGENCY, SILO, OILWELL],
+  [MID]: [BARRACKS, MOTOR, FACTORY, FINANCE, LABS, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD, OILWELL],
   [SMALL]: [BARRACKS, FINANCE, TOWER, RADARPOST, DEPOT],
   [AIRFIELD]: [AIRBASE, AASITE, TOWER, RADARPOST, DEPOT],
   [PORT]: [SHIPYARD, AASITE, TOWER, DEPOT],
@@ -61,8 +63,8 @@ const HOSTS: Record<number, number[]> = {
 export const MAX_LEVEL: Record<number, number> = { [CORE]: 3, [MID]: 2, [SMALL]: 1, [AIRFIELD]: 3, [PORT]: 3, [BASE]: 2 };
 /** Per-tier caps that differ from MAX_LEVEL: for a multi structure the number of instances a place holds. */
 const CAPS: Record<number, Record<number, number>> = {
-  [CORE]: { [TOWER]: 6, [BUNKER]: 4, [AASITE]: 4, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [SILO]: 2, [STRATCOM]: 1, [UNIVERSITY]: 3, [EMBASSY]: 1, [INTELAGENCY]: 1, [COMMAND]: 5 },
-  [MID]: { [TOWER]: 4, [BUNKER]: 3, [AASITE]: 3, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [COMMAND]: 3 },
+  [CORE]: { [TOWER]: 6, [BUNKER]: 4, [AASITE]: 4, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [SILO]: 2, [OILWELL]: 3, [STRATCOM]: 1, [UNIVERSITY]: 3, [EMBASSY]: 1, [INTELAGENCY]: 1, [COMMAND]: 5 },
+  [MID]: { [OILWELL]: 2, [TOWER]: 4, [BUNKER]: 3, [AASITE]: 3, [RADARPOST]: 2, [DEPOT]: 2, [RECRUIT]: 2, [YARD]: 2, [COMMAND]: 3 },
   [SMALL]: { [TOWER]: 2, [RADARPOST]: 1, [DEPOT]: 1 },
   [AIRFIELD]: { [AASITE]: 4, [TOWER]: 2, [RADARPOST]: 2, [DEPOT]: 1 },
   [PORT]: { [AASITE]: 2, [TOWER]: 2, [DEPOT]: 1 },
@@ -88,13 +90,13 @@ export const QUEUE_MAX = 5;
 /** Production time of a unit in ticks at this place: faster with the structure's level and the place's factory. */
 export function unitTicks(p: Place, kind: number): number {
   const [s, need] = NEEDS[kind] as [number, number], lvl = Math.max(need, levelOf(p, s));
-  return Math.round(((BUILD_HOURS[kind] as number) / (1 + 0.2 * (lvl - 1)) / (1 + 0.25 * levelOf(p, FACTORY)) / (1 + RECRUIT_CUT * levelOf(p, RECRUIT))) * HOUR);
+  return Math.round(((BUILD_HOURS[kind] as number) / (1 + 0.2 * (lvl - 1)) / (1 + 0.25 * levelOf(p, FACTORY)) / (1 + RECRUIT_CUT * levelOf(p, RECRUIT)) * (s === BARRACKS_I && adjacent(p, BARRACKS_I, RECRUIT_I) ? PAIR_TRAIN : 1)) * HOUR);
 }
 /** Finance centres raise what a place pays. */
 export const financeMul = (p: Place): number => 1 + 0.2 * levelOf(p, FINANCE);
 
 /** Why a place cannot start this structure level now, or null. */
-export function buildWhy(w: World, owner: number, node: number, s: number): string | null {
+export function buildWhy(w: World, owner: number, node: number, s: number, x?: number, y?: number): string | null {
   const nav = w.nav, p = w.places.get(node); if (!nav) return 'No map.';
   if (!p || p.owner !== owner) return 'You do not hold it.';
   const tier = placeTier(nav, node);
@@ -104,6 +106,7 @@ export function buildWhy(w: World, owner: number, node: number, s: number): stri
   const next = levelOf(p, s) + 1;
   if (next > maxLevel(tier, s)) return (STRUCTURES[s] as Structure).multi ? `This place already holds as many as it can (${maxLevel(tier, s)}).` : 'Already as high as this kind of place goes.';
   if (p.occ > 0) return 'Troops are taking the place: no building.';
+  { const room = roomWhy(p, s, x, y); if (room) return room; }
   if (buildCost(s, next) > (w.funds.get(owner) ?? 0)) return `It costs $${buildCost(s, next)}M.`;
   return null;
 }
@@ -117,10 +120,11 @@ export function trainWhy(w: World, owner: number, node: number, kind: number): s
   if (unitCost(kind) > (w.funds.get(owner) ?? 0)) return `It costs $${unitCost(kind)}M.`;
   return null;
 }
-export function startBuild(w: World, node: number, s: number): void {
+export function startBuild(w: World, node: number, s: number, x?: number, y?: number): void {
   const p = w.places.get(node) as Place, next = levelOf(p, s) + 1;
   w.funds.set(p.owner, (w.funds.get(p.owner) ?? 0) - buildCost(s, next));
   p.bq = { s, left: Math.round(buildHours(s, next) * HOUR) };
+  if (p.cmp && (MULTI.has(s) || next === 1)) { const at = x !== undefined && y !== undefined ? [x, y] : autoSpot(p, s); if (at) { p.bq.x = at[0]; p.bq.y = at[1]; } }
 }
 export function queueUnit(w: World, node: number, kind: number): void {
   const p = w.places.get(node) as Place, s = (NEEDS[kind] as [number, number])[0];
@@ -148,9 +152,9 @@ export function productionTick(w: World): void {
       p.bq.left -= PROD_EVERY;
       if (p.bq.left <= 0) {
         const b = (p.b ??= [0, 0, 0, 0, 0, 0, 0]); while (b.length <= p.bq.s) b.push(0);
-        b[p.bq.s] = (b[p.bq.s] ?? 0) + 1;
-        if (p.bq.s === DEPOT) enqueue(w, { type: 'depot', owner: p.owner, node });
-        delete p.bq;
+        const done = p.bq; delete p.bq;
+        b[done.s] = (b[done.s] ?? 0) + 1; placeBuilt(p, done.s, done.x, done.y);
+        if (done.s === DEPOT) enqueue(w, { type: 'depot', owner: p.owner, node });
       }
     }
     if (p.q) {
@@ -168,3 +172,15 @@ export function productionTick(w: World): void {
   }
 }
 export const kindName = (k: number): string => KINDS[k]?.name ?? 'Unit';
+
+/** Moving a placed structure in edit mode costs a little (millions). */
+export const MOVE_COST = 2;
+/** Take down the index-th placed instance of a structure: half its base price back, one instance or one level less. Not while a build is on or troops are taking the place. */
+export function demolish(w: World, owner: number, node: number, s: number, index: number): void {
+  const p = w.places.get(node); if (!p || p.owner !== owner || p.occ > 0 || p.bq || !p.lay) return;
+  let k = -1, seen = 0; for (let i = 0; i < p.lay.length; i++) if ((p.lay[i] as { s: number }).s === s) { if (seen === index) { k = i; break; } seen++; }
+  if (k < 0 || !p.b || (p.b[s] ?? 0) < 1) return;
+  w.funds.set(owner, (w.funds.get(owner) ?? 0) + buildCost(s, 1) / 2);
+  p.b[s] = (p.b[s] ?? 0) - 1;
+  if (MULTI.has(s) || p.b[s] === 0) p.lay.splice(k, 1);
+}

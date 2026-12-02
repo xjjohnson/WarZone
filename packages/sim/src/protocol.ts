@@ -72,7 +72,12 @@ export type Command =
   /** Set a unit's readiness: 0 Reserve, 1 Ready, 2 Alert, 3 Combat (design 11.2). Alert and Combat are refused while the treasury is empty. */
   | { type: 'readiness'; unit: number; level: number }
   /** Start the next level of a structure at a place you hold (design 8.6): pays now, one at a time per place. */
-  | { type: 'build'; owner: number; node: number; structure: number }
+  | { type: 'build'; owner: number; node: number; structure: number; x?: number; y?: number }
+  /** Edit mode (4B.1): move the index-th placed instance of a structure, take it down for half its price back, tap a place's wells. */
+  | { type: 'moveStruct'; owner: number; node: number; structure: number; index: number; x: number; y: number }
+  | { type: 'demolish'; owner: number; node: number; structure: number; index: number }
+  | { type: 'collect'; owner: number; node: number }
+  | { type: 'collectAll'; owner: number }
   /** Queue a unit at a place you hold; needs the right structure and level, pays now. */
   | { type: 'train'; owner: number; node: number; kind: number }
   /** Drop a queued unit and get half its price back. */
@@ -96,7 +101,7 @@ import type { BattleEvent } from './combat.js';
 import type { Ledger } from './economy.js';
 
 /** One of the viewer's places with structures or queues: levels, the build in progress as [structure, hours left], and queues as [structure, [kind, hours left][]]. */
-export interface Industry { node: number; /** 1 when the place has a compound / is your national capital (4B.0). */ cmp: number; cap: number; levels: number[]; building: [number, number] | null; queues: [number, [number, number][]][] }
+export interface Industry { node: number; /** 1 when the place has a compound / is your national capital (4B.0). */ cmp: number; cap: number; levels: number[]; /** Compound grid side (0 without one) and placed items [structure, x, y, health, store]. */ size: number; lay: [number, number, number, number, number][]; /** Tile being built on, or null. */ site: [number, number, number] | null; building: [number, number] | null; queues: [number, [number, number][]][] }
 
 export interface Snapshot {
   /** Sim ticks elapsed since game start. */

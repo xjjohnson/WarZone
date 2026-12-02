@@ -5,14 +5,17 @@ import { fights, alive, broken } from './combat.js';
 import { repOf } from './awareness.js';
 import type { Nav } from './nav.js';
 import type { World } from './world.js';
+import { type Item, syncLayout, layoutHour, adjacent, YARD_I as LAY_YARD, COMMAND_I as LAY_CMD, PAIR_REBUILD } from './layout.js';
 
 /** `rep` holds the locals' own view of nations where it differs from their state's (design 6.0c: small towns carry local reputation). */
 export interface Place {
   owner: number; first: number; integrity: number; occ: number; empty: number; rep?: Record<number, number>;
   /** Structures (production.ts): level of each kind, the one being built, and a queue of units per producing structure. */
-  b?: number[]; bq?: { s: number; left: number }; q?: Record<number, { kind: number; left: number }[]>;
+  b?: number[]; bq?: { s: number; left: number; x?: number; y?: number }; q?: Record<number, { kind: number; left: number }[]>;
   /** 4B.0: the place has a walled compound (design 16.7), and `cap` is the owner + 1 when it is that nation's national capital. */
   cmp?: 1; cap?: number;
+  /** 4B.1: placed structure instances in the compound (only places with a compound). */
+  lay?: Item[];
 }
 
 /**
@@ -114,6 +117,7 @@ export function compoundTick(w: World): void {
     if (capitalOf(w, o) === undefined) { const c = w.places.get(core[0] as number) as Place; c.cap = o + 1; c.cmp = 1; }
     for (const n of core) if (!grantCompound(w, o, n)) break;
   }
+  for (const n of nodes) { const p = w.places.get(n) as Place; if (p.cmp) { syncLayout(p); layoutHour(p, p.occ > 0); } }
 }
 /** Hand a place to another nation for nothing (letting an unhappy town go can cost less than holding it). */
 export function cede(w: World, owner: number, node: number, to: number): boolean {
@@ -140,7 +144,7 @@ export const REVOLT_TICKS = 14400; // 24 hours without a garrison
 /** Integrity points lost per strength point lost by units fighting within FIGHT_M, and rebuild per tick (about 5 per game day). */
 export const DAMAGE_PER_STR = 0.12, REBUILD_PER_TICK = 5 / 14400;
 /** Reconstruction yard (production.ts YARD, literals here: the modules import each other): index and rebuild boost per level. */
-const YARD_I = 15, YARD_BOOST_P = 0.5;
+const YARD_I = LAY_YARD, YARD_BOOST_P = 0.5;
 /** Fraction of integrity a captured place keeps as it changes hands (the rest burned). */
 export const CAPTURE_LOSS = 0.15;
 
@@ -172,6 +176,6 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
       if (mine > 0) p.empty = 0;
       else if (p.owner !== p.first) { p.empty += every; if (p.empty >= REVOLT_TICKS) { p.owner = p.first; p.empty = 0; } }
     }
-    if (fought === 0 && p.integrity < 100) p.integrity = Math.min(100, p.integrity + REBUILD_PER_TICK * every * (1 + YARD_BOOST_P * (p.b?.[YARD_I] ?? 0)));
+    if (fought === 0 && p.integrity < 100) p.integrity = Math.min(100, p.integrity + REBUILD_PER_TICK * every * (1 + YARD_BOOST_P * (p.b?.[YARD_I] ?? 0)) * (adjacent(p, LAY_YARD, LAY_CMD) ? PAIR_REBUILD : 1));
   }
 }
