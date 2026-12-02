@@ -723,6 +723,37 @@ function drawCountyLines(): void {
   if (selCounty) { ctx.strokeStyle = dark ? 'rgba(120,190,255,0.95)' : 'rgba(10,90,190,0.95)'; ctx.lineWidth = 2.5; ctx.stroke(pick); }
   ctx.restore();
 }
+/**
+ * 6.9: the border follows county control. Where two neighbouring counties have different biggest holders (each over a
+ * quarter of its county), a two-colour line is drawn: the edges are cached and rebuilt only when control changes.
+ */
+let frontKey = '', frontIdx: number[] = [];
+function drawFront(s: Snapshot): void {
+  if (!cgrid || !s.counties.length) return;
+  cEdges = cEdges ?? countyEdges(cgrid);
+  const e = cEdges, key = s.counties.join(',');
+  if (key !== frontKey) {
+    frontKey = key; frontIdx = [];
+    const top = new Map<number, number>(); for (let k = 0; k + 4 < s.counties.length; k += 5) if ((s.counties[k + 2] as number) >= 25) top.set(s.counties[k] as number, s.counties[k + 1] as number);
+    for (let k = 0; k < e.a.length; k++) { const ta = top.get(e.a[k] as number), tb = top.get(e.b[k] as number); if (ta !== undefined && tb !== undefined && ta !== tb) frontIdx.push(k); }
+  }
+  if (!frontIdx.length) return;
+  const top = new Map<number, number>(); for (let k = 0; k + 4 < s.counties.length; k += 5) top.set(s.counties[k] as number, s.counties[k + 1] as number);
+  const byPair = new Map<string, Path2D>();
+  for (const k of frontIdx) {
+    const ax = X(e.seg[k * 4] as number), ay = Y(e.seg[k * 4 + 1] as number), bx = X(e.seg[k * 4 + 2] as number), by = Y(e.seg[k * 4 + 3] as number);
+    if ((ax < -20 && bx < -20) || (ax > W + 20 && bx > W + 20) || (ay < -20 && by < -20) || (ay > H + 20 && by > H + 20)) continue;
+    const o1 = top.get(e.a[k] as number) as number, o2 = top.get(e.b[k] as number) as number, key2 = o1 < o2 ? `${o1}:${o2}` : `${o2}:${o1}`;
+    const p = byPair.get(key2) ?? byPair.set(key2, new Path2D()).get(key2) as Path2D; p.moveTo(ax, ay); p.lineTo(bx, by);
+  }
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  for (const [pair, path] of byPair) {
+    const [o1, o2] = pair.split(':').map(Number) as [number, number];
+    ctx.setLineDash([]); ctx.strokeStyle = OWNER_COL[o1] ?? '#888888'; ctx.lineWidth = 2.6; ctx.stroke(path);
+    ctx.setLineDash([7, 7]); ctx.strokeStyle = OWNER_COL[o2] ?? '#888888'; ctx.lineWidth = 2.6; ctx.stroke(path);
+  }
+  ctx.restore();
+}
 /** Places (towns, cities, ports, airfields, bases) of each county, built once. */
 let cPlaces: Map<number, number[]> | null = null;
 function placesOfCounty(c: number): number[] {
@@ -851,6 +882,7 @@ const ageText = (s: number): string => (s < 90 ? 'now' : s < 5400 ? `${Math.roun
 function drawUnits(): void {
   if (!snap) return;
   if (showCounties) { drawCounties(snap); drawCountyLines(); }
+  drawFront(snap);
   if (!god) drawFog(snap);
   drawBorders(snap);
   if (snap.blown.length) { ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 5; ctx.setLineDash([3, 4]); ctx.beginPath(); for (const e of snap.blown) for (let k = g.edgeShapeStart[e] as number; k < (g.edgeShapeStart[e + 1] as number); k++) { const x = X(g.shapeX[k] as number), y = Y(g.shapeY[k] as number); if (k === g.edgeShapeStart[e]) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.stroke(); ctx.setLineDash([]); }
