@@ -1,6 +1,6 @@
 # Movement orders, occupation and the chain of command
 
-Plan written 2026-12-02 for Justin. Docs only: no game code changed. It answers his three messages of that day (reliable movement with intentions, taking and holding towns, and the rank structure), says what the game does today, gives options with a recommendation for each open point, and ends with a thread-sized build plan and the exact edits to CLAUDE.md and `docs/DESIGN-V2.md` that should follow once he has chosen.
+Plan written 2026-12-02 for Justin. **Status: Justin answered all nine questions on 2026-12-02 (section 7); the answers are recorded in DESIGN-V2 decisions 49 to 57 and the build is under way, one pull request per chunk.** It answers his three messages of that day (reliable movement with intentions, taking and holding towns, and the rank structure), says what the game does today, gives options with a recommendation for each open point, and ends with a thread-sized build plan and the exact edits to CLAUDE.md and `docs/DESIGN-V2.md` that should follow once he has chosen.
 
 ## 1. Short version
 
@@ -192,6 +192,8 @@ Justin: "an easy way to manage what is where in the groups. I should be able to 
 
 ## 7. Questions, with a recommendation
 
+**Answers (Justin, 2026-12-02):** 1 you are the Governor; 2 automatic division by arm; 3 corps as recommended (Land, Air, Sea, Strategic); 4 queue orders during regroup; 5 taxes 50 then 100 percent; 6 uprising returns the place to its first owner; 7 Declare war button, no plain Attack or Occupy; 8 **county-based border, and the town keeps its view bubble as now (no marker)**; 9 **platoons can be regrouped and moved between companies and battalions** (squads stay in the compound view). The text below is the original question list.
+
 1. **What is the Governor?** (A) **You, in the policy screen (recommended).** (B) An appointed officer per corps with a small skill band that changes order delay and morale, like the commanders in `DESIGN-V2.md` 7.1; you can swap them. (C) A governor per state who runs that state's forces and places. B can be added on top of A later, so start with A.
 2. **How do units get a division?** (A) **Automatic by arm, renamable and movable (recommended).** (B) You assign each one by hand when it is made. (C) By home place. A is least work for you and still lets you override.
 3. **How many corps?** (A) **Land, Air, Sea, plus Strategic when you own missiles (recommended).** (B) Exactly three. (C) Five, adding Special and Intel. Spies stay separate either way.
@@ -227,7 +229,7 @@ Acceptance: a town taken by one platoon and left with none rises within the rule
 **6.8 Corps and Governor policy** (`policy.ts`, Hub Policy tab). The settings record per corps, the cascade, **Set here** and **Reset** marks, the "why" line on every inherited number, defaults applied to new units.
 Acceptance: changing Land Corps readiness changes the upkeep and every unit that inherits it; a value set on a division wins and shows "set here"; a unit created later inherits the current policy.
 
-**6.9 County border** (`apps/web/src/map/main.ts`, `counties.ts`, pack). County outlines drawn as the border instead of state outlines, redrawn when ownership changes. Needs the map pack's county outline export if it is not already there (check first; a map pack build takes 1 to 2 hours and Pages picks it up on the next merge).
+**6.9 County border** (`apps/web/src/map/main.ts`, `counties.ts`; county outlines are already built as `countyEdges`). Update after the answers: no place marker; the border follows county control only. County outlines drawn as the border instead of state outlines, redrawn when ownership changes. Needs the map pack's county outline export if it is not already there (check first; a map pack build takes 1 to 2 hours and Pages picks it up on the next merge).
 Acceptance: a captured town moves the line by at least its county; the front-line style and intel fading are kept.
 
 **Order of work:** 6.4, then 6.6 and 6.7 together as the "move, attack, occupy" slice you asked for first, then 6.5, 6.5b and 6.8 (the rank structure and the Organise screen), then 6.9. If you prefer the rank structure first, swap them: 6.4, 6.5, 6.5b, 6.8, 6.6, 6.7, 6.9.
