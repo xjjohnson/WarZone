@@ -13,14 +13,16 @@ export interface Module {
   cost: number; hours: number; upkeep: number;
   /** What it does, for the card. */
   why: string;
+  /** Stat multipliers while fitted (design 8.0): attack, defence, speed, sight, signature, fuel range. */
+  fx?: Partial<Record<'atk' | 'def' | 'speed' | 'sight' | 'sig' | 'range', number>>;
 }
-export const NONE = 0, RECON_MAST = 1, JAMMER = 2, ANTI_DRONE = 3, ARMOUR_KIT = 4, PLOUGH = 5, BRIDGING = 6, MEDIC = 7, RELAY_KIT = 8, DECOY_EMITTER = 9, SONAR = 10, POINT_DEFENCE = 11, FUEL_TANKS = 12, RADAR_ANTENNA = 13;
+export const NONE = 0, RECON_MAST = 1, JAMMER = 2, ANTI_DRONE = 3, ARMOUR_KIT = 4, PLOUGH = 5, BRIDGING = 6, MEDIC = 7, RELAY_KIT = 8, DECOY_EMITTER = 9, SONAR = 10, POINT_DEFENCE = 11, FUEL_TANKS = 12, RADAR_ANTENNA = 13, HEAVY_WEAPONS = 14, FIRE_CONTROL = 15, ENGINE_KIT = 16, CAMO_NET = 17;
 export const MODULES: Module[] = [
   { name: 'Empty', for: 'both', cost: 0, hours: 0, upkeep: 0, why: '' },
-  { name: 'Recon mast', for: 'ground', cost: 15, hours: 4, upkeep: 0.2, why: 'Sight +50 %, but it stands out a little more (signature +10 %).' },
+  { name: 'Recon mast', for: 'ground', cost: 15, hours: 4, upkeep: 0.2, why: 'Sight +50 %, but it stands out a little more (signature +10 %).', fx: { sight: 1.5, sig: 1.1 } },
   { name: 'Jammer', for: 'both', cost: 30, hours: 6, upkeep: 0.5, why: 'On Active it cuts enemy links within 15 km, and enemy EW can hear it from 30 km.' },
   { name: 'Anti-drone kit', for: 'ground', cost: 20, hours: 4, upkeep: 0.3, why: 'Shoots down incoming drones and missiles: blast damage halved.' },
-  { name: 'Extra armour', for: 'ground', cost: 25, hours: 8, upkeep: 0.3, why: 'Defence +25 %, speed -10 %.' },
+  { name: 'Extra armour', for: 'ground', cost: 25, hours: 8, upkeep: 0.3, why: 'Defence +25 %, speed -10 %.', fx: { def: 1.25, speed: 0.9 } },
   { name: 'Mine plough', for: 'ground', cost: 10, hours: 4, upkeep: 0.1, why: 'Breaches obstacles: off-road speed +25 %.' },
   { name: 'Bridging kit', for: 'ground', cost: 25, hours: 6, upkeep: 0.3, why: 'Crosses blown bridges at a quarter of road speed.' },
   { name: 'Medic team', for: 'both', cost: 10, hours: 3, upkeep: 0.2, why: 'Wounded return: +0.5 % strength an hour while it has rations, and morale falls 15 % slower under fire.' },
@@ -28,8 +30,12 @@ export const MODULES: Module[] = [
   { name: 'Decoy emitter', for: 'both', cost: 8, hours: 2, upkeep: 0.1, why: 'On Active it sounds like a radar to enemy EW from 40 km, to draw their attention.' },
   { name: 'Sonar array', for: 'ship', cost: 30, hours: 8, upkeep: 0.4, why: 'Finds submarines at twice the range.' },
   { name: 'Point defence', for: 'ship', cost: 35, hours: 8, upkeep: 0.5, why: 'Close-in guns: missile blast damage cut by 60 %.' },
-  { name: 'Extra fuel tanks', for: 'both', cost: 8, hours: 2, upkeep: 0.1, why: 'Range +40 % (fuel lasts longer), signature +5 %.' },
-  { name: 'Long-range antenna', for: 'radar', cost: 40, hours: 6, upkeep: 0.5, why: 'A mobile radar reaches 30 % farther, and enemy receivers hear it from 30 % farther too.' },
+  { name: 'Extra fuel tanks', for: 'both', cost: 8, hours: 2, upkeep: 0.1, why: 'Range +40 % (fuel lasts longer), signature +5 %.', fx: { sig: 1.05, range: 1.4 } },
+  { name: 'Long-range antenna', for: 'radar', cost: 40, hours: 6, upkeep: 0.5, why: 'A mobile radar reaches 30 % farther, and enemy receivers hear it from 30 % farther too.', fx: { sight: 1.3 } },
+  { name: 'Heavy weapons', for: 'both', cost: 30, hours: 6, upkeep: 0.4, why: 'A bigger gun: attack +25 %, but it is a little louder (signature +5 %).', fx: { atk: 1.25, sig: 1.05 } },
+  { name: 'Fire control', for: 'both', cost: 25, hours: 5, upkeep: 0.3, why: 'Sights and a ballistic computer: attack +12 % and sight +15 %.', fx: { atk: 1.12, sight: 1.15 } },
+  { name: 'Engine upgrade', for: 'both', cost: 20, hours: 5, upkeep: 0.3, why: 'A stronger engine: speed +15 %, but it burns more fuel (range -10 %).', fx: { speed: 1.15, range: 0.9 } },
+  { name: 'Camouflage net', for: 'ground', cost: 8, hours: 2, upkeep: 0.1, why: 'Harder to spot: signature -20 %.', fx: { sig: 0.8 } },
 ];
 /** Module slots by unit kind (design 8.0: 1 or 2 on ground units and ships; none on aircraft, missiles, decoys and fixed sites). */
 export const SLOTS: Record<number, number> = { 0: 1, 1: 2, 2: 1, 3: 1, 5: 1, 10: 1, 11: 2, 12: 1, 17: 1, 18: 1, 19: 2, 20: 1, 21: 1, 14: 1, 15: 1, 27: 1, 33: 2, 34: 2, 35: 1, 36: 1, 37: 1, 38: 2, 39: 2, 40: 1, 41: 1 };
@@ -71,16 +77,22 @@ export const REARM_HOURS: Record<number, number> = { [FIGHTER]: 1, [BOMBER]: 2, 
 
 export const slotsOf = (kind: number): number => SLOTS[kind] ?? 0;
 export const has = (w: World, u: number, m: number): boolean => w.mods[u * 2] === m || w.mods[u * 2 + 1] === m;
-export const fits = (kind: number, m: number): boolean => { const f = MODULES[m]?.for; return !!f && slotsOf(kind) > 0 && (f === 'radar' ? kind === 14 || kind === 15 : f === 'both' || (f === 'ship') === isShip(kind)); };
+/** Kinds with a gun worth upgrading (attack modules fit only these). */
+export const ARMED = new Set([1, 2, 10, 11, 12, 17, 22, 23, 24, 25, 26, 33, 34, 35, 36, 37, 38, 39, 41]);
+export const fits = (kind: number, m: number): boolean => { const f = MODULES[m]?.for; return !!f && slotsOf(kind) > 0 && (!MODULES[m]?.fx?.atk || ARMED.has(kind)) && (f === 'radar' ? kind === 14 || kind === 15 : f === 'both' || (f === 'ship') === isShip(kind)); };
 export const loadoutOf = (w: World, u: number): Loadout | undefined => LOADOUTS[w.kind[u] as number]?.[w.load[u] as number];
 
+/** Product of one effect across the fitted modules (design 8.0). */
+export const fxMods = (m0: number, m1: number, key: 'atk' | 'def' | 'speed' | 'sight' | 'sig' | 'range'): number => (MODULES[m0]?.fx?.[key] ?? 1) * (MODULES[m1]?.fx?.[key] ?? 1);
+const fxu = (w: World, u: number, key: 'atk' | 'def' | 'speed' | 'sight' | 'sig' | 'range'): number => fxMods(w.mods[u * 2] as number, w.mods[u * 2 + 1] as number, key);
 /** Effect multipliers from fitted modules and the loadout. */
-export function sightMul(w: World, u: number): number { return (has(w, u, RECON_MAST) ? 1.5 : 1) * (has(w, u, RADAR_ANTENNA) ? 1.3 : 1) * (loadoutOf(w, u)?.sight ?? 1); }
-export function sigMul(w: World, u: number): number { return (has(w, u, RECON_MAST) ? 1.1 : 1) * (has(w, u, FUEL_TANKS) ? 1.05 : 1); }
-export const defMul = (w: World, u: number): number => (has(w, u, ARMOUR_KIT) ? 1.25 : 1);
-export const speedMul = (w: World, u: number): number => (has(w, u, ARMOUR_KIT) ? 0.9 : 1) * formSpeed(w, u);
+export function sightMul(w: World, u: number): number { return fxu(w, u, 'sight') * (loadoutOf(w, u)?.sight ?? 1); }
+export function sigMul(w: World, u: number): number { return fxu(w, u, 'sig'); }
+export const defMul = (w: World, u: number): number => fxu(w, u, 'def');
+export const atkMul = (w: World, u: number): number => fxu(w, u, 'atk');
+export const speedMul = (w: World, u: number): number => fxu(w, u, 'speed') * formSpeed(w, u);
 export const offroadMul = (w: World, u: number): number => (has(w, u, PLOUGH) ? 1.25 : 1);
-export const burnMul = (w: World, u: number): number => (has(w, u, FUEL_TANKS) ? 1 / 1.4 : 1);
+export const burnMul = (w: World, u: number): number => 1 / fxu(w, u, 'range');
 export const moraleMul = (w: World, u: number): number => (has(w, u, MEDIC) ? 0.85 : 1);
 export const blastMul = (w: World, u: number): number => (has(w, u, POINT_DEFENCE) ? 0.4 : has(w, u, ANTI_DRONE) ? 0.5 : 1);
 export const sonarMul = (w: World, observer: number, target: number): number => (w.kind[target] === SUBMARINE && has(w, observer, SONAR) ? 2 : 1);

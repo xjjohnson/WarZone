@@ -11,7 +11,7 @@ import { airWar, airVuln } from './airwar.js';
 import { indirectFire, groundAA, vsMul } from './arms.js';
 import { shoreFire } from './navy.js';
 import { antiMissile, coastalFire } from './missiledef.js';
-import { defMul, moraleMul, blastMul } from './modules.js';
+import { defMul, atkMul, moraleMul, blastMul } from './modules.js';
 import type { World } from './world.js';
 
 export const ENGAGE_M = 3000;
@@ -80,7 +80,7 @@ export function engage(w: World): void {
     let dmg = 0, vx = 0, vy = 0;
     for (const u of foes) {
       if (broken(w, u) || isOut(w, u, WEAPONS)) continue;
-      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100) * formAttack(w, u) * vsMul(w.kind[u] as number, k) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
+      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100) * formAttack(w, u) * atkMul(w, u) * vsMul(w.kind[u] as number, k) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
       if ((ATK[w.kind[u] as number] as number) > 0) fired[u] = 1;
       const d = Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) || 1; vx += ((w.x[u] as number) - ex) / d; vy += ((w.y[u] as number) - ey) / d;
     }
