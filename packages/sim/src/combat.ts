@@ -10,6 +10,7 @@ import { formAttack } from './formations.js';
 import { airWar, airVuln } from './airwar.js';
 import { indirectFire, groundAA, vsMul } from './arms.js';
 import { shoreFire } from './navy.js';
+import { antiMissile, coastalFire } from './missiledef.js';
 import { defMul, moraleMul, blastMul } from './modules.js';
 import type { World } from './world.js';
 
@@ -24,8 +25,8 @@ export const BROKEN = 15;
 /** Ticks standing still to be fully dug in (2 hours) and the defence multiplier then. */
 export const ENTRENCH_TICKS = 1200, ENTRENCH_MAX = 1.8;
 /** Attack and defence by kind index (design 3.1; air and ships join in 3.3). */
-export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 0.8, 1.8, 2.2, 0, 0, 0, 0, 1.1, 0.1, 0.1, 0, 0, 0.5, 0.2, 0.2, 0.1, 0.4, 0, 0, 0, 0, 0, 0, 1, 2.4, 0.3, 0.2, 1.2, 1.5, 2.6];
-export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8, 1, 1, 1, 1, 0.9, 0.5, 0.6, 0.4, 0.5, 0.5, 0.4, 0.4, 0.5, 0.8, 0.5, 0.4, 0.8, 1, 1, 1, 1, 1.8, 0.7, 0.5, 0.9, 1.2, 1.9];
+export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 0.8, 1.8, 2.2, 0, 0, 0, 0, 1.1, 0.1, 0.1, 0, 0, 0.5, 0.2, 0.2, 0.1, 0.4, 0, 0, 0, 0, 0, 0, 1, 2.4, 0.3, 0.2, 1.2, 1.5, 2.6, 0, 0.3];
+export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8, 1, 1, 1, 1, 0.9, 0.5, 0.6, 0.4, 0.5, 0.5, 0.4, 0.4, 0.5, 0.8, 0.5, 0.4, 0.8, 1, 1, 1, 1, 1.8, 0.7, 0.5, 0.9, 1.2, 1.9, 0.6, 0.5];
 /** Ships fight ships within this range (design 3.3); ground units fight ground units within ENGAGE_M. */
 export const NAVAL_ENGAGE_M = 12000;
 const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAGE_M);
@@ -54,6 +55,8 @@ export function engage(w: World): void {
   indirectFire(w);
   groundAA(w);
   shoreFire(w);
+  antiMissile(w);
+  coastalFire(w);
   const n = w.count, grid = new Map<number, number[]>(), key = (cx: number, cy: number): number => cx * 100003 + cy;
   for (let i = 0; i < n; i++) {
     const idle = !w.routes[i] && w.x[i] === w.tx[i] && w.y[i] === w.ty[i];
