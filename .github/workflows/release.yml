@@ -1,12 +1,14 @@
-# Builds the game and the Android app on every push and pull request.
-# On main, when CHANGELOG.md has a version that has no release yet, it publishes a GitHub release
+# Pull requests and branch pushes run only the quick "build" check (lint, types, unit tests), which is the required check.
+# On main the full site build, the V1 test and the APK run after merge ("site"), and a failure opens an issue ("alert").
+# Branch pushes (claude/**) also run the quick check: pull_request runs have been starting late or not at all.
+# Publishing: when CHANGELOG.md has a version with no release yet, it publishes a GitHub release
 # (the APK, index.html and version.json) that the V1 game's Updates screen finds, and puts the web version on GitHub Pages:
 # V2 at the root and V1 (Classic) at /classic/. The APK still carries V1 until V2 is ready to ship.
 name: Build and release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
   workflow_dispatch:
 
@@ -17,10 +19,32 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # The required check. Quick: lint, types and unit tests only.
   build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint, type-check and unit tests (V2)
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+
+  # After merge only: the full site build, V1 test, APK, release and Pages artifact.
+  site:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
@@ -39,11 +63,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Lint, type-check and unit tests (V2)
-        run: |
-          npm run lint
-          npm run typecheck
-          npm test
 
       - name: Fetch the newest OpenStreetMap map pack, if one exists
         env:
@@ -134,7 +153,7 @@ jobs:
 
   pages:
     # needs GitHub Pages turned on (Settings > Pages > Source: GitHub Actions); a failure here does not stop releases
-    needs: build
+    needs: site
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -144,3 +163,18 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@v4
+
+  # A failed site build on main opens an issue so it gets fixed quickly.
+  alert:
+    needs: [build, site]
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.build.result == 'failure' || needs.site.result == 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Build failed on main at ${GITHUB_SHA::7}" \
+            --body "The Build and release run failed on main: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
