@@ -9,7 +9,7 @@ import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, A
 import { Saves } from '../saves';
 import { MODES, AGENT_COVER, type Mode, chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawFigures, FIGURE_ZOOM } from './present';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, INTENT_NAMES, INTENT_TIPS } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 import { contactAt, contactCard, contactTrack, drawContactSel } from './contact';
@@ -436,9 +436,10 @@ $('card').addEventListener('click', (e) => {
     if (t.closest('[data-orderx]')) { orderDone(); return; }
     const ic = t.closest<HTMLElement>('[data-intent]');
     if (ic && snap) { orderIntent = Number(ic.dataset['intent']); if (sheetNode >= 0) sheetCard(sheetNode); else showCard(`<h3>${INTENT_NAMES[orderIntent]}</h3><span class="k">${INTENT_TIPS[orderIntent]} Now tap the place or junction on the map.</span>`, -1, '<button class="blow" data-orderx="1">Cancel</button>'); return; }
+    const lv = t.closest<HTMLElement>('[data-leave]'); if (lv && sheetNode >= 0) { leaveShare = Number(lv.dataset['leave']); sheetCard(sheetNode); return; }
     const ow = t.closest<HTMLElement>('[data-owar]'); if (ow) { hubTab = 'nations'; hubNation = Number(ow.dataset['owar']); openHub(); return; }
     if (t.closest('[data-oconfirm]') && snap && sheetNode >= 0) {
-      const ids = orderUnits(); post({ kind: 'command', command: { type: 'intent', owner: 0, units: ids, intent: orderIntent, node: sheetNode } });
+      const ids = orderUnits(); post({ kind: 'command', command: { type: 'intent', owner: 0, units: ids, intent: orderIntent, node: sheetNode, ...(orderIntent === OCCUPY ? { share: leaveShare } : {}) } });
       toast(`${INTENT_NAMES[orderIntent]}: ${ids.length} unit${ids.length === 1 ? '' : 's'} to ${placeName(sheetNode) || 'that junction'}.`); orderDone(); return;
     } }
   if ((e.target as HTMLElement).closest('[data-stop1]') && snap && selUnit >= 0) { post({ kind: 'command', command: { type: 'stop', unit: selUnit } }); toast('Stopped where it stands. A formation that is waiting to leave drops that order too.'); return; }
@@ -1607,7 +1608,7 @@ function gatherTick(s: Snapshot): void {
 }
 
 // ---------- The Order sheet (design 6.6): pick an intention, tap the target, see the trip, confirm ----------
-let orderIntent = 0, sheetNode = -1, refusedSeen = -1;
+let orderIntent = 0, sheetNode = -1, refusedSeen = -1, leaveShare = 2;
 /** The ground units of the selection that can take a ground order. */
 function orderUnits(): number[] {
   const s = snap as Snapshot;
@@ -1644,8 +1645,10 @@ function sheetCard(node: number): void {
   const chips = opts.map((o) => `<button class="blow${o.intent === orderIntent ? ' on' : ''}" data-intent="${o.intent}"${o.ok ? '' : ' title="' + o.why + '"'}>${INTENT_NAMES[o.intent]}${o.ok ? '' : ' ✗'}</button>`).join(' ');
   const why = sel ? (sel.ok ? INTENT_TIPS[sel.intent] : sel.why) : `${INTENT_NAMES[orderIntent]} does not fit there.`;
   const war = t.kind === 'enemy' && !t.war ? ` <button class="blow" data-owar="${t.owner}">Declare war…</button>` : '';
-  showCard(`<h3>${placeName(node) || 'That junction'}${who ? ` · ${who}` : ''}</h3><table>${row('Order', INTENT_NAMES[orderIntent] as string)}${row('Units', `${ids.length}`)}${trip}</table><span class="k">${why}</span>`, -1,
-    `${chips}${war} <button class="msel" data-oconfirm="1"${sel?.ok ? '' : ' disabled'}>${sel?.ok ? `Confirm ${INTENT_NAMES[orderIntent]}` : 'Cannot do that here'}</button> <button class="blow" data-orderx="1">Cancel</button>`);
+  const leave = orderIntent === OCCUPY ? `<br>Leave behind once taken: ${LEAVE_NAMES.map((n, k) => `<button class="blow${k === leaveShare ? ' on' : ''}" data-leave="${k}">${n}</button>`).join(' ')}<br>` : '';
+  const leaveRow = orderIntent === OCCUPY ? row('Stay as garrison', `${LEAVE_NAMES[leaveShare]}. "Required only" keeps enough strength for the place's Required presence; the rest stand down where they are.`) : '';
+  showCard(`<h3>${placeName(node) || 'That junction'}${who ? ` · ${who}` : ''}</h3><table>${row('Order', INTENT_NAMES[orderIntent] as string)}${row('Units', `${ids.length}`)}${trip}${leaveRow}</table><span class="k">${why}</span>`, -1,
+    `${chips}${leave}${war} <button class="msel" data-oconfirm="1"${sel?.ok ? '' : ' disabled'}>${sel?.ok ? `Confirm ${INTENT_NAMES[orderIntent]}` : 'Cannot do that here'}</button> <button class="blow" data-orderx="1">Cancel</button>`);
 }
 function orderDone(): void { orderIntent = 0; sheetNode = -1; const s = snap as Snapshot, i = s.id.indexOf(selUnit); if (selSet.size) multiCard(); else if (i >= 0) unitCard(i); else $('card').hidden = true; dirty = true; }
 /** Toast what the sim says about orders it did not carry out. */

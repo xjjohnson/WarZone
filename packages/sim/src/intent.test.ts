@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
-import { createWorld, enqueue, step, attachNav, toSave, fromSave, encodeSave, decodeSave, hashWorld, snapshot, ATTACK, OCCUPY, GARRISON, MOVE, HOLD_I, WITHDRAW, HOLD } from './index.js';
+import { createWorld, enqueue, step, attachNav, toSave, fromSave, encodeSave, decodeSave, hashWorld, snapshot, ATTACK, OCCUPY, GARRISON, MOVE, HOLD_I, WITHDRAW, HOLD, LEAVE_ALL, LEAVE_HALF, LEAVE_REQUIRED, LEAVE_NONE } from './index.js';
 import { declareWar } from './nations.js';
 import type { World } from './index.js';
 
@@ -35,6 +35,17 @@ describe('intentions (6.6)', () => {
     expect(w.intents.has(u)).toBe(true); // not ours yet
     w.places.get(3)!.owner = 0; run(w, 20);
     expect(w.intents.has(u)).toBe(false); expect(w.standing.get(u)?.mode).toBe(HOLD);
+  });
+  it('Leave X behind: all, half, required only or none of the force stay once the place is taken', () => {
+    const stays = (share: number): number => {
+      const w = line(), us = [spawn(w, 0), spawn(w, 0), spawn(w, 0), spawn(w, 0)]; claim(w, 1, 3); declareWar(w, 0, 1);
+      give(w, us, OCCUPY, 3, { share }); run(w, 600);
+      w.places.get(3)!.owner = 0; run(w, 20);
+      return us.filter((u) => w.standing.get(u)?.mode === HOLD).length;
+    };
+    expect(stays(LEAVE_ALL)).toBe(4); expect(stays(LEAVE_HALF)).toBe(2); expect(stays(LEAVE_NONE)).toBe(0);
+    // a small town needs one platoon-equivalent (25 points): one full-strength unit is enough
+    const r = stays(LEAVE_REQUIRED); expect(r).toBeGreaterThanOrEqual(1); expect(r).toBeLessThan(4);
   });
   it('Attack ends when the unit arrives', () => {
     const w = line(), u = spawn(w, 0); claim(w, 1, 3); declareWar(w, 0, 1);

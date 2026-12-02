@@ -261,7 +261,7 @@ export function applyCommands(w: World): void {
     if ('unit' in c && c.unit >= 0 && c.unit < w.count && aboard(w, c.unit)) continue;
     // a hands-on move or stop replaces the unit's standing posture; set it again after the move
     if ('unit' in c && STAND_CANCEL.has(c.type)) { w.standing.delete(c.unit); w.intents.delete(c.unit); }
-    if (c.type === 'orderMark') { if (c.unit >= 0 && c.unit < w.count) w.intents.set(c.unit, { k: c.k, node: c.node, t: w.tick }); continue; }
+    if (c.type === 'orderMark') { if (c.unit >= 0 && c.unit < w.count) w.intents.set(c.unit, c.keep === undefined ? { k: c.k, node: c.node, t: w.tick } : { k: c.k, node: c.node, t: w.tick, keep: c.keep }); continue; }
     if (c.type === 'stand') { w.intents.delete(c.unit); const why = standWhy(w, c.owner, c.unit, c.mode, c.node ?? -1, c.points ?? []); if (why) { if (c.mode !== 0) refuse(w, c.owner, why); } else setStand(w, c.unit, c.mode, c.node ?? -1, c.radius, c.points ?? []); continue; }
     if (c.type === 'scenario') { startScenario(w, c, (o, st) => { const s = w.held.get(o) ?? new Set<number>(); s.add(st); claimState(w, o, st); designate(w); w.held.set(o, s); }); continue; }
     if (c.type === 'awayRule') { w.attacksWhileAway = !!c.attacks; continue; }
@@ -495,7 +495,7 @@ export function hashWorld(w: World): string {
   for (const [o, book] of w.contacts) { const a: number[] = [o]; for (const c of book.values()) { a.push(c.unit, Math.round(c.x), Math.round(c.y), c.t, c.level, c.cat, c.kind, c.owner); if (c.n !== undefined) a.push(-6, Math.round((c.vx ?? 0) * 100), Math.round((c.vy ?? 0) * 100), c.n); } h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.scn) { const q = w.scn, a: number[] = [-7, q.mode, q.chapter, q.streakFrom, q.best, q.miles.length, q.chron.length, q.coach, q.peaceDays, Math.round(q.aggr * 100), q.provoked ? 1 : 0]; for (const k of Object.keys(q.k).sort()) a.push(q.k[k] as number); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.standing.size || w.attacksWhileAway || w.heldFire) { const a: number[] = [-8, w.attacksWhileAway ? 1 : 0, w.heldFire]; for (const [u, s] of [...w.standing].sort((x, y) => x[0] - y[0])) a.push(u, s.mode, s.node, s.r, s.i, s.out, ...s.pts); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
-  if (w.intents.size) { const a: number[] = [-7]; for (const [u, m] of [...w.intents].sort((x, y) => x[0] - y[0])) a.push(u, m.k, m.node); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
+  if (w.intents.size) { const a: number[] = [-7]; for (const [u, m] of [...w.intents].sort((x, y) => x[0] - y[0])) a.push(u, m.k, m.node, m.keep ?? -1); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   return hex(h);
 }
 
