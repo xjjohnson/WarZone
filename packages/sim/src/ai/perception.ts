@@ -30,6 +30,8 @@ export interface Knowledge {
   own: Own;
   /** Treaties and wars (public) and the nation's own memory of the others (design 13). */
   diplo: Diplo;
+  /** A parade (design 6.4) the nation sees makes the target look stronger by this factor, fading to 1 as the parade ends. */
+  show?: Map<number, number>;
   /** Strength of each nation's allies and guarantors that would join its side (zero until treaties exist), as far as this nation knows. */
   allyPower: Map<number, number>;
 }
@@ -88,6 +90,7 @@ export function perceive(k: Knowledge, target: number, caution: number): Perceiv
   }
   // no intelligence at all: hidden strength looks like uncertainty (design 12.3), a band from nothing up to what the target's places could field
   if (seen === 0) high = capacityOf(k, target);
+  else { const f = k.show?.get(target) ?? 1; low *= f; high *= f; }
   return { low, high, perceived: high - (1 - caution) * (high - low) * 0.5, seen, intel: seen > 0 };
 }
 /** Same reading for a personality (an array of the six weights). */

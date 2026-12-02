@@ -19,6 +19,8 @@ export interface Diplo {
   gap: Map<number, number>; ratio: Map<number, number>;
   /** Aid each other nation has sent this one, and the nation that holds more than two fifths of the world's places (or -1). */
   pull?: Map<number, number>; hegemon?: number;
+  /** The tick each other nation was caught using decoys on this one (design 6.4: your word is hollow). */
+  hollow?: Map<number, number>;
 }
 export const treatyOf = (d: Diplo, a: number, b: number): number => d.treaties.find((t) => (t[0] === a && t[1] === b) || (t[0] === b && t[1] === a))?.[2] ?? 0;
 export const sinceOf = (d: Diplo, a: number, b: number): number => d.treaties.find((t) => (t[0] === a && t[1] === b) || (t[0] === b && t[1] === a))?.[3] ?? d.tick;
@@ -27,7 +29,8 @@ const enemiesOf = (d: Diplo, a: number): number[] => d.wars.flatMap((w) => (w[0]
 export const alliesOf = (d: Diplo, a: number): number[] => d.treaties.filter((t) => t[2] === ALLIANCE && (t[0] === a || t[1] === a)).map((t) => (t[0] === a ? t[1] : t[0]));
 
 /** Opinion terms (design 13.2), as [code, value]: what `me` thinks of `other`. */
-export const OPINION_NAMES = ['Treaty', 'Fought a common enemy', 'Old grudge', 'At war', 'Broke a treaty', 'Neighbour friction', 'Temperament', 'Pressure', 'Their aid', 'Great power'] as const;
+export const OPINION_NAMES = ['Treaty', 'Fought a common enemy', 'Old grudge', 'At war', 'Broke a treaty', 'Neighbour friction', 'Temperament', 'Pressure', 'Their aid', 'Great power', 'Your word is hollow'] as const;
+export const HOLLOW_TICKS = 10 * 14400;
 export const DAY = 14400;
 export function opinion(d: Diplo, t: readonly number[], me: number, other: number): { total: number; terms: [number, number][] } {
   const terms: [number, number][] = [];
@@ -44,6 +47,8 @@ export function opinion(d: Diplo, t: readonly number[], me: number, other: numbe
   terms.push([6, Math.round(10 * ((t[HONOR] as number) - (t[AGGRESSION] as number)))]);
   const st = d.step.get(other) ?? 0;
   if (st >= 1 && st < 5) terms.push([7, -4 * st]);
+  const hl = d.hollow?.get(other);
+  if (hl !== undefined && d.tick - hl < HOLLOW_TICKS) terms.push([10, -Math.max(3, Math.round(15 * (1 - (d.tick - hl) / HOLLOW_TICKS)))]);
   const pull = d.pull?.get(other) ?? 0;
   if (pull >= 4) terms.push([8, Math.round(pull / 4)]);
   if (d.hegemon !== undefined && d.hegemon >= 0 && d.hegemon === other && other !== me) terms.push([9, -12]);

@@ -691,6 +691,12 @@ The AI plays by the same rules: same fog, same supply, same money. Difficulty ch
 - Not yet: air and fleet missions, convoys of its own, choice of modules and loadouts, peace (wars last until 5.4 adds peace talks), difficulty-scaled competence. Strength does not heal by itself yet, so long wars grind both sides down and the economy refills them.
 - Soak (`soak.test.ts`): three nations on three seeds for 8 game days in the test run (set `VITE_SOAK_DAYS=100` for the full run, about 1 minute): armies raised, no NaN, no negative treasuries, at least two seeds at war, deterministic, under 2 ms a tick. In 40 day runs places change hands and revolt back.
 
+**Built in 5.5 (defaults, Claude's numbers).** `parade.ts` (constants), `paradeAt`, `setAlert` and `noticeDecoys` in `nations.ts`. Save version 25. Spies, Cover, Counterintel, incidents and decoy exposure by recon were built earlier (chunks 2.2 and spies); 5.5 joins them to the AI and adds parades and alert levels.
+- Parade: a command at a held core city or city, one at a time, $3M, four game hours. Any nation with a unit within 30 km of the city, a contact of the paraded nation within 30 km of it, or a place of its own within 40 km sees it, and reads the nation as up to 30 % stronger, fading in a straight line to 1 as the parade ends. This feeds the same perceived-strength reading the attack utility uses, so a parade can tip a nation from attacking to backing down.
+- Alert level: Normal, Elevated, Maximum set every awake unit of the nation to Ready, Alert or Combat (units in Reserve stay). It costs what those readiness levels already cost in upkeep; the civilian morale cost is not built.
+- Decoy exposure: when a computer nation's contact list holds an Identified decoy of another nation (recon got within 35 % of its sight, as before), it remembers. The decoy's value is already the real (tiny) price once Identified, so it stops adding to the other nation's visible strength, and the other nation's word is held hollow for ten days: an opinion term "Your word is hollow" of up to -15, fading in a straight line. A news line says it.
+- Not yet: computer nations parade, plant decoys or run spies of their own; leaks from planted agents into the AI's orders; the civilian morale cost of alert.
+
 ## 13. Diplomacy and influence
 
 ### 13.1 Instruments
