@@ -7,7 +7,7 @@ import { CityScene, type CompoundView } from './scene.js';
 // around it: name banner, city switcher, build catalogue, radial menu on a tapped structure, collect bubbles, scaffold
 // timer, training sheet and Deploy. It reads only a snapshot-shaped state from its host and sends commands back, so the
 // same view runs on the map page (worker snapshots) and on the practice page (an in-page world).
-export interface CityState { funds: number; industry: Industry[]; done: readonly number[]; occupied(node: number): boolean; /** Assaults on your compounds (4B.7); missing on pages without a fight. */ assaults?: AssaultView[] }
+export interface CityState { funds: number; industry: Industry[]; done: readonly number[]; occupied(node: number): boolean; /** Game seconds (day and night). */ seconds?: number; /** Assaults on your compounds (4B.7); missing on pages without a fight. */ assaults?: AssaultView[] }
 export interface CityHost {
   state(): CityState;
   tier(node: number): number;
@@ -118,6 +118,8 @@ export class CityView {
     const tier = this.host.tier(this.node), cap = i.cap ? 'National capital' : i.cmp === 2 ? 'Military base' : 'City compound';
     this.nameEl.innerHTML = `<b>${this.host.name(this.node)}</b><small>${cap} · ${i.size}×${i.size} · ${i.lay.length} structure${i.lay.length === 1 ? '' : 's'}${i.building ? ' · building' : ''}</small>`;
     this.fundsEl.textContent = '$' + Math.round(st.funds).toLocaleString() + 'M';
+    this.scene.setLife({ size: i.size, items: i.lay.map(([s, x, y, hp]) => ({ s, x, y, hp })), garrison: i.gar, garMax: i.garMax, parked: this.host.unitsAt(this.node), queued: i.queues.reduce((t, x) => t + x[1].length, 0), building: !!i.building, integrity: i.integrity, clock: st.seconds ?? 12 * 3600,
+      assault: st.assaults?.find((a) => a.node === this.node) ? (() => { const a = st.assaults?.find((q) => q.node === this.node) as AssaultView; return { front: a.front, att: a.att, phase: a.phase }; })() : null });
     // switcher
     const all = st.industry.filter((x) => x.size > 0).sort((a, b) => b.cap - a.cap || a.node - b.node), swHtml = all.length > 1 ? all.map((x) => `<button data-n="${x.node}"${x.node === this.node ? ' class="on"' : ''}>${x.cap ? '★ ' : ''}${this.host.name(x.node)}</button>`).join('') : '';
     if (swHtml !== this.lastSw) { this.lastSw = swHtml; this.sw.innerHTML = swHtml; this.sw.onclick = (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-n]'); if (b) this.show(Number(b.dataset['n'])); }; }
