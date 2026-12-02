@@ -1,0 +1,51 @@
+import { describe, it, expect } from 'vitest';
+import { hubHtml, HUB_TABS, meter, contactLabel, STEP_COLOURS, type HubCtx } from './hub';
+import type { Snapshot } from '@frontline/sim';
+
+const snap = {
+  tick: 6000, holders: [[0, 0], [1, 1], [2, 2]], held: [0], wars: [], funds: 1500, taxRate: 1, broke: 0, depots: [7], depotStock: [100, 200, 300, 400], market: [1, 1.3, 0.8, 1],
+  capability: [1, 20, 60, 3], intent: [{ nation: 1, meter: 42, step: 2, reasons: [0, 1], ultimatum: 1, demand: 25, left: 3000 }], deterred: [{ tick: 3000, nation: 2, blocker: 0, step: 1 }],
+  news: [{ tick: 5000, kind: 1, a: 1, b: 0, x: 0 }], treaties: [[1, 1, 100]], proposals: [[1, 2, 1200]], answers: [], opinions: [[1, 12, 0, 8, 1, 4]], influence: [[1, 30, 0, 12]], parade: [], alert: 0,
+  ledger: { tax: 30, units: 12, modules: 2, net: 16, days: Infinity, byReadiness: [0, 5, 0, 0], upkeepByReadiness: [0, 12, 0, 0] },
+  research: { done: [], cur: -1, got: 0, rate: 4 }, missions: [{ kind: 0, have: 1, need: 2, reward: 30 }], industry: [{ node: 3, gar: 5, garMax: 8, integrity: 90, cmp: 1, cap: 1, levels: new Array(22).fill(0).map((_, i) => (i === 0 ? 2 : 0)), size: 0, lay: [], site: null, building: null, queues: [[0, [[1, 5]]]] }],
+  contacts: [{ unit: 9, x: 1000, y: 2000, t: 5900, level: 1, cat: -1, kind: -1, owner: -1 }, { unit: 10, x: 5, y: 6, t: 1000, level: 3, cat: 1, kind: 1, owner: 1 }],
+} as unknown as Snapshot;
+const ctx: HubCtx = { s: snap, states: ['TX', 'OK', 'NM'], placeName: (n) => 'Place ' + n, tier: () => 0, hour: 600 };
+
+describe('hub', () => {
+  it('renders every tab without throwing and keeps the why cards', () => {
+    for (const [k] of HUB_TABS) { const h = hubHtml(ctx, k); expect(h.length).toBeGreaterThan(50); if (k !== 'build') expect(h).toContain('class="why"'); }
+  });
+  it('shows intent as a labelled meter, never colour alone', () => {
+    const h = hubHtml(ctx, 'nations');
+    expect(h).toContain('role="meter"'); expect(h).toContain('Mobilizing'); expect(h).toContain('42/100'); expect(h).toContain('Ultimatum');
+  });
+  it('nation view carries opinion terms, treaty actions and the ultimatum buttons', () => {
+    const h = hubHtml(ctx, 'nations', 1);
+    expect(h).toContain('data-ult="1:1"'); expect(h).toContain('data-deal="r:1:2:1"'); expect(h).toContain('data-deal="a:1:10"'); expect(h).toContain('class="term"');
+  });
+  it('intel lists contacts newest first and labels unknown blips honestly', () => {
+    const h = hubHtml(ctx, 'intel');
+    expect(h.indexOf('Unknown blip')).toBeLessThan(h.indexOf('last seen')); expect(h).toContain('backed down'); expect(contactLabel(snap.contacts[0] as never)).toBe('Unknown blip');
+  });
+  it('market buttons need a depot', () => {
+    expect(hubHtml(ctx, 'market')).toContain('data-h="trade:0:100"');
+    expect(hubHtml({ ...ctx, s: { ...snap, depots: [] } as Snapshot }, 'market')).toContain('need a depot');
+  });
+  it('meter clamps and the step colours are six distinct hues', () => {
+    expect(meter(500, 100, 'x')).toContain('width:100%'); expect(new Set(STEP_COLOURS).size).toBe(6);
+  });
+});
+
+describe('hub build and depot', () => {
+  it('place view lists structures with build buttons, disabled when poor', () => {
+    const c: HubCtx = { ...ctx, tier: () => 0 };
+    const h = hubHtml(c, 'build', -1, 3);
+    expect(h).toContain('data-h="struct:3:'); expect(h).toContain('data-h="card:3"');
+    const poor = hubHtml({ ...c, s: { ...snap, funds: 0 } as Snapshot }, 'build', -1, 3); expect(poor).toContain('disabled');
+  });
+  it('depot picker shows only with several depots', () => {
+    expect(hubHtml(ctx, 'market')).not.toContain('data-h="depot:');
+    expect(hubHtml({ ...ctx, s: { ...snap, depots: [7, 8] } as Snapshot }, 'market')).toContain('data-h="depot:1"');
+  });
+});
