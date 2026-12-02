@@ -36,3 +36,10 @@ export { NONE, RECON_MAST, JAMMER, ANTI_DRONE, ARMOUR_KIT, PLOUGH, BRIDGING, MED
 export type { Module, Loadout } from './modules.js';
 export { SENSORS, WEAPONS, MOBILITY, COMMS, SYSTEM_NAMES, DISABLE_PER_STR, DISABLE_MAX, REPAIR_TICKS, NEAR_PLACE_M, CITY_REPAIR, REPAIR_PARTS_PER_H, BLIND_M, isOut, anyOut, systemsOf, hit, repairTick } from './systems.js';
 export { REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, REP_ALL_SEEN, HIDE_MAX, FORMATION_M, SIZE, hideThreshold, groupSizes, STEALTH, BUMP_M, stealthReach, holds, repOf, stateOf } from './awareness.js';
+export { ARCHETYPES, TRAITS, AGGRESSION, CAUTION, GREED, HONOR, PARANOIA, PRIDE, WILDCARD, SPREAD, DRIFT_MAX, makePersonality, neededRatio } from './ai/personality.js';
+export { perceive, perceiveAs, ratio, inReach, STALE_TICKS, REACH_HOURS, DETOUR, STATIC_REACH_M } from './ai/perception.js';
+export type { Knowledge, Sighting, Perceived } from './ai/perception.js';
+export { knowledgeOf } from './ai/knowledge.js';
+export { THINK_TICKS, setNation, drift, assess, thinkTick } from './nations.js';
+export type { AiNation, Assessment } from './nations.js';
+export { capabilityOf } from './capability.js';

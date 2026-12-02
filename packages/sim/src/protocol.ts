@@ -32,6 +32,8 @@ export type Command =
   /** A transport lets every unit aboard off where it stands, after its unloading time. */
   | { type: 'unload'; unit: number }
   /** A nation holds (or no longer holds) a state: it sees every non-stealth enemy unit there (design 6.1a). */
+  /** Make a nation computer-run with an archetype (0 Hawk, 1 Opportunist, 2 Fortress, 3 Diplomat, 4 Merchant, 5 Wildcard). */
+  | { type: 'nation'; nation: number; archetype: number }
   | { type: 'hold'; owner: number; state: number; held: boolean }
   /** Set the locals' reputation (0 to 100) of a nation in a state; it sets how much they tell it. */
   | { type: 'reputation'; nation: number; state: number; value: number }
@@ -116,6 +118,8 @@ export interface Snapshot {
   /** Market price index per stock (Fuel, Ammo, Parts, Rations). */
   market: number[];
   /** The viewer's missions: kind, progress, goal and the money paid. */
+  /** Threat meter, capability (design 12.6): flat [nation, low, high, contacts seen] per other nation holding land; low and high are what it could bring against you in 24 hours, in millions of unit price. No contacts means no intelligence. */
+  capability: number[];
   missions: { kind: number; have: number; need: number; reward: number }[];
   industry: Industry[];
   /** The viewer's research: finished techs, the current project (-1 none) with points gained, and points per game hour. */

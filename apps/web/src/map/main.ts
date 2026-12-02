@@ -648,6 +648,19 @@ function missionsHtml(): string {
   if (!ms.length) return '<h3>Missions</h3><span class="k">None right now: a new one is offered within the hour.</span>';
   return `<h3>Missions</h3><table>${ms.map((m) => row(MISSION_KINDS[m.kind]?.name ?? 'Mission', `${m.have} / ${m.need}, pays $${m.reward}M`)).join('')}</table><span class="k">${ms.map((m) => MISSION_KINDS[m.kind]?.why).join(' ')} Rewards are only money, never power. Skip a mission you do not want; the next comes after a pause.</span>`;
 }
+/** Threat meter, capability (design 12.6): what you can see of what each other nation could bring against you within a day. */
+function neighboursHtml(): string {
+  const s = snap as Snapshot, c = s.capability;
+  if (!c.length) return '';
+  const rows: string[] = [];
+  for (let i = 0; i < c.length; i += 4) {
+    const n = c[i] as number, lo = c[i + 1] as number, hi = c[i + 2] as number, seen = c[i + 3] as number;
+    const states = s.holders.filter((h) => h[1] === n).map((h) => g.header.states[h[0]] ?? '?').join(', ');
+    const name = (n === 1 ? 'Enemy' : 'Nation ' + n) + (states ? ' (' + states + ')' : '');
+    rows.push(row(name, seen ? (lo === hi ? '$' + hi + 'M' : '$' + lo + ' to ' + hi + 'M') + ' in reach, ' + seen + ' contact' + (seen > 1 ? 's' : '') : 'No intelligence'));
+  }
+  return '<h3>Neighbours</h3><table>' + rows.join('') + '</table><span class="k">Capability: the price of the forces you can see that could reach you within a day, from your own contacts only. A wide band means you know little: units seen only as blips or categories, or old sightings. With no contacts you know nothing: scout, put radar up or plant a spy.</span>';
+}
 const missionActs = (): string => (snap as Snapshot).missions.map((m, i) => `<button class="blow" data-skip="${i}">Skip ${MISSION_KINDS[m.kind]?.name.toLowerCase()}</button>`).join(' ');
 const taxBtn = (): string => ' <button class="blow" data-tax="1" title="Cycles 50, 75, 100, 125 and 150 %">Tax rate</button> <button class="blow" data-research="open">Research</button>';
 function emitBtn(s: Snapshot, i: number): string {
@@ -875,7 +888,7 @@ document.querySelectorAll<HTMLButtonElement>('#sim button[data-r]').forEach((b) 
 moreBtn.addEventListener('click', () => { speedMenu.hidden = !speedMenu.hidden; moreBtn.setAttribute('aria-expanded', String(!speedMenu.hidden)); });
 $('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Depot'][kindSel] as string; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
-$('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard(budgetHtml() + missionsHtml() + '<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>', -1, taxBtn() + missionActs()); else $('card').hidden = true; });
+$('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard(budgetHtml() + missionsHtml() + neighboursHtml() + '<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>', -1, taxBtn() + missionActs()); else $('card').hidden = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
 $('god').addEventListener('click', () => { god = !god; $('god').classList.toggle('on', god); post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; });
 

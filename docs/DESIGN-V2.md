@@ -583,6 +583,17 @@ perceived = high − (1 − caution) × (high − low) × 0.5
 
 So a fully cautious nation (caution 1) reads the high end of the band, and a fully reckless one (caution 0) reads the midpoint. This makes both showing and hiding meaningful: hidden strength looks like uncertainty, and uncertainty scares only cautious nations.
 
+**Built in 5.1 (defaults, Claude's numbers).** Code is in `packages/sim/src/ai/` plus `nations.ts` and `capability.ts`.
+- `knowledge.ts` is the single door between the AI and the world: it gathers the nation's own units and places, its own contact list and the public holder list, and nothing else. Everything else under `ai/` takes a `Knowledge` and a test checks that those files import nothing from the world. A second test proves it by behaviour: a large hidden build-up changes nothing a nation reads, while a visible one does.
+- A contact's owner is known only once it is identified. An unidentified contact is attributed to the holder of the state under it; one inside the reader's own land is attributed to the nearest other nation's place (a guess, as a real analyst would make).
+- Value of a unit is its price in millions (15 days of upkeep, the production cost: an armoured column $23M, a foot patrol $5M). Identified contacts count exactly, Classified ones as the range of their category, bare blips as the range from the cheapest unit to the 75th percentile. A decoy is priced as the armoured column it imitates, so decoys fool this reading until recon exposes them (5.5 handles exposure).
+- Age: a contact's floor shrinks linearly to zero over 12 game hours (it may have left or been destroyed), its ceiling stays.
+- Response radius: a contact counts if it can reach one of the reader's places (or its units, if it has no places) within 24 game hours at its road speed with a 1.3 detour factor; units that cannot move count only within 150 km.
+- `perceived = high - (1 - caution) x (high - low) x 0.5` exactly as above. `ownPower / perceived` is the ratio of 12.4.
+- Personalities are six weights (rounded to 0.01) from the archetype centre plus or minus 0.12, a pure function of the game seed, the nation and the archetype; Wildcard rolls each weight from 0.05 to 0.95. Drift from events stays within 0.2 of the starting weight. Needed ratio `0.7 + 2.4 x caution x (1 - aggression / 2)` gives about 1.0 Hawk, 1.45 Opportunist, 2.5 Fortress.
+- The strategic think runs every 30 game minutes (300 ticks) and stores each nation's reading of every other nation for 5.2. Nations are made with the `nation` command and saved (save v21).
+- The player's snapshot carries `capability`: the same reading from the player's own contacts (low and high, contacts seen, zero means no intelligence). It appears as the Neighbours card in Intel mode, the first piece of the threat meter of 12.6.
+
 ### 12.4 Attack utility
 
 Each AI evaluates every neighbour at its strategic think (every 30 game minutes). Terms:

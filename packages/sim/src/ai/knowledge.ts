@@ -1,0 +1,66 @@
+// The single door between the AI and the world (design 12.8: the AI never reads ground truth). Everything an AI nation is
+// allowed to know is gathered here: its own units and places, its own contact list, and what is public (who holds which
+// state). The rest of the AI code takes a `Knowledge` and cannot reach the world; a test checks that.
+import { KINDS, CATS } from '../nav.js';
+import { unitCost } from '../production.js';
+import type { World } from '../world.js';
+import type { Knowledge, Sighting, Tables } from './perception.js';
+
+let tables: Tables | null = null;
+/** Price and speed tables, built once from the unit list. A decoy is priced like the thing it imitates. */
+export function tablesOf(): Tables {
+  if (tables) return tables;
+  const value = KINDS.map((k, i) => (k.decoy ? unitCost(1) : unitCost(i)));
+  const kmh: number[] = KINDS.map((k) => k.kmh);
+  const real = KINDS.map((k, i) => ({ k, i })).filter((x) => !x.k.decoy);
+  const catKmh = CATS.map((c) => { const l: number[] = real.filter((x) => x.k.cat === c).map((x) => x.k.kmh); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : 40; });
+  const cat = CATS.map((c) => { const v = real.filter((x) => x.k.cat === c).map((x) => value[x.i] as number); return v.length ? ([Math.min(...v), Math.max(...v)] as [number, number]) : ([0, 0] as [number, number]); });
+  const all = real.map((x) => value[x.i] as number).sort((a, b) => a - b);
+  tables = { value, kmh, catKmh, cat, blip: [all[0] as number, all[Math.floor(all.length * 0.75)] as number] };
+  return tables;
+}
+
+/** The state under a point, from the public map (255 when unknown). */
+const stateUnder = (w: World, x: number, y: number): number => w.nav?.stateAt?.(x, y) ?? 255;
+
+/** What nation `me` knows of the world right now. Reads only its own units and places, its own contact list and the public holder list. */
+export function knowledgeOf(w: World, me: number): Knowledge {
+  const nav = w.nav, mine: [number, number][] = [];
+  if (nav) for (const [n, p] of w.places) if (p.owner === me) mine.push([nav.nodeX[n] as number, nav.nodeY[n] as number]);
+  let ownPower = 0;
+  const t = tablesOf();
+  for (let i = 0; i < w.count; i++) {
+    if (w.owner[i] !== me || (w.str[i] as number) <= 0) continue;
+    ownPower += (t.value[w.kind[i] as number] ?? 0) * Math.min(1, (w.str[i] as number) / 100);
+    if (!mine.length) mine.push([w.x[i] as number, w.y[i] as number]);
+  }
+  const holder = new Map<number, number>();
+  for (const [n, s] of w.held) for (const st of s) holder.set(st, n);
+  // where other nations' land is, for guessing whose an unidentified intruder is: their places, else nodes of the states they hold (public map)
+  let foreign: [number, number, number][] | null = null;
+  const foreignPoints = (): [number, number, number][] => {
+    if (foreign) return foreign;
+    foreign = [];
+    if (nav) {
+      for (const [n, p] of w.places) if (p.owner !== me) foreign.push([nav.nodeX[n] as number, nav.nodeY[n] as number, p.owner]);
+      if (!foreign.length && nav.nodeState) {
+        const step = Math.max(1, Math.floor(nav.nodeX.length / 2000));
+        for (let n = 0; n < nav.nodeX.length; n += step) { const h = holder.get(nav.nodeState[n] as number); if (h !== undefined && h !== me) foreign.push([nav.nodeX[n] as number, nav.nodeY[n] as number, h]); }
+      }
+    }
+    return foreign;
+  };
+  const sightings: Sighting[] = [];
+  for (const c of (w.contacts.get(me)?.values() ?? [])) {
+    // the owner is known only once the contact is identified; otherwise it is guessed: the holder of the land under it, or, inside our own land, the nearest other nation
+    let nation = c.owner;
+    if (nation < 0) {
+      const h = holder.get(stateUnder(w, c.x, c.y));
+      if (h !== undefined && h !== me) nation = h;
+      else { let best = Infinity; for (const [x, y, o] of foreignPoints()) { const d = Math.hypot(x - c.x, y - c.y); if (d < best) { best = d; nation = o; } } }
+    }
+    sightings.push({ x: c.x, y: c.y, age: w.tick - c.t, level: c.level, cat: c.cat, kind: c.kind, nation });
+  }
+  const nations = [...new Set([...holder.values()])].sort((a, b) => a - b);
+  return { me, tick: w.tick, nations, mine, ownPower, sightings, tables: t };
+}
