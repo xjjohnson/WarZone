@@ -26,21 +26,26 @@ describe('AWACS', () => {
 });
 
 describe('sensors and contacts', () => {
-  // a recon vehicle sees 10 km; a unit standing still shows 60% of itself, so 6 km
+  // a recon vehicle sees 10 km; a unit standing still shows 60% of itself, so 6 km. Recon looks harder than eyes: a category inside 90 percent, the type inside 70.
   it('detects, classifies and identifies at the expected ranges', () => {
     expect(seen(RECON, TRUCK, 7000)).toBeUndefined();
     expect(seen(RECON, TRUCK, 5500)?.level).toBe(DETECTED);
-    expect(seen(RECON, TRUCK, 4000)?.level).toBe(CLASSIFIED);
-    expect(seen(RECON, TRUCK, 2500)?.level).toBe(IDENTIFIED);
+    expect(seen(RECON, TRUCK, 4800)?.level).toBe(CLASSIFIED);
+    expect(seen(RECON, TRUCK, 3500)?.level).toBe(IDENTIFIED);
+  });
+  it('ordinary eyes classify inside 80 percent of their range and identify inside 50', () => {
+    // an armoured column sees 4 km, a standing truck shows 60 percent of itself: 2.4 km
+    expect(seen(ARMOUR, TRUCK, 1800)?.level).toBe(CLASSIFIED);
+    expect(seen(ARMOUR, TRUCK, 1000)?.level).toBe(IDENTIFIED);
   });
   it('reveals only as much as the level allows', () => {
-    const d = seen(RECON, ARMOUR, 5500), c = seen(RECON, ARMOUR, 4000), i = seen(RECON, ARMOUR, 2500);
+    const d = seen(RECON, ARMOUR, 5800), c = seen(RECON, ARMOUR, 4800), i = seen(RECON, ARMOUR, 3500);
     expect([d?.cat, d?.kind, d?.owner]).toEqual([-1, -1, -1]);
     expect([c?.cat, c?.kind, c?.owner]).toEqual([1, -1, -1]);
     expect([i?.cat, i?.kind, i?.owner]).toEqual([1, ARMOUR, 1]);
   });
   it('a decoy and a real armoured column look the same at Classified, and a close recon pass exposes the decoy', () => {
-    const a = seen(RECON, ARMOUR, 4000), b = seen(RECON, DECOY, 4000);
+    const a = seen(RECON, ARMOUR, 4800), b = seen(RECON, DECOY, 4800);
     expect({ ...a, unit: 0 }).toEqual({ ...b, unit: 0 });
     expect(seen(RECON, DECOY, 2500)?.kind).toBe(ARMOUR); // identified, but only as what it imitates
     expect(seen(RECON, DECOY, 1500)?.kind).toBe(DECOY); // very close: exposed
@@ -78,5 +83,40 @@ describe('sensors and contacts', () => {
     const r = fromSave(decodeSave(encodeSave(toSave(w))));
     expect(hashWorld(r)).toBe(hashWorld(w));
     expect(contactsOf(r, 0).size).toBe(1);
+  });
+});
+
+describe('AWACS ground picture (Justin 2026-12-02: aircraft, ships and heavier ground units, not people)', () => {
+  const AWACS = 15, FOOT = 2;
+  const watch = (kind: number, d: number, move: boolean) => {
+    const w = createWorld(1);
+    enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: AWACS });
+    enqueue(w, { type: 'spawn', owner: 1, x: d, y: 0, kind });
+    step(w);
+    if (move) enqueue(w, { type: 'maneuver', unit: 1, x: d, y: 20000 });
+    for (let i = 0; i < 8; i++) step(w);
+    return contactsOf(w, 0).get(1);
+  };
+  it('sees moving armour and trucks at a fifth of its range, never people on foot or units standing still', () => {
+    expect(watch(ARMOUR, 35000, true)?.level).toBe(DETECTED);
+    expect(watch(TRUCK, 35000, true)?.level).toBe(DETECTED);
+    expect(watch(ARMOUR, 70000, true)).toBeUndefined(); // beyond 60 km
+    expect(watch(FOOT, 10000, true)).toBeUndefined();
+    expect(watch(ARMOUR, 50000, false)).toBeUndefined();
+  });
+  it('never identifies what it sees on the ground, even close in', () => {
+    const c = watch(ARMOUR, 5000, true);
+    expect(c?.level).toBe(CLASSIFIED);
+    expect(c?.kind).toBe(-1);
+  });
+});
+
+describe('radar does not see through a decoy', () => {
+  it('a ground radar identifies a decoy column as the armour it imitates, and only recon exposes it', () => {
+    const w = createWorld(1);
+    enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: 14 });
+    enqueue(w, { type: 'spawn', owner: 1, x: 2000, y: 0, kind: DECOY });
+    step(w); for (let i = 0; i < 6; i++) step(w);
+    expect(contactsOf(w, 0).get(1)).toMatchObject({ level: IDENTIFIED, kind: ARMOUR });
   });
 });
