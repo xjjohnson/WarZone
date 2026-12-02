@@ -103,7 +103,9 @@ export function awarenessTick(w: World): void {
       if (old && old.t === w.tick) { Object.assign(old, ids); continue; }
       const [x, y] = reported(w, t, r, holds(w, n, st));
       if (!x && !y) continue; // a vague source with nothing new to tell this sweep
-      if (old) Object.assign(old, ids, { x, y, t: w.tick }); else book.set(t, { unit: t, x, y, t: w.tick, ...ids });
+      // locals give no track: their positions are rough (or, at good reputation, exact but without a velocity)
+      const by = holds(w, n, st) && r >= REP_IDENTIFY ? -1 : -2;
+      if (old) { Object.assign(old, ids, { x, y, t: w.tick, by }); delete old.vx; delete old.vy; old.n = 1; } else book.set(t, { unit: t, x, y, t: w.tick, by, ...ids });
     }
   }
 }

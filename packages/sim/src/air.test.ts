@@ -152,10 +152,11 @@ describe('ground radar and AWACS', () => {
     run(w, 6);
     return contactsOf(w, 0).has(1);
   };
-  it('a ground radar sees aircraft out to 80 km but no ground units', () => {
+  it('a ground radar sees aircraft out to 80 km and the ground only at 35 percent of that', () => {
     expect(sees(GROUND_RADAR, 70000, BOMBER)).toBe(true);
     expect(sees(GROUND_RADAR, 90000, BOMBER)).toBe(false);
-    expect(sees(GROUND_RADAR, 10000, 2)).toBe(false);
+    expect(sees(GROUND_RADAR, 10000, 2)).toBe(true);
+    expect(sees(GROUND_RADAR, 40000, 2)).toBe(false);
   });
   it('an AWACS sees aircraft out to 300 km, far beyond any ground radar', () => {
     expect(sees(AWACS, 250000, BOMBER)).toBe(true);

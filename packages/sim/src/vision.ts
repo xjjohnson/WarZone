@@ -5,7 +5,7 @@
 import { KINDS, CATS, isAir } from './nav.js';
 import type { World } from './world.js';
 import type { Contact } from './sense.js';
-import { DETECTED, CLASSIFIED, IDENTIFIED, STILL_SIGNATURE, CANYON_HIDE } from './sense.js';
+import { STILL_SIGNATURE, CANYON_HIDE, RES_EYES, RES_RADAR, levelAt } from './sense.js';
 import { STEALTH } from './awareness.js';
 import { PLACE_LINK_INTEGRITY, RECEIVERS } from './comms.js';
 import { placeTier, placeRep, type Place } from './places.js';
@@ -24,7 +24,7 @@ const RADARPOST = 12;
 /** A place you lost keeps showing you its surroundings for this long, fading to nothing (Justin: a few hours rather than vanishing). */
 export const FADE_TICKS = 3 * 600;
 
-export interface Eyes { node: number; owner: number; x: number; y: number; bubble: number; radar: number; why: string; /** Share of full range kept (0 to 1) and 1 for a field work. */ f: number; work: boolean }
+export interface Eyes { node: number; owner: number; x: number; y: number; bubble: number; radar: number; /** Radar post level 1 to 3 (0 none), which sets how much it makes out. */ rl: number; why: string; /** Share of full range kept (0 to 1) and 1 for a field work. */ f: number; work: boolean }
 
 /** Share of its range a place keeps given damage and the locals' mood (1 when whole and liked). */
 export function placeFactor(w: World, node: number): { f: number; why: string } {
@@ -58,14 +58,14 @@ export function eyesOf(w: World): Eyes[] {
     const p = w.places.get(node) as Place;
     if (p.fd) for (const k of Object.keys(p.fd).map(Number).sort((a, b) => a - b)) {
       const left = 1 - (w.tick - (p.fd[k] as number)) / FADE_TICKS, tier = placeTier(nav, node), b = (BUBBLE_M[tier] ?? 0) * left * fxOf(w, k, 'sight');
-      if (left > 0 && b > 0) out.push({ node, owner: k, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number, bubble: b, radar: 0, why: 'Lost: its view fades over three hours.', f: left, work: false });
+      if (left > 0 && b > 0) out.push({ node, owner: k, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number, bubble: b, radar: 0, rl: 0, why: 'Lost: its view fades over three hours.', f: left, work: false });
     }
     if (p.owner < 0) continue;
     const tier = placeTier(nav, node), base = BUBBLE_M[tier] ?? 0, { f, why } = placeFactor(w, node);
     const bubble = base * f * fxOf(w, p.owner, 'sight'), radar = radarRange(w, node);
-    if (bubble > 0 || radar > 0) out.push({ node, owner: p.owner, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number, bubble, radar, why, f, work: false });
+    if (bubble > 0 || radar > 0) out.push({ node, owner: p.owner, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number, bubble, radar, rl: Math.min(3, p.b?.[RADARPOST] ?? 0), why, f, work: false });
   }
-  for (const k of workSenses(w)) if (k.eyes > 0 || k.radar > 0) out.push({ node: k.node, owner: k.owner, x: k.x, y: k.y, bubble: k.eyes, radar: k.radar, why: 'A field work: fragile, and a radar site can be heard.', f: 1, work: true });
+  for (const k of workSenses(w)) if (k.eyes > 0 || k.radar > 0) out.push({ node: k.node, owner: k.owner, x: k.x, y: k.y, bubble: k.eyes, radar: k.radar, rl: k.radar > 0 ? 1 : 0, why: 'A field work: fragile, and a radar site can be heard.', f: 1, work: true });
   return out;
 }
 
@@ -80,12 +80,13 @@ export function placeSight(w: World, grid: Map<number, number[]>, CELL: number, 
       const air = isAir(kt), tn = w.node[t] as number, hide = !w.routes[t] && tn >= 0 && w.nav?.rugged ? 1 - CANYON_HIDE * w.nav.rugged(tn) : 1;
       const sig = (w.routes[t] || air ? 1 : STILL_SIGNATURE) * hide;
       const d = Math.hypot((w.x[t] as number) - e.x, (w.y[t] as number) - e.y);
-      const range = Math.max(e.bubble * (air ? EYE_AIR_SHARE : 1), e.radar * (air ? 1 : SURFACE_SHARE)) * sig;
-      if (d > range) continue;
+      // what the eyes of the place and its radar make out, each by its own rule; the better reading counts
+      const re = e.bubble * (air ? EYE_AIR_SHARE : 1) * sig, rr = e.radar * (air ? 1 : SURFACE_SHARE) * sig;
+      const level = Math.max(d <= re ? levelAt(d, re, RES_EYES) : 0, d <= rr ? levelAt(d, rr, RES_RADAR[Math.max(1, e.rl)] as never) : 0);
+      if (!level) continue;
       if (w.nav?.los && w.nav.nodeElev && d > 1000 && !w.nav.los(e.node, (w.x[t] as number) - e.x, (w.y[t] as number) - e.y, (air ? (w.alt[t] as number) : tn >= 0 ? (w.nav.nodeElev[tn] as number) : 0) - (w.nav.nodeElev[e.node] as number))) continue;
-      const level = d <= 0.5 * range ? IDENTIFIED : d <= 0.8 * range ? CLASSIFIED : DETECTED;
       const shownKind = tk.decoy ? 1 : kt, shownCat = CATS.indexOf((KINDS[shownKind] as { cat: (typeof CATS)[number] }).cat);
-      see(e.owner, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level, cat: shownCat, kind: shownKind, owner: to });
+      see(e.owner, { unit: t, x: w.x[t] as number, y: w.y[t] as number, t: w.tick, level, cat: shownCat, kind: shownKind, owner: to, by: -1 });
     }
   }
 }
