@@ -1857,6 +1857,7 @@ $('hub').addEventListener('click', (e) => {
   const [kind, a, b] = (h.dataset['h'] as string).split(':') as [string, string | undefined, string | undefined];
   if (kind === 'close') closeHub();
   else if (kind === 'chron') chronicleOut(a === 'save');
+  else if (kind === 'pol') { const [sc, id, f] = (a as string).split('.').map(Number) as [number, number, number]; send({ type: 'policy', owner: 0, scope: sc, id, field: f, value: Number(b) }); again(); }
   else if (kind === 'divsel') { const d = snap.divs.find((x) => x.id === Number(a)); if (d) { closeHub(); selectIds(d.units, `in ${d.name}`); } }
   else if (kind === 'divname') { const d = snap.divs.find((x) => x.id === Number(a)); const nm = d ? window.prompt('Name this division (empty for the automatic name)', d.custom ? d.name : '') : null; if (d && nm !== null) { send({ type: 'divName', owner: 0, div: d.id, name: nm }); again(); } }
   else if (kind === 'divmove') { if (hubUi.orgPick >= 0) { send({ type: 'divMove', owner: 0, units: [hubUi.orgPick], div: Number(a) }); hubUi.orgPick = -1; again(); } }
