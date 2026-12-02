@@ -660,13 +660,18 @@ const hexRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3),
 /** One pixel per county cell: the colour of the biggest holder, stronger the larger its share (under a quarter stays clear). */
 function countyImage(s: Snapshot): HTMLCanvasElement | null {
   if (!cgrid || !s.counties.length) return null;
-  const key = s.counties.join(',');
+  const key = s.counties.join(',') + '|' + s.held.join(',');
   if (key === cKey && cImg) return cImg;
   cKey = key; cImg = cImg ?? document.createElement('canvas'); cImg.width = cgrid.w; cImg.height = cgrid.h;
   const top = new Map<number, [number, number]>(); for (let k = 0; k + 4 < s.counties.length; k += 5) top.set(s.counties[k] as number, [s.counties[k + 1] as number, s.counties[k + 2] as number]);
   const c = cImg.getContext('2d') as CanvasRenderingContext2D, d = c.createImageData(cgrid.w, cgrid.h);
   for (let j = 0; j < cgrid.h; j++) for (let i = 0; i < cgrid.w; i++) {
-    const t = top.get(cgrid.ids[j * cgrid.w + i] as number); if (!t || t[1] < 25) continue;
+    const cid = cgrid.ids[j * cgrid.w + i] as number, t = top.get(cid), p0 = (j * cgrid.w + i) * 4;
+    if (!t || t[1] < 25) {
+      // a county inside a state you hold, where you own too little of it to count: a faint wash of your colour so the state still reads as yours
+      if (cid && s.held.includes(cgrid.state[cid - 1] as number)) { const [r0, g0, b0] = hexRgb(OWNER_COL[0] ?? '#3b82f6'); d.data[p0] = r0; d.data[p0 + 1] = g0; d.data[p0 + 2] = b0; d.data[p0 + 3] = 14; }
+      continue;
+    }
     const [r, gg, b] = hexRgb(OWNER_COL[t[0]] ?? '#888888'), p = (j * cgrid.w + i) * 4;
     d.data[p] = r; d.data[p + 1] = gg; d.data[p + 2] = b; d.data[p + 3] = t[1] > 50 ? 70 + Math.round((t[1] - 50) * 0.8) : 38;
   }
