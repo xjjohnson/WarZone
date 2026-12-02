@@ -168,11 +168,20 @@ export class CityView {
       const as = st.assaults?.find((a) => a.node === this.node);
       if (!as) html = '<p class="cv-note">The compound is not under assault. When it is, you can stand the garrison at the posts below and commit the reserve.</p>';
       else {
-        const rows = POSTS.map((name, k) => `<div class="cv-row"><div><b>${name}${k === as.front ? ' <span class="cv-tag">under attack</span>' : ''}</b><small>${as.posts[k]} % · about ${(as.gar * (as.posts[k] as number) / 100).toFixed(1)} men</small></div><div class="cv-step"><button data-dp="${k}:-" aria-label="Fewer at ${name}">&minus;</button><button data-dp="${k}:+" aria-label="More at ${name}">+</button></div></div>`).join('');
+        const rows = POSTS.map((name, k) => `<div class="cv-row"><div><b>${name}${k === as.front ? ' <span class="cv-tag">under attack</span>' : ''}</b><small>${Math.round(as.posts[k] as number)} % · about ${(as.gar * (as.posts[k] as number) / 100).toFixed(1)} men</small></div><div class="cv-step"><button data-dp="${k}:-" aria-label="Fewer at ${name}">&minus;</button><button data-dp="${k}:+" aria-label="More at ${name}">+</button></div></div>`).join('');
         const why = st.funds < RESERVE_COST ? `Needs $${RESERVE_COST}M` : '';
+        const mode = `<div class="cv-acts"><button class="cv-act${as.cmd ? '' : ' on'}" data-dmode="emg">Emergency orders</button><button class="cv-act${as.cmd ? ' on' : ''}" data-dmode="cmd">Take command</button></div>`;
+        const SHORT = ['Gate', 'Walls', 'Defs', 'Inner', 'CP'];
+        const squads = as.squads.map((q, k) => {
+          const [n, at, to, left, ctr] = q as [number, number, number, number, number];
+          const where = to >= 0 ? `walking to ${POSTS[to]?.toLowerCase()}, ${hm((left * 6) / 3600)}` : `at the ${POSTS[at]?.toLowerCase()}${ctr ? ', counter-attacking' : ''}`;
+          const dest = to >= 0 ? to : at;
+          return `<div class="cv-row"><div><b>Squad ${k + 1}</b><small>${n.toFixed(1)} men, ${where}</small></div><div class="cv-step">${SHORT.map((sh, p) => `<button data-sq="${k}:${p}"${p === dest ? ' disabled' : ''} aria-label="Send squad ${k + 1} to the ${POSTS[p]?.toLowerCase()}">${sh}</button>`).join('')}<button data-sqc="${k}"${to >= 0 || ctr ? ' disabled' : ''} aria-label="Counter-attack with squad ${k + 1}">Hit</button></div></div>`;
+        }).join('');
+        const reserve = `<button class="cv-act" data-dres="1"${why ? ' disabled' : ''}>Commit the reserve: $${RESERVE_COST}M, +${RESERVE_POINTS} men${why ? ' (' + why + ')' : ''}</button>`;
         html = `<p class="cv-note">${PHASES[as.phase]} phase: the enemy attacks the <b>${POSTS[as.front]?.toLowerCase()}</b> with ${as.att}; the defence there is ${as.def}. It breaks through if its attack is still higher when the phase ends in ${hm(as.hours)}. ${as.fails ? `Thrown back ${as.fails} time${as.fails === 1 ? '' : 's'} so far.` : ''}</p>`
-          + `<h4>Garrison posts</h4>${rows}<div class="cv-acts"><button class="cv-act" data-dpre="front">Mass at the point of attack</button><button class="cv-act" data-dpre="even">Spread evenly</button><button class="cv-act" data-dres="1"${why ? ' disabled' : ''}>Commit the reserve: $${RESERVE_COST}M, +${RESERVE_POINTS} men${why ? ' (' + why + ')' : ''}</button></div>`
-          + '<p class="cv-note">The + button takes 10 % from the biggest other post; the minus button sends 10 % to the point of attack. Towers and bunkers near the gate add to the gate, others to the walls or defences, so where you built them matters.</p>';
+          + mode + (as.cmd ? `<h4>Squads</h4>${squads}<div class="cv-acts">${reserve}</div><p class="cv-note">Take command: send each squad to a post (Gate, Walls, Defences, Inner ring, Command post). A squad walks about ten minutes per step and defends only where it stands, so moving it leaves the old post thinner. Hit orders a counter-attack: the squad loses 15 % of itself for 35 % more defence at its post until the phase ends. Emergency orders gives the posts back as percentages at once.</p>` : `<h4>Garrison posts</h4>${rows}<div class="cv-acts"><button class="cv-act" data-dpre="front">Mass at the point of attack</button><button class="cv-act" data-dpre="even">Spread evenly</button><button class="cv-act" data-dres="1"${why ? ' disabled' : ''}>Commit the reserve: $${RESERVE_COST}M, +${RESERVE_POINTS} men${why ? ' (' + why + ')' : ''}</button></div>`
+          + '<p class="cv-note">The + button takes 10 % from the biggest other post; the minus button sends 10 % to the point of attack. Towers and bunkers near the gate add to the gate, others to the walls or defences, so where you built them matters.</p>');
       }
     } else if (sh.kind === 'build') {
       title = 'Build';
@@ -211,6 +220,10 @@ export class CityView {
   }
   private sheetClick(e: Event): void {
     const t = e.target as HTMLElement, i = this.ind(); if (!i) return;
+    const dmode = t.closest<HTMLElement>('[data-dmode]'), sq = t.closest<HTMLElement>('[data-sq]'), sqc = t.closest<HTMLElement>('[data-sqc]');
+    if (dmode) { this.host.cmd({ type: 'command', owner: 0, node: this.node, on: dmode.dataset['dmode'] === 'cmd' }); this.say(dmode.dataset['dmode'] === 'cmd' ? 'You command the squads yourself.' : 'The garrison follows the posts again.'); this.lastSheet = ''; return; }
+    if (sq) { const [k, p] = (sq.dataset['sq'] as string).split(':').map(Number) as [number, number]; this.host.cmd({ type: 'squad', owner: 0, node: this.node, squad: k, to: p }); this.lastSheet = ''; return; }
+    if (sqc) { this.host.cmd({ type: 'squad', owner: 0, node: this.node, squad: Number(sqc.dataset['sqc']), to: 0, counter: true }); this.say('The squad charges: it pays men for a stronger stand.'); this.lastSheet = ''; return; }
     const dp = t.closest<HTMLElement>('[data-dp]'), dpre = t.closest<HTMLElement>('[data-dpre]'), dres = t.closest<HTMLElement>('[data-dres]');
     if (dp || dpre || dres) { this.defendClick(dp, dpre, dres); return; }
     const b = t.closest<HTMLElement>('[data-b]'), tr = t.closest<HTMLElement>('[data-t]'), c = t.closest<HTMLElement>('[data-c]'), u = t.closest<HTMLElement>('[data-u]'), go = t.closest<HTMLElement>('[data-go]'), mv = t.closest<HTMLElement>('[data-mv]'), dm = t.closest<HTMLElement>('[data-dm]');

@@ -5,7 +5,7 @@ import { fights, alive, broken } from './combat.js';
 import { repOf } from './awareness.js';
 import type { Nav } from './nav.js';
 import type { World } from './world.js';
-import { assaultStep, garrisonHour, relocate, RELOCATE_AI_TICKS, RELOCATE_AUTO_TICKS, type Assault } from './assault.js';
+import { assaultStep, garrisonHour, relocate, RELOCATE_AI_TICKS, RELOCATE_AUTO_TICKS, type Assault, type Squad } from './assault.js';
 import { type Item, syncLayout, layoutHour, adjacent, YARD_I as LAY_YARD, COMMAND_I as LAY_CMD, PAIR_REBUILD } from './layout.js';
 
 /** `rep` holds the locals' own view of nations where it differs from their state's (design 6.0c: small towns carry local reputation). */
@@ -18,7 +18,7 @@ export interface Place {
   /** 4B.1: placed structure instances in the compound (only places with a compound). */
   lay?: Item[];
   /** 4B.7: the assault in progress, the garrison posts (shares of 100 over Gate, Walls, Defences, Inner ring, Command post), garrison points when below full, and ticks until another assault may start. */
-  as?: Assault; post?: number[]; gar?: number; rest?: number;
+  as?: Assault; /** 4B.8: Take command squads (absent under Emergency orders). */ sq?: Squad[]; post?: number[]; gar?: number; rest?: number;
   /** Vision: the owner at the last sweep, and when each former owner lost the place (its eyes fade over FADE_TICKS). */
   sn?: number; fd?: Record<number, number>;
 }

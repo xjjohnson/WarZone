@@ -54,6 +54,7 @@ export { influenceOf, INFLUENCE_NAMES, UNION_AT, AID_STEPS } from './influence.j
 export { NAP, TRADE, ALLIANCE, PEACE, TREATY_NAMES, OPINION_NAMES, REASONS, opinion, evalProposal, treatyOf, ALLIANCE_AFTER } from './ai/diplomacy.js';
 export { proposeTo, replyTo, breakTreaty, makePeace, N_TREATY, N_PEACE, N_BREAK } from './nations.js';
 
+export { SQUAD_SIZE, STEP_TICKS, COUNTER_COST, COUNTER_BONUS, type Squad } from './assault.js';
 export { POSTS, PHASES, DEFAULT_POSTS, garrisonMax, garrisonOf, postsOf, defenceAt, attackPower, normalisePosts, RESERVE_COST, RESERVE_POINTS, RELOCATE_COST, reserveWhy, relocateWhy, type AssaultView, type Assault } from './assault.js';
 export { BUBBLE_M, RADAR_M, SURFACE_SHARE, EYE_AIR_SHARE, FADE_TICKS, eyesOf, placeFactor, radarRange, heardPosts } from './vision.js';
 export * from './formations.js';

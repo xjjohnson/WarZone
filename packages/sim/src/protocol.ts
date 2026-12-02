@@ -94,6 +94,9 @@ export type Command =
   /** Emergency orders (4B.7): stand the garrison at the posts Gate, Walls, Defences, Inner ring and Command post (five shares, scaled to 100); commit the reserve while under assault; move the national capital after losing it. */
   | { type: 'posts'; owner: number; node: number; shares: number[] }
   | { type: 'reserve'; owner: number; node: number }
+  /** 4B.8: switch a compound between Emergency orders (false) and Take command (true), and move a squad to a post or order it to counter-attack. */
+  | { type: 'command'; owner: number; node: number; on: boolean }
+  | { type: 'squad'; owner: number; node: number; squad: number; to: number; counter?: boolean }
   | { type: 'relocate'; owner: number; node: number }
   /** Queue a unit at a place you hold; needs the right structure and level, pays now. */
   | { type: 'train'; owner: number; node: number; kind: number }

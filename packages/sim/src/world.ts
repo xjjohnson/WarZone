@@ -7,7 +7,7 @@ import { type Formation, group, groupWhy, merge, rename, split, formBattalion, e
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
 import { promote, claimState, buyWhy, buy, cede, placeRep, compoundTick, designate, placeTier, CORE } from './places.js';
-import { setPosts, commitReserve, relocate, relocateWhy, assaultsView, garrisonOf, garrisonMax } from './assault.js';
+import { takeCommand, orderSquad, setPosts, commitReserve, relocate, relocateWhy, assaultsView, garrisonOf, garrisonMax } from './assault.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
@@ -252,6 +252,8 @@ export function step(w: World): void {
     if (c.type === 'moveStruct') { const p = w.places.get(c.node); if (p && p.owner === c.owner && p.occ === 0 && (w.funds.get(c.owner) ?? 0) >= MOVE_COST && moveItem(p, c.structure, c.index, c.x, c.y)) w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) - MOVE_COST); continue; }
     if (c.type === 'demolish') { demolish(w, c.owner, c.node, c.structure, c.index); continue; }
     if (c.type === 'posts') { setPosts(w, c.owner, c.node, c.shares); continue; }
+    if (c.type === 'command') { takeCommand(w, c.owner, c.node, c.on); continue; }
+    if (c.type === 'squad') { orderSquad(w, c.owner, c.node, c.squad, c.to, !!c.counter); continue; }
     if (c.type === 'reserve') { commitReserve(w, c.owner, c.node); continue; }
     if (c.type === 'relocate') { if (w.nav && !relocateWhy(w, c.owner, c.node, placeTier(w.nav, c.node) === CORE)) relocate(w, c.owner, c.node); continue; }
     if (c.type === 'collect') { const p = w.places.get(c.node); if (p && p.owner === c.owner) w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) + takeStore(p)); continue; }
