@@ -61,10 +61,21 @@ export function stateOf(w: World, i: number): number {
   return nav.stateAt ? nav.stateAt(w.x[i] as number, w.y[i] as number) : n >= 0 && nav.nodeState ? (nav.nodeState[n] as number) : 255;
 }
 
-/** The view of nation n held by the nearest place within LOCAL_M that has its own value for n (a town's locals talk about their surroundings), or undefined. */
-function localRep(locals: [number, number, Place][], n: number, x: number, y: number): number | undefined {
+/** Places with their own view of nations, bucketed by LOCAL_M so a lookup only reads the nine cells around a unit (hundreds of places carry a view once taxes or spies have moved it). */
+interface LocalIndex { all: [number, number, Place][]; cells: Map<number, number[]> }
+const cellKey = (cx: number, cy: number): number => cx * 100003 + cy;
+function indexLocals(all: [number, number, Place][]): LocalIndex {
+  const cells = new Map<number, number[]>();
+  all.forEach(([px, py], i) => { const k = cellKey(Math.floor(px / LOCAL_M), Math.floor(py / LOCAL_M)), l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]); });
+  return { all, cells };
+}
+/** The view of nation n held by the nearest place within LOCAL_M that has its own value for n (a town's locals talk about their surroundings), or undefined. Same answer as scanning every place in order. */
+function localRep(ix: LocalIndex, n: number, x: number, y: number): number | undefined {
+  const cx = Math.floor(x / LOCAL_M), cy = Math.floor(y / LOCAL_M), cand: number[] = [];
+  for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) { const l = ix.cells.get(cellKey(cx + gx, cy + gy)); if (l) for (const i of l) cand.push(i); }
+  cand.sort((a, b) => a - b);
   let best = LOCAL_M, r: number | undefined;
-  for (const [px, py, p] of locals) { const v = p.rep?.[n]; if (v === undefined) continue; const d = Math.hypot(px - x, py - y); if (d <= best) { best = d; r = v; } }
+  for (const i of cand) { const [px, py, p] = ix.all[i] as [number, number, Place]; const v = p.rep?.[n]; if (v === undefined) continue; const d = Math.hypot(px - x, py - y); if (d <= best) { best = d; r = v; } }
   return r;
 }
 
@@ -72,14 +83,14 @@ function localRep(locals: [number, number, Place][], n: number, x: number, y: nu
 export function awarenessTick(w: World): void {
   const nations = [...new Set([...w.held.keys(), ...w.rep.keys()])].sort((a, b) => a - b);
   if (!nations.length) return;
-  const size = groupSizes(w), locals = localPlaces(w);
+  const size = groupSizes(w), locals = indexLocals(localPlaces(w));
   for (let t = 0; t < w.count; t++) {
     if ((w.str[t] as number) <= 0 || (w.carrier[t] as number) >= 0 || STEALTH.has(w.kind[t] as number)) continue;
     const st = stateOf(w, t); if (st === 255) continue;
     const to = w.owner[t] as number, kind = w.kind[t] as number, tk = KINDS[kind]; if (!tk) continue;
+    const cty = w.nav?.countyAt?.(w.x[t] as number, w.y[t] as number) ?? 0;
     for (const n of nations) {
       if (n === to) continue;
-      const cty = w.nav?.countyAt?.(w.x[t] as number, w.y[t] as number) ?? 0;
       const r = localRep(locals, n, w.x[t] as number, w.y[t] as number) ?? (cty ? countyMood(w, cty, n) : undefined) ?? repOf(w, n, st);
       if ((size[t] as number) <= hideThreshold(r)) continue; // small enough for the locals to keep quiet about
       const level = holds(w, n, st) ? (r >= REP_IDENTIFY ? IDENTIFIED : r >= REP_CLASSIFY ? CLASSIFIED : DETECTED) : r >= REP_LOCAL_INTEL ? DETECTED : 0;
