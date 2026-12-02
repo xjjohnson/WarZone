@@ -5,7 +5,8 @@ import { edgeSpeedMs, pointOnEdge, KINDS, AIR, MISSILE, isAir, isShip, groundNea
 import type { Place } from './places.js';
 import { moveItem, takeStore, sizeOf, type Item } from './layout.js';
 import { demolish, MOVE_COST } from './production.js';
-import { claimState, buyWhy, buy, cede, placeRep, compoundTick } from './places.js';
+import { claimState, buyWhy, buy, cede, placeRep, compoundTick, placeTier, CORE } from './places.js';
+import { setPosts, commitReserve, relocate, relocateWhy, assaultsView } from './assault.js';
 import { spiesTick, type Agent, type Incident } from './spies.js';
 import { engage, detonate, dugIn, MISSILE_STRENGTH, ENGAGE_EVERY, type BattleEvent } from './combat.js';
 import { sense, SENSE_EVERY, IDENTIFIED, type Contact } from './sense.js';
@@ -123,14 +124,14 @@ export interface World {
   /** Computer-run nations (design 12.2, Phase 5): archetype and personality weights. Saved. Derived: what each concluded about the others at its last think. */
   nations: Map<number, AiNation>; assessed: Map<number, Map<number, Assessment>>;
   /** Escalation ladder per (nation, target) pair, the news feed, the deterrence ledger, wars (pair key to start tick) and the tick the opening peace ends (design 12.5, 12.7). Saved. */
-  treaties: Map<number, { kind: number; since: number }>; proposals: Proposal[]; answers: Answer[]; breakers: Map<number, number>; deals: Map<number, number>; aid: Map<number, number>; parades: Parade[]; alert: Map<number, number>; hollow: Map<number, number>;
+  treaties: Map<number, { kind: number; since: number }>; proposals: Proposal[]; answers: Answer[]; breakers: Map<number, number>; deals: Map<number, number>; aid: Map<number, number>; parades: Parade[]; alert: Map<number, number>; hollow: Map<number, number>; /** 4B.7: nations without a national capital, with the tick it fell. */ shock: Map<number, number>;
   ladder: Map<number, Pair>; news: NewsItem[]; ledger: LedgerItem[]; wars: Map<number, number>; peaceUntil: number;
   queue: Command[];
 }
 
 export function createWorld(seed: number): World {
   return {
-    seed, tick: 0, rng: createRng(seed), count: 0, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
+    seed, tick: 0, rng: createRng(seed), count: 0, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), shock: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
     x: new Float32Array(CAP), y: new Float32Array(CAP), tx: new Float32Array(CAP), ty: new Float32Array(CAP),
     owner: new Int32Array(CAP), queue: [],
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
@@ -233,6 +234,9 @@ export function step(w: World): void {
     if (c.type === 'build') { if (!buildWhy(w, c.owner, c.node, c.structure, c.x, c.y)) startBuild(w, c.node, c.structure, c.x, c.y); continue; }
     if (c.type === 'moveStruct') { const p = w.places.get(c.node); if (p && p.owner === c.owner && p.occ === 0 && (w.funds.get(c.owner) ?? 0) >= MOVE_COST && moveItem(p, c.structure, c.index, c.x, c.y)) w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) - MOVE_COST); continue; }
     if (c.type === 'demolish') { demolish(w, c.owner, c.node, c.structure, c.index); continue; }
+    if (c.type === 'posts') { setPosts(w, c.owner, c.node, c.shares); continue; }
+    if (c.type === 'reserve') { commitReserve(w, c.owner, c.node); continue; }
+    if (c.type === 'relocate') { if (w.nav && !relocateWhy(w, c.owner, c.node, placeTier(w.nav, c.node) === CORE)) relocate(w, c.owner, c.node); continue; }
     if (c.type === 'collect') { const p = w.places.get(c.node); if (p && p.owner === c.owner) w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) + takeStore(p)); continue; }
     if (c.type === 'collectAll') { let t = 0; for (const n of [...w.places.keys()].sort((a, b) => a - b)) { const p = w.places.get(n) as Place; if (p.owner === c.owner) t += takeStore(p); } w.funds.set(c.owner, (w.funds.get(c.owner) ?? 0) + t); continue; }
     if (c.type === 'train') { if (!trainWhy(w, c.owner, c.node, c.kind)) queueUnit(w, c.node, c.kind); continue; }
@@ -452,7 +456,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     places: placesView(w, viewer < 0 ? 0 : viewer), funds: w.funds.get(viewer < 0 ? 0 : viewer) ?? 0,
     market: [...w.market],
     missions: (w.missions.get(viewer < 0 ? 0 : viewer)?.list ?? []).map((x) => ({ kind: x.kind, have: Math.max(0, measure(w, viewer < 0 ? 0 : viewer, x.kind) - x.base), need: x.need, reward: x.reward })),
-    industry: industryView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
+    assaults: assaultsView(w, viewer < 0 ? 0 : viewer), capLost: w.shock.get(viewer < 0 ? 0 : viewer) ?? -1, industry: industryView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
     ready: Uint8Array.from(ids, (i) => w.ready[i] as number), wake: Float32Array.from(ids, (i) => ((w.wake[i] as number) * TICK_SECONDS) / 3600), ledger: ledgerOf(w, viewer < 0 ? 0 : viewer), taxRate: w.taxRate.get(viewer < 0 ? 0 : viewer) ?? 1, broke: w.broke.get(viewer < 0 ? 0 : viewer) ?? 0,
     holders: [...w.held].sort((a, b) => a[0] - b[0]).flatMap(([n, s]) => [...s].sort((a, b) => a - b).map((st) => [st, n] as [number, number])),
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),

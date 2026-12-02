@@ -5,6 +5,7 @@ import { fights, alive, broken } from './combat.js';
 import { repOf } from './awareness.js';
 import type { Nav } from './nav.js';
 import type { World } from './world.js';
+import { assaultStep, garrisonHour, relocate, RELOCATE_AI_TICKS, RELOCATE_AUTO_TICKS, type Assault } from './assault.js';
 import { type Item, syncLayout, layoutHour, adjacent, YARD_I as LAY_YARD, COMMAND_I as LAY_CMD, PAIR_REBUILD } from './layout.js';
 
 /** `rep` holds the locals' own view of nations where it differs from their state's (design 6.0c: small towns carry local reputation). */
@@ -16,6 +17,8 @@ export interface Place {
   cmp?: 1 | 2; cap?: number;
   /** 4B.1: placed structure instances in the compound (only places with a compound). */
   lay?: Item[];
+  /** 4B.7: the assault in progress, the garrison posts (shares of 100 over Gate, Walls, Defences, Inner ring, Command post), garrison points when below full, and ticks until another assault may start. */
+  as?: Assault; post?: number[]; gar?: number; rest?: number;
 }
 
 /**
@@ -118,12 +121,19 @@ export function compoundTick(w: World): void {
     const core = nodes.filter((n) => (w.places.get(n) as Place).owner === o && placeTier(nav, n) === CORE)
       .sort((a, b) => (((nav.nodeFlag?.[b] ?? 0) & CAPITAL_FLAG) - ((nav.nodeFlag?.[a] ?? 0) & CAPITAL_FLAG)) || ((nav.nodePop?.[b] ?? 0) - (nav.nodePop?.[a] ?? 0)) || a - b);
     if (!core.length) continue;
-    if (capitalOf(w, o) === undefined) { const c = w.places.get(core[0] as number) as Place; c.cap = o + 1; c.cmp = 1; }
+    const lost = w.shock.get(o);
+    if (capitalOf(w, o) === undefined) {
+      // a nation that lost its capital is in shock until it relocates; a computer nation or an idle player relocates by itself after a while
+      if (lost === undefined || w.tick - lost >= (w.nations.has(o) ? RELOCATE_AI_TICKS : RELOCATE_AUTO_TICKS)) {
+        const c = w.places.get(core[0] as number) as Place; c.cap = o + 1; c.cmp = 1; w.shock.delete(o);
+        if (lost !== undefined) relocate(w, o, core[0] as number, true);
+      }
+    }
     for (const n of core) if (!grantCompound(w, o, n)) break;
   }
   // every nation's bases, in node order, up to the base cap (bought bases get theirs on purchase)
   for (const n of nodes) { const p = w.places.get(n) as Place; if (placeTier(nav, n) === BASE && !p.cmp) grantCompound(w, p.owner, n); }
-  for (const n of nodes) { const p = w.places.get(n) as Place; if (p.cmp) { syncLayout(p); layoutHour(p, p.occ > 0); } }
+  for (const n of nodes) { const p = w.places.get(n) as Place; if (p.cmp) { syncLayout(p); layoutHour(p, p.occ > 0); garrisonHour(p); } }
 }
 /** Hand a place to another nation for nothing (letting an unhappy town go can cost less than holding it). */
 export function cede(w: World, owner: number, node: number, to: number): boolean {
@@ -161,15 +171,20 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
   const nav = w.nav; if (!nav) return;
   for (const [node, p] of w.places) {
     const px = nav.nodeX[node] as number, py = nav.nodeY[node] as number;
-    let fought = 0, mine = 0, hostile = 0;
+    let fought = 0, mine = 0, hostile = 0; const host: number[] = [];
     for (let i = 0; i < w.count; i++) {
       if (!alive(w, i) || !fights(w.kind[i] as number) || (w.carrier[i] as number) >= 0) continue;
       if (Math.abs((w.x[i] as number) - px) > FIGHT_M || Math.abs((w.y[i] as number) - py) > FIGHT_M) continue;
       const d = Math.hypot((w.x[i] as number) - px, (w.y[i] as number) - py);
       if (d <= FIGHT_M) fought += lost[i] as number;
-      if (d <= NEAR_M && !broken(w, i)) { if (w.owner[i] === p.owner) mine++; else hostile++; }
+      if (d <= NEAR_M && !broken(w, i)) { if (w.owner[i] === p.owner) mine++; else { hostile++; host.push(i); } }
     }
     p.integrity = Math.max(0, p.integrity - fought * DAMAGE_PER_STR);
+    if (p.cmp) {
+      // a walled compound falls only to an assault inside its walls (4B.7), never by simply standing on the map node
+      assaultStep(w, node, p, host, mine, every);
+      if (!p.as) { p.occ = 0; if (mine > 0) p.empty = 0; else if (p.owner !== p.first) { p.empty += every; if (p.empty >= REVOLT_TICKS) { p.owner = p.first; p.empty = 0; } } }
+    } else
     if (hostile > 0 && mine === 0) {
       p.occ += every; p.empty = 0;
       if (p.occ >= CAPTURE_TICKS) {
@@ -182,6 +197,6 @@ export function placesTick(w: World, lost: Float32Array, every: number): void {
       if (mine > 0) p.empty = 0;
       else if (p.owner !== p.first) { p.empty += every; if (p.empty >= REVOLT_TICKS) { p.owner = p.first; p.empty = 0; } }
     }
-    if (fought === 0 && p.integrity < 100) p.integrity = Math.min(100, p.integrity + REBUILD_PER_TICK * every * (1 + YARD_BOOST_P * (p.b?.[YARD_I] ?? 0)) * (adjacent(p, LAY_YARD, LAY_CMD) ? PAIR_REBUILD : 1));
+    if (fought === 0 && !p.as && p.integrity < 100) p.integrity = Math.min(100, p.integrity + REBUILD_PER_TICK * every * (1 + YARD_BOOST_P * (p.b?.[YARD_I] ?? 0)) * (adjacent(p, LAY_YARD, LAY_CMD) ? PAIR_REBUILD : 1));
   }
 }

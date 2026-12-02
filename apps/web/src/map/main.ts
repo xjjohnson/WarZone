@@ -3,7 +3,7 @@ import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
 import { marchPoints, etaText, placeLevel, drawPlate, drawBanner, drawFigures, FIGURE_ZOOM } from './present';
-import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, type FromWorker, type ToWorker } from '@frontline/sim';
+import { KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 
@@ -240,6 +240,10 @@ function draw(): void {
     else if (showLabel) { const w = ctx.measureText(nm).width + 6; if (free(x, y - 12, w)) { label(nm, x, y - 12, 1); placed.push([x - w / 2, y - 20, x + w / 2, y - 4]); } }
     if (intelMode && kind !== NODE_KIND.pass) { const o = placeOwner.get(i); if (o !== undefined) { ctx.strokeStyle = o === 0 ? '#1e90ff' : '#d33'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, kind === NODE_KIND.city ? 11 : 8, 0, 7); ctx.stroke(); } }
     if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
+    if (snap && snap.assaults.some((a) => a.node === i)) { // a compound under assault: a red ring that breathes, and the word
+      const pulse = 14 + 3 * Math.sin(performance.now() / 250); ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, pulse, 0, 7); ctx.stroke();
+      ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ff2a2a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeText('ASSAULT', x, y + 24); ctx.fillText('ASSAULT', x, y + 24); dirty = true;
+    }
   }
   if (routeFrom >= 0) { const x = X(g.nodeX[routeFrom] as number), y = Y(g.nodeY[routeFrom] as number); ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
   for (const [t, px, py] of pills) paintPill(t, px, py); // arrival times sit above the place names
@@ -366,6 +370,8 @@ $('card').addEventListener('click', (e) => {
     else showCard(researchHtml(), -1, researchActs());
     return;
   }
+  const rl = (e.target as HTMLElement).closest<HTMLElement>('[data-reloc]');
+  if (rl) { const n = Number(rl.dataset['reloc']); post({ kind: 'command', command: { type: 'relocate', owner: 0, node: n } }); setTimeout(() => placeCard(n), 500); return; }
   const en = (e.target as HTMLElement).closest<HTMLElement>('[data-enter]');
   if (en) { void openCity(Number(en.dataset['enter'])); return; }
   const sb = (e.target as HTMLElement).closest<HTMLElement>('[data-struct]');
@@ -411,7 +417,8 @@ function showRoute(a: number, b: number): void {
 // ---------- units: road movement from the simulation (chunk 2.1 demo) ----------
 const OWNER_COL = ['#1e90ff', '#d23b3b', '#2e9e5b'];
 const post = (m: ToWorker): void => { sim?.postMessage(m); };
-const seenReports = new Set<string>();
+const seenReports = new Set<string>(), seenAssault = new Set<string>();
+let capToast = false;
 let toastTimer = 0;
 function toast(text: string): void { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true; }, 4000); }
 /** The compound view (4B.3) opens over the map from the worker's snapshots and sends its commands to the worker. */
@@ -421,7 +428,7 @@ async function openCity(node: number): Promise<void> {
   $('card').hidden = true; cardFor = -1;
   const { CityView } = await import('../city/view.js');
   const host: import('../city/view.js').CityHost = {
-    state: () => ({ funds: (snap as Snapshot).funds, industry: (snap as Snapshot).industry, done: (snap as Snapshot).research.done, occupied: (n) => placeInfo(snap as Snapshot, n)?.occ === 1 }),
+    state: () => ({ funds: (snap as Snapshot).funds, industry: (snap as Snapshot).industry, assaults: (snap as Snapshot).assaults, done: (snap as Snapshot).research.done, occupied: (n) => placeInfo(snap as Snapshot, n)?.occ === 1 }),
     tier: placeTierOf, name: placeName, cmd: (command) => post({ kind: 'command', command }),
     unitsAt: (n) => { const s = snap as Snapshot; let t = 0; for (let i = 0; i < s.count; i++) if (s.node[i] === n && s.owner[i] === 0) t++; return t; },
     deploy: (n) => { cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 40); clampCam(); selNode = n; dirty = true; },
@@ -446,6 +453,8 @@ function startSim(): void {
     if (cardFor >= PLACE_CARD && !$('card').hidden) placeCard(cardFor - PLACE_CARD);
     else if (cardFor >= 0 && !$('card').hidden) { const i = snap.id.indexOf(cardFor); if (i >= 0) unitCard(i); }
     for (const r of snap.reports) { const key = `${r.tick}:${r.unit}`; if (seenReports.has(key)) continue; seenReports.add(key); if (snap.tick - r.tick < 20) toast(`${r.owner === 0 ? 'Your' : 'Enemy'} ${(KINDS[r.kind]?.name ?? 'unit').toLowerCase()} ${r.reason === 'disabled' ? `had its ${(SYSTEM_NAMES[r.system ?? 0] ?? 'system').toLowerCase()} knocked out` : r.reason === 'destroyed' ? 'was destroyed' : r.reason === 'flanked' ? 'was flanked and broke' : r.reason === 'out of supply' ? 'broke, out of supply' : 'broke under fire'}`); }
+    for (const a of snap.assaults) { const key = `${a.node}:${a.by}:${a.phase}`; if (!seenAssault.has(key)) { seenAssault.add(key); toast(a.phase === 0 ? `Base under assault: ${placeName(a.node)}. Open it and tap Defend.` : `${placeName(a.node)}: the enemy broke through to the ${(PHASES[a.phase] ?? '').toLowerCase()}.`); } }
+    if (snap.capLost >= 0 && !capToast) { capToast = true; toast('Your national capital has fallen. Open one of your core cities and move the capital there.'); } else if (snap.capLost < 0) capToast = false;
     const s = snap.seconds, h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     $('clk').textContent = `${dateText(snap.day)} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${snap.count} unit${snap.count === 1 ? '' : 's'}`;
   };
@@ -737,7 +746,8 @@ function placeCard(n: number): void {
     + (owner === 0 && t !== CORE ? `<button class="blow" data-place="cede:${n}:0">Hand to enemy</button> <button class="blow" data-place="buy:${n}:1">Enemy offers to buy</button> ` : '')
     + (p ? `<br><span class="k">Demo:</span> <button class="blow" data-place="down:${n}:0">You -10</button> <button class="blow" data-place="up:${n}:0">You +10</button>` + (owner !== 0 ? ` <button class="blow" data-place="down:${n}:${owner}">Holder -10</button> <button class="blow" data-place="up:${n}:${owner}">Holder +10</button>` : ` <button class="blow" data-place="down:${n}:1">Enemy -10</button> <button class="blow" data-place="up:${n}:1">Enemy +10</button>`) : '');
   const ind = owner === 0 && hosts(t).length ? industryHtml(n, t) : null;
-  const enter = owner === 0 && snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-enter="${n}">Enter compound</button> ` : '';
+  const reloc = owner === 0 && snap.capLost >= 0 && t === CORE && snap.industry.some((x) => x.node === n && x.cmp === 1) ? `<button class="blow" data-reloc="${n}"${snap.funds < RELOCATE_COST ? ' disabled' : ''}>Move the national capital here: $${RELOCATE_COST}M</button> ` : '';
+  const enter = reloc + (owner === 0 && snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-enter="${n}">Enter compound</button> ` : '');
   showCard(`<h3>${name}</h3><table>${rows}${ind ? ind.rows : ''}</table><span class="k">${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}${ind ? ' ' + ind.note : ''}</span>`, PLACE_CARD + n, enter + (ind ? ind.acts : '') + acts);
 }
 
