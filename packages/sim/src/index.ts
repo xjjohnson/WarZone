@@ -80,7 +80,7 @@ export { AT_TEAM, MORTAR, HOWITZER, MANPADS, AA_GUN, VS, vsMul, INDIRECT, SHORT_
 export { ATTACK_HELI, MULTIROLE, CAS_JET } from './nav.js';
 export { AIR_K, AIR_REACH_M, STRIKE_M, BLIND_SHARE, HELI_VULN, SITE_AA_DAMAGE, SITE_AA_M, targetClass, airWar } from './airwar.js';
 export { divTick, divName, divisionUnits, moveToDivision, DIV_ARMS, DIV_MAX, type Division } from './divisions.js';
-export { DOMAINS, FIELD_NAMES, POLICY_DEFAULT, F_READY, F_EMIT, F_FALL, F_ROE, corpsKey, domainOf, inherited } from './policy.js';
+export { DOMAINS, FIELD_NAMES, POLICY_DEFAULT, F_READY, F_EMIT, F_FALL, F_ROE, F_SUPPLY, corpsKey, domainOf, inherited } from './policy.js';
 export { unitSheet } from './sheet.js';
 export type { SheetRow } from './sheet.js';
-export { HOLD_FIRE, RETURN_FIRE, FIRE_AT_WILL, ROE_NAMES, ROE_TIPS, roeOf, mayFire, mayBombard } from './roe.js';
+export { HOLD_FIRE, RETURN_FIRE, FIRE_AT_WILL, ROE_NAMES, ROE_TIPS, roeOf, mayFire, mayBombard, supplyPrioOf, PRIO_NAMES, PRIO_TIPS } from './roe.js';
