@@ -12,6 +12,9 @@ export interface Tables {
   /** Value range [low, high] of a Classified contact by category index, and of a bare blip. */
   cat: [number, number][]; blip: [number, number];
 }
+export interface OwnUnit { id: number; kind: number; x: number; y: number; node: number; str: number; moving: boolean; fallback: number }
+export interface OwnPlace { node: number; x: number; y: number; tier: number; levels: number[]; building: boolean; queued: number; integrity: number }
+export interface Own { units: OwnUnit[]; places: OwnPlace[]; funds: number; depots: number[]; techOptions: number[]; researching: boolean; taxRate: number; broke: boolean }
 export interface Knowledge {
   me: number; tick: number;
   /** Nations that hold land (public knowledge), and where this nation's own places and units are. */
@@ -21,7 +24,9 @@ export interface Knowledge {
   sightings: Sighting[];
   tables: Tables;
   /** Every tracked place, as the public sees it: where it is, who holds it and what it is worth (design 12.4 gain). */
-  places: { x: number; y: number; owner: number; worth: number }[];
+  places: { node: number; x: number; y: number; owner: number; worth: number; tier: number }[];
+  /** The nation's own forces and holdings (it knows its own), for the operational layer (design 12.8). */
+  own: Own;
   /** Strength of each nation's allies and guarantors that would join its side (zero until treaties exist), as far as this nation knows. */
   allyPower: Map<number, number>;
 }

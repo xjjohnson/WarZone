@@ -140,7 +140,7 @@ describe('ultimatums, the opening peace and saves', () => {
   });
   it('is deterministic and saves round-trip the ladder, news and ledger; v21 saves migrate', () => {
     const mk = (): World => { const w = duel(4, 0); w.tick = THINK_TICKS; for (let t = 0; t < 120; t++) { w.tick += THINK_TICKS; thinkTick(w); } return w; };
-    const a = mk(), b = mk();
+    const a = mk(), b = mk(); step(a); step(b); // orders given at the last think are applied, leaving the queue empty as it is between ticks
     expect(hashWorld(a)).toBe(hashWorld(b));
     const r = fromSave(decodeSave(encodeSave(toSave(a)))); r.nav = a.nav;
     expect(hashWorld(r)).toBe(hashWorld(a)); expect(r.news.length).toBe(a.news.length);

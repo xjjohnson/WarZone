@@ -1,7 +1,9 @@
 // AI nations (design 12, Phase 5). 5.1: each AI nation has a personality and a strategic think every 30 game minutes in
 // which it reads every other nation from its own knowledge. 5.2: that think weighs an attack on each of them (utility),
 // climbs and falls back along the escalation ladder, issues ultimatums, records near-misses and declares war.
-import { makePersonality, drifted, ARCHETYPES, PRIDE } from './ai/personality.js';
+import { makePersonality, drifted, neededRatio, ARCHETYPES, PRIDE } from './ai/personality.js';
+import { plan, OP_TICKS, type Posture } from './ai/operations.js';
+import { buildWhy, trainWhy } from './production.js';
 import { knowledgeOf } from './ai/knowledge.js';
 import { perceiveAs, ratio, type Perceived } from './ai/perception.js';
 import { evaluate } from './ai/utility.js';
@@ -130,10 +132,43 @@ export function think(w: World, a: number): void {
   if (!mobilised && [...w.ladder].some(([key, p]) => Math.floor(key / 65536) === a && p.step === COLD && p.since === w.tick)) setReadiness(w, a, 1);
 }
 
-/** The strategic think of every computer nation, in nation order. */
+/** The posture the strategic layer hands to the operational one: who it fights, who it prepares against, whether it has mobilized. */
+function postureOf(w: World, a: number): Posture {
+  const enemies: number[] = [], pairs = [...w.ladder].filter(([key]) => Math.floor(key / 65536) === a).sort((x, y) => x[0] - y[0]);
+  let target = -1, best = -1, mobilized = false;
+  for (const [key, p] of pairs) {
+    const t = key % 65536;
+    if (atWar(w, a, t)) { enemies.push(t); if (best < 100) { target = t; best = 100; } continue; }
+    if (p.step >= MOBILIZATION) mobilized = true;
+    if (p.step >= 1 && p.step > best) { best = p.step; target = t; }
+  }
+  return { target, war: target >= 0 && enemies.includes(target), mobilized: mobilized || enemies.length > 0, enemies };
+}
+
+/** The operational pass of one computer nation (design 12.8): plan from its own knowledge, then issue the orders as commands, each checked by the same rules the player's commands meet. */
+export function operate(w: World, a: number): void {
+  const n = w.nations.get(a); if (!n) return;
+  const k = knowledgeOf(w, a);
+  for (const o of plan(k, n.t, postureOf(w, a), neededRatio(n.t))) {
+    if (o.t === 'build') { if (!buildWhy(w, a, o.node, o.structure)) w.queue.push({ type: 'build', owner: a, node: o.node, structure: o.structure }); }
+    else if (o.t === 'train') { if (!trainWhy(w, a, o.node, o.kind)) w.queue.push({ type: 'train', owner: a, node: o.node, kind: o.kind }); }
+    else if (o.t === 'move') w.queue.push({ type: 'moveTo', unit: o.unit, node: o.node });
+    else if (o.t === 'depot') w.queue.push({ type: 'depot', owner: a, node: o.node });
+    else if (o.t === 'fallback') w.queue.push({ type: 'fallback', unit: o.unit, percent: o.pct });
+    else if (o.t === 'tax') w.queue.push({ type: 'taxRate', owner: a, rate: o.rate });
+    else if (o.t === 'research') w.queue.push({ type: 'research', owner: a, tech: o.tech });
+  }
+}
+
+/** The AI layers: strategic every 30 game minutes, operational every 5 (design 12.8). Runs at the start of a step so its orders are applied the same tick. */
 export function thinkTick(w: World): void {
-  if (!w.nations.size || w.tick % THINK_TICKS !== 0) return;
-  for (const nation of [...w.nations.keys()].sort((a, b) => a - b)) { w.assessed.set(nation, assess(w, nation)); think(w, nation); }
+  if (!w.nations.size) return;
+  const strategic = w.tick % THINK_TICKS === 0, operational = w.tick % OP_TICKS === 0;
+  if (!strategic && !operational) return;
+  for (const nation of [...w.nations.keys()].sort((a, b) => a - b)) {
+    if (strategic) { w.assessed.set(nation, assess(w, nation)); think(w, nation); }
+    if (operational) operate(w, nation);
+  }
 }
 
 /** What the viewer may know of the ladder (design 12.5, 12.6): steps are public; refined intent and reasons need intelligence on the nation. */
