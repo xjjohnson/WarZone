@@ -11,3 +11,8 @@ import { groupInfoHtml } from './info';
 describe('group info', () => {
   it('names the weakest link', () => { const h = groupInfoHtml([1, 1, 2, 0]); expect(h).toContain('Slowest: Foot patrol'); expect(h).toContain('Most fragile: Truck column'); expect(groupInfoHtml([1])).toBe(''); });
 });
+
+import { attackReach } from './info';
+describe('reach', () => {
+  it('uses the combat tables', () => { expect(attackReach(24).m).toBe(25000); expect(attackReach(9).m).toBe(60000); expect(attackReach(1).m).toBe(3000); expect(attackReach(15).m).toBe(0); expect(groupInfoHtml([1, 24])).toContain('Attack range: up to 25 km'); });
+});
