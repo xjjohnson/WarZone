@@ -78,6 +78,8 @@ export type Command =
   | { type: 'alert'; owner: number; level: number }
   /** Send aid worth $10M, $25M or $50M to a computer nation: influence over it (design 13.4). */
   | { type: 'aid'; owner: number; to: number; amount: number }
+  /** Ask an ally to join your war against `target`: mode 0 plainly, 1 with a gift of `amount` $M (paid only if it joins), 2 by persuasion. */
+  | { type: 'askAlly'; owner: number; ally: number; target: number; mode: number; amount: number }
   /** At influence 80 and an alliance, a computer nation's state joins you peacefully (it keeps at least one state). */
   | { type: 'unite'; owner: number; nation: number; state: number }
   /** Cancel a treaty you hold with a nation (it costs trust: a pact broken in order to attack is remembered). */

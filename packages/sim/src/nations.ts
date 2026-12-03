@@ -9,7 +9,7 @@ import { perceiveAs, ratio, type Perceived } from './ai/perception.js';
 import { evaluate } from './ai/utility.js';
 import { advance, newPair, intentOf, STEP_METER, COLD, MOBILIZATION, ULTIMATUM, INCIDENT, WAR, U_NONE, U_WAIT, U_PAID, U_REFUSED, ULTIMATUM_TICKS, CALM_AFTER_TRIBUTE, type Pair, type LadderEvent } from './ai/ladder.js';
 import { setReadiness as setUnitReadiness, readinessWhy } from './economy.js';
-import { opinion, evalProposal, treatyOf, atWarWith, alliesOf, PEACE, NAP, TRADE, ALLIANCE, DAY, CEASEFIRE_AFTER, WEARY_AFTER, TRUST_START } from './ai/diplomacy.js';
+import { opinion, evalProposal, treatyOf, atWarWith, alliesOf, PEACE, NAP, TRADE, ALLIANCE, DAY, CEASEFIRE_AFTER, WEARY_AFTER, TRUST_START, HELP, HELP_COOLDOWN, helpAnswer, R_ASKED, R_FUNDS, R_NOALLY } from './ai/diplomacy.js';
 import { pairKey, warKey } from './pairs.js';
 import { PARADE_TICKS, PARADE_COST } from './parade.js';
 import { placeTier, CORE, MID } from './places.js';
@@ -31,7 +31,7 @@ export const OPENING_PEACE = 7 * 14400;
 export interface Assessment extends Perceived { ratio: number }
 
 /** News and ledger kinds. News is what the feed shows: a, b are nations, x a number (the demand in millions). */
-export const N_TENSION = 0, N_MOBILIZE = 1, N_ULTIMATUM = 2, N_INCIDENT = 3, N_WAR = 4, N_STANDDOWN = 5, N_PAID = 6, N_REFUSED = 7, N_TREATY = 8, N_PEACE = 9, N_BREAK = 10, N_UNION = 11, N_HOLLOW = 12;
+export const N_TENSION = 0, N_MOBILIZE = 1, N_ULTIMATUM = 2, N_INCIDENT = 3, N_WAR = 4, N_STANDDOWN = 5, N_PAID = 6, N_REFUSED = 7, N_TREATY = 8, N_PEACE = 9, N_BREAK = 10, N_UNION = 11, N_HOLLOW = 12, N_JOIN = 13;
 export interface NewsItem { tick: number; kind: number; a: number; b: number; x: number }
 /** A call-off that deterred: `by` considered attacking `target` and held back for `blocker` (utility.ts), after reaching ladder step `step`. */
 export interface LedgerItem { tick: number; by: number; target: number; blocker: number; step: number }
@@ -238,6 +238,29 @@ export function proposeTo(w: World, from: number, to: number, kind: number): voi
   answer(w, from, to, kind, ok, reason);
   if (ok) sign(w, from, to, kind);
 }
+/**
+ * `owner` asks its ally to join its war against `target` (design 13.5). mode 0 asks plainly, 1 adds a gift of `amount` $M (paid only if the
+ * ally joins), 2 persuades with your influence over it. The ally weighs it (`helpAnswer`) and may refuse; the answer carries its reason.
+ */
+export function askAlly(w: World, owner: number, ally: number, target: number, mode: number, amount: number): void {
+  const n = w.nations.get(ally);
+  if (!n || owner === ally || target === owner || target === ally || !atWar(w, owner, target)) return;
+  const reply = (ok: boolean, reason: number): void => answer(w, owner, ally, HELP, ok, reason);
+  const key = pairKey(owner, ally), last = w.asked.get(key);
+  if (last !== undefined && w.tick - last < HELP_COOLDOWN) { reply(false, R_ASKED); return; }
+  const gift = mode === 1 && (AID_STEPS as readonly number[]).includes(amount) ? amount : 0;
+  if (gift > (w.funds.get(owner) ?? 0)) { reply(false, R_FUNDS); return; }
+  const by = w.warBy.get(warKey(owner, target));
+  const fault = by === owner ? 1 : by === target ? -1 : 0;
+  const d = knowledgeOf(w, ally).diplo;
+  const [ok, reason] = helpAnswer(d, n.t, ally, owner, target, { bribe: gift, persuade: mode === 2 ? influenceOf(w, owner, ally).total : -1, fault });
+  w.asked.set(key, w.tick);
+  if (reason === R_NOALLY) { reply(false, reason); return; }
+  reply(ok, reason);
+  if (!ok) return;
+  if (gift) { w.funds.set(owner, (w.funds.get(owner) ?? 0) - gift); w.funds.set(ally, (w.funds.get(ally) ?? 0) + gift); }
+  declareWar(w, ally, target, true); post(w, N_JOIN, ally, target, owner);
+}
 /** Aid to a computer nation buys influence over it (design 13.4); the money goes to its treasury. */
 export function aidTo(w: World, owner: number, to: number, amount: number): void {
   if (owner === to || !w.nations.has(to) || !(AID_STEPS as readonly number[]).includes(amount) || atWar(w, owner, to)) return;
@@ -301,6 +324,8 @@ function diplomacy(w: World, a: number): void {
       const age = w.tick - (w.wars.get(warKey(a, t)) ?? w.tick), pr = pairOf(w, a, t), r = d.ratio.get(t) ?? 1;
       const wantsOut = age >= CEASEFIRE_AFTER && (r < 0.9 || age >= WEARY_AFTER || (pr.u < pr.th && r < 1.3));
       if (wantsOut && (w.tick + a * 7 + t) % 3 === 0) proposeTo(w, a, t, PEACE);
+      // a nation that is not winning calls its computer allies, once a day at most (they may refuse)
+      if (!wantsOut && age >= DAY / 2) for (const ally of alliesOf(d, a)) if (w.nations.has(ally) && !atWar(w, ally, t)) askAlly(w, a, ally, t, 0, 0);
       continue;
     }
     // an offer now and then, more often from nations that keep their word

@@ -73,6 +73,13 @@ describe('story tab (6.3)', () => {
     expect(one).toContain('Trust in you');
     expect(one).toContain('62');
   });
+  it('an allied nation can be asked for help with a gift or persuasion when you are at war', () => {
+    const sn = { ...snap, treaties: [[1, 3, 100]], wars: [2] } as unknown as Snapshot;
+    const sheet = hubHtml({ ...ctx, s: sn, ui: { ...hubUi0(), deal: { nation: 1, pick: 'h:2-1-25' } } }, 'nations', 1);
+    expect(sheet).toContain('Persuade it to fight');
+    expect(sheet).toContain('data-deal="h:1:2-1-25"');
+    expect(hubHtml({ ...ctx, ui: { ...hubUi0(), deal: { nation: 1, pick: '' } } }, 'nations', 1)).not.toContain('Persuade it to fight');
+  });
   it('names nations after their starting states, and a Tuned game shows no milestones', () => {
     const h = hubHtml({ ...ctx, s: { ...snap, scn: { ...scn, tuned: true, mode: 4 } } as unknown as Snapshot, states: ['Colorado', 'Texas', 'Oklahoma'] }, 'story');
     expect(h).toContain('Tuned game'); expect(h).not.toContain('First deterrence');

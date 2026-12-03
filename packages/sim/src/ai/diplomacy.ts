@@ -1,9 +1,10 @@
 // Diplomacy (design 13). Pure: opinion of another nation with its reasons, and the answer to a proposal with its reason.
 // Everything comes from the Knowledge's public facts (treaties, wars) and the nation's own memory (grudges, who broke treaties).
-import { AGGRESSION, HONOR, PRIDE, GREED } from './personality.js';
+import { AGGRESSION, CAUTION, HONOR, PRIDE, GREED } from './personality.js';
 
 export const NAP = 1, TRADE = 2, ALLIANCE = 3, PEACE = 4;
-export const TREATY_NAMES = ['None', 'Non-aggression pact', 'Trade pact', 'Alliance', 'Ceasefire'] as const;
+export const HELP = 5;
+export const TREATY_NAMES = ['None', 'Non-aggression pact', 'Trade pact', 'Alliance', 'Ceasefire', 'Call for help'] as const;
 
 /** What a nation may know about treaties and wars (they are public) and remembers about the others. */
 export interface Diplo {
@@ -67,8 +68,8 @@ export function opinion(d: Diplo, t: readonly number[], me: number, other: numbe
 }
 
 /** Answer codes: why a proposal was accepted or refused. */
-export const R_OK = 0, R_WAR = 1, R_OPINION = 2, R_PLAN = 3, R_SOON = 4, R_NOCAUSE = 5, R_HAVE = 6, R_PROUD = 7, R_NOTWAR = 8, R_BROKE = 9, R_TRUST = 10;
-export const REASONS = ['Accepted', 'We are at war', 'They do not like you enough', 'They are planning against you', 'Too soon after the last deal', 'They see no common cause', 'You already have a deal', 'They think they are winning', 'You are not at war', 'You are a known treaty breaker', 'They do not trust you'] as const;
+export const R_OK = 0, R_WAR = 1, R_OPINION = 2, R_PLAN = 3, R_SOON = 4, R_NOCAUSE = 5, R_HAVE = 6, R_PROUD = 7, R_NOTWAR = 8, R_BROKE = 9, R_TRUST = 10, R_NOALLY = 11, R_ALREADY = 12, R_FAULT = 13, R_BUSY = 14, R_WEAK = 15, R_ASKED = 16, R_HELP = 17, R_FUNDS = 18;
+export const REASONS = ['Accepted', 'We are at war', 'They do not like you enough', 'They are planning against you', 'Too soon after the last deal', 'They see no common cause', 'You already have a deal', 'They think they are winning', 'You are not at war', 'You are a known treaty breaker', 'They do not trust you', 'You are not allied', 'They are already fighting them', 'They say this war is your fault', 'They are already stretched thin', 'They think the enemy is too strong', 'Too soon to ask them again', 'They need more reason than that', 'Not enough money'] as const;
 /** An alliance needs a lighter pact at least this old (design 13.1: the anti-spam rule). */
 export const ALLIANCE_AFTER = 3 * DAY;
 /** The minimum of a war before a ceasefire is considered, and the war weariness that makes anyone accept. */
@@ -102,4 +103,44 @@ export function evalProposal(d: Diplo, t: readonly number[], me: number, from: n
     return common ? [true, R_OK] : [false, R_NOCAUSE];
   }
   return [false, R_OPINION];
+}
+
+// ---------- calling an ally to war (design 13.5) ----------
+/** Score an ally needs to join a war it was asked to join. */
+export const HELP_NEEDED = 20;
+/** Hours between two requests to the same ally (6 game hours). */
+export const HELP_COOLDOWN = DAY / 4;
+/** Opinion terms for a help request, as [code, value]: what moves `me` (an ally) to fight `target` for `from`. */
+export const HELP_NAMES = ['Friendship', 'Trust', 'Common cause', 'This war is your fault', 'Caution', 'Enemy is strong', 'Already at war elsewhere', 'Keeps its word', 'Your gift', 'Your persuasion', 'They struck first'] as const;
+export interface HelpAsk {
+  /** Money offered in millions (paid only if the ally joins) and the persuasion pull (your influence over the ally, 0 to 100, or -1 when not persuading). */
+  bribe: number; persuade: number;
+  /** Who started the war between `from` and `target`: 1 `from` did, -1 `target` did, 0 unknown. */
+  fault: number;
+}
+/**
+ * Would `me` join `from`'s war against `target`? Only an ally can be asked. The answer adds up friendship, trust, a common cause, caution,
+ * the enemy's strength, wars it already fights, and what you give or say. Returns [accepted, reason, score, terms].
+ */
+export function helpAnswer(d: Diplo, t: readonly number[], me: number, from: number, target: number, ask: HelpAsk): [boolean, number, number, [number, number][]] {
+  const terms: [number, number][] = [];
+  if (treatyOf(d, me, from) !== ALLIANCE) return [false, R_NOALLY, 0, terms];
+  if (atWarWith(d, me, target)) return [false, R_ALREADY, 0, terms];
+  const op = opinion(d, t, me, from).total, tr = trustIn(d, from), honor = t[HONOR] as number;
+  terms.push([0, Math.round(op / 2)]);
+  terms.push([1, Math.round((tr - TRUST_START) / 3)]);
+  const cause = (d.grudge.get(target) ?? 0) > 0.3 || (d.step.get(target) ?? 0) >= 1 || (d.hegemon === target);
+  if (cause) terms.push([2, 12]);
+  if (ask.fault > 0) terms.push([3, -30]); else if (ask.fault < 0) terms.push([10, 10]);
+  terms.push([4, -Math.round(20 * (t[CAUTION] as number))]);
+  const r = d.ratio.get(target) ?? 1;
+  if (r < 0.7) terms.push([5, -15]); else if (r > 1.3) terms.push([5, 8]);
+  const wars = enemiesOf(d, me).length;
+  if (wars > 0) terms.push([6, -12 * Math.min(2, wars)]);
+  terms.push([7, Math.round(8 * honor)]);
+  if (ask.bribe > 0) terms.push([8, Math.round(ask.bribe * 0.8 * (1.2 - 0.6 * honor))]);
+  if (ask.persuade >= 0) terms.push([9, Math.round(ask.persuade / 4) + (enemiesOf(d, from).some((e) => enemiesOf(d, me).includes(e)) ? 8 : 0)]);
+  const score = terms.reduce((a, x) => a + x[1], 0);
+  if (score >= HELP_NEEDED) return [true, R_OK, score, terms];
+  return [false, ask.fault > 0 && score + 30 >= HELP_NEEDED ? R_FAULT : wars >= 2 && score + 24 >= HELP_NEEDED ? R_BUSY : r < 0.7 && score + 15 >= HELP_NEEDED ? R_WEAK : R_HELP, score, terms];
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import { createWorld, enqueue, step, attachNav, snapshot, hashWorld, toSave, fromSave, encodeSave, decodeSave, atWar, declareWar, REASONS, treatyOf, NAP, ALLIANCE, PEACE, evalProposal, opinion, influenceOf, UNION_AT, knowledgeOf, perceive, thinkTick, THINK_TICKS, PARADE_TICKS } from './index.js';
+import { helpAnswer, R_NOALLY, R_ASKED, R_OK, HELP } from './ai/diplomacy.js';
 import { setNation, trustOf, dropTrust, diploView } from './nations.js';
 import { TRUST_REFUSE } from './ai/diplomacy.js';
 import { warKey } from './pairs.js';
@@ -197,5 +198,49 @@ describe('diplomacy', () => {
     const back = fromSave(decodeSave(encodeSave(toSave(w))), w.nav);
     expect(trustOf(back, 2, 0)).toBe(before);
     expect(hashWorld(back)).toBe(hashWorld(w));
+  });
+  it('an ally weighs a call for help: it must be an ally, may refuse when the war is your fault, and a gift or persuasion can tip it', () => {
+    const t = makePersonality(1, 2, 2), d = empty(10 * 14400);
+    d.wars.push([0, 1, 0]);
+    expect(helpAnswer(d, t, 2, 0, 1, { bribe: 0, persuade: -1, fault: 0 })[1]).toBe(R_NOALLY);
+    d.treaties.push([0, 2, ALLIANCE, 0]); d.trust = new Map([[0, 60]]);
+    const plain = helpAnswer(d, t, 2, 0, 1, { bribe: 0, persuade: -1, fault: 1 });
+    expect(plain[0]).toBe(false); expect(plain[2]).toBeLessThan(20);
+    expect(plain[1]).not.toBe(R_NOALLY);
+    expect(helpAnswer(d, t, 2, 0, 1, { bribe: 50, persuade: -1, fault: 1 })[2]).toBeGreaterThan(plain[2] + 25);
+    const opp = makePersonality(1, 2, 1); d.trust = new Map([[0, 80]]);
+    expect(helpAnswer(d, opp, 2, 0, 1, { bribe: 50, persuade: -1, fault: 1 })[0]).toBe(true);
+    expect(helpAnswer(d, opp, 2, 0, 1, { bribe: 0, persuade: -1, fault: 1 })[0]).toBe(false);
+    expect(helpAnswer(d, t, 2, 0, 1, { bribe: 0, persuade: 90, fault: 1 })[2]).toBeGreaterThan(plain[2]);
+    // if you were attacked, the ally is far more willing
+    expect(helpAnswer(d, t, 2, 0, 1, { bribe: 0, persuade: -1, fault: -1 })[2]).toBeGreaterThan(plain[2] + 35);
+    // every term adds up to the score
+    const full = helpAnswer(d, t, 2, 0, 1, { bribe: 25, persuade: 40, fault: 0 });
+    expect(full[3].reduce((a, x) => a + x[1], 0)).toBe(full[2]);
+  });
+  it('asking an ally to join a war: a gift is paid only if it joins, and you cannot ask again too soon', () => {
+    const w = duel(11, 3); setNation(w, 2, 0); w.nations.get(2)!.t[3] = 0.2;
+    w.treaties.set(warKey(0, 2), { kind: ALLIANCE, since: 0 }); w.trust.set(2 * 65536 + 0, 80);
+    declareWar(w, 1, 0); // the AI attacked you
+    w.funds.set(0, 100);
+    enqueue(w, { type: 'askAlly', owner: 0, ally: 2, target: 1, mode: 1, amount: 25 }); step(w);
+    const a = w.answers.at(-1)!;
+    expect(a).toMatchObject({ by: 0, with: 2, kind: HELP, ok: true, reason: R_OK });
+    expect(atWar(w, 2, 1)).toBe(true);
+    expect(w.funds.get(0)).toBe(75);
+    enqueue(w, { type: 'askAlly', owner: 0, ally: 2, target: 1, mode: 0, amount: 0 }); step(w);
+    expect(w.answers.at(-1)).toMatchObject({ ok: false, reason: R_ASKED });
+    const back = fromSave(decodeSave(encodeSave(toSave(w))), w.nav);
+    expect(hashWorld(back)).toBe(hashWorld(w));
+  });
+  it('an ally that refuses keeps your gift', () => {
+    const w = duel(12, 3); setNation(w, 2, 2);
+    w.treaties.set(warKey(0, 2), { kind: ALLIANCE, since: 0 }); w.trust.set(2 * 65536 + 0, 30);
+    declareWar(w, 0, 1); // you started it
+    w.funds.set(0, 100);
+    enqueue(w, { type: 'askAlly', owner: 0, ally: 2, target: 1, mode: 1, amount: 10 }); step(w);
+    expect(w.answers.at(-1)).toMatchObject({ ok: false });
+    expect(w.funds.get(0)).toBe(100);
+    expect(atWar(w, 2, 1)).toBe(false);
   });
 });

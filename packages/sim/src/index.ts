@@ -57,8 +57,8 @@ export type { AiNation, Assessment } from './nations.js';
 export { capabilityOf } from './capability.js';
 export { PARADE_TICKS, PARADE_COST, PARADE_BOOST, PARADE_SEE_M, ALERT_NAMES } from './parade.js';
 export { influenceOf, INFLUENCE_NAMES, UNION_AT, AID_STEPS } from './influence.js';
-export { NAP, TRADE, ALLIANCE, PEACE, TREATY_NAMES, OPINION_NAMES, REASONS, opinion, evalProposal, treatyOf, ALLIANCE_AFTER, TRUST_START, TRUST_REFUSE, TRUST_ALLIANCE, trustIn } from './ai/diplomacy.js';
-export { proposeTo, replyTo, breakTreaty, makePeace, trustOf, dropTrust, N_TREATY, N_PEACE, N_BREAK } from './nations.js';
+export { NAP, TRADE, ALLIANCE, PEACE, TREATY_NAMES, OPINION_NAMES, REASONS, opinion, evalProposal, treatyOf, ALLIANCE_AFTER, TRUST_START, TRUST_REFUSE, TRUST_ALLIANCE, trustIn, HELP, HELP_NAMES, HELP_NEEDED, helpAnswer } from './ai/diplomacy.js';
+export { proposeTo, replyTo, breakTreaty, makePeace, trustOf, dropTrust, askAlly, N_JOIN, N_TREATY, N_PEACE, N_BREAK } from './nations.js';
 
 export { SQUAD_SIZE, STEP_TICKS, COUNTER_COST, COUNTER_BONUS, type Squad } from './assault.js';
 export { POSTS, PHASES, DEFAULT_POSTS, garrisonMax, garrisonOf, postsOf, defenceAt, attackPower, normalisePosts, RESERVE_COST, RESERVE_POINTS, RELOCATE_COST, reserveWhy, relocateWhy, type AssaultView, type Assault } from './assault.js';
