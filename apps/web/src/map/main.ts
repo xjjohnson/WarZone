@@ -460,7 +460,7 @@ $('card').addEventListener('click', (e) => {
     if (fb) { post({ kind: 'command', command: { type: 'formBattalion', owner: 0, node: Number(fb.dataset['formbat']) } }); toast('Forming a battalion from the idle units of one kind here, if there are 3 or more.'); return; }
     { const lk = el.closest<HTMLElement>('[data-linkto]'); if (lk) { linkSel.clear(); linkCard(Number(lk.dataset['linkto'])); return; } }
     { const lp = el.closest<HTMLElement>('[data-linkpick2]'); if (lp && snap) { const fid = Number(lp.dataset['linkpick2']); if (linkSel.has(fid)) linkSel.delete(fid); else linkSel.add(fid); linkCard(selUnit); return; } }
-    { const lg = el.closest<HTMLElement>('[data-linkgo]'); if (lg && snap) { const mine = topFormOf(snap, Number(lg.dataset['linkgo'])); if (mine) { const fs = [mine, ...[...linkSel].map((x) => snap!.forms.find((f) => f.id === x)).filter((f): f is Form => !!f)], up = Number(lg.dataset['up']); post({ kind: 'command', command: { type: 'group', owner: 0, units: fs.flatMap((f) => f.units), ech: up } }); linkSel.clear(); toast(`Linking ${fs.length} groups into a ${(ECH_NAMES[up] ?? '').toLowerCase()}. If it is refused, the reason shows in the orders list.`); const q = snap.id.indexOf(selUnit); if (q >= 0) unitCard(q); } return; } }
+    { const lg = el.closest<HTMLElement>('[data-linkgo]'); if (lg && snap) { const mine = topFormOf(snap, Number(lg.dataset['linkgo'])); if (mine) { const fs = [mine, ...[...linkSel].map((x) => snap!.forms.find((f) => f.id === x)).filter((f): f is Form => !!f)], up = Number(lg.dataset['up']); const far = up === 2 && mine.at >= 0 ? fs.filter((f) => f.at !== mine.at) : []; linkSel.clear(); if (far.length) { for (const f of far) post({ kind: 'command', command: { type: 'intent', owner: 0, units: f.units, intent: MOVE, node: mine.at } }); gather = { ids: fs.flatMap((f) => f.units), ech: 2, node: mine.at }; toast(`${far.length === 1 ? formName(far[0] as Form) + ' walks' : far.length + ' companies walk'} to ${spotName(mine.at)}. The battalion forms when they arrive.`); const q = snap.id.indexOf(selUnit); if (q >= 0) unitCard(q); return; } post({ kind: 'command', command: { type: 'group', owner: 0, units: fs.flatMap((f) => f.units), ech: up } }); toast(`Linking ${fs.length} groups into a ${(ECH_NAMES[up] ?? '').toLowerCase()}. If it is refused, the reason shows in the orders list.`); const q = snap.id.indexOf(selUnit); if (q >= 0) unitCard(q); } return; } }
     const at = el.closest<HTMLElement>('[data-addto]'); if (at) { addToCard(Number(at.dataset['addto'])); return; }
     const af = el.closest<HTMLElement>('[data-addtof]'); if (af) { joinCompany(Number(af.dataset['addfrom']), Number(af.dataset['addtof'])); return; }
     if (el.closest('[data-addx]')) { const q = snap ? snap.id.indexOf(selUnit) : -1; if (q >= 0) unitCard(q); return; }
@@ -487,7 +487,7 @@ $('card').addEventListener('click', (e) => {
     if (ic && snap) { orderIntent = Number(ic.dataset['intent']); if (sheetNode >= 0) sheetCard(sheetNode); else showCard(`<h3>${INTENT_NAMES[orderIntent]}</h3><span class="k">${INTENT_TIPS[orderIntent]} Now tap the place or junction on the map.</span>`, -1, '<button class="blow" data-orderx="1">Cancel</button>'); return; }
     if (t.closest('[data-addmode]') && sheetNode >= 0) { addMode = !addMode; sheetCard(sheetNode); dirty = true; return; }
     const lv = t.closest<HTMLElement>('[data-leave]'); if (lv && sheetNode >= 0) { leaveShare = Number(lv.dataset['leave']); sheetCard(sheetNode); return; }
-    const ow = t.closest<HTMLElement>('[data-owar]'); if (ow) { hubTab = 'nations'; hubNation = Number(ow.dataset['owar']); openHub(); return; }
+    const ow = t.closest<HTMLElement>('[data-owar]'); if (ow) { hubTab = 'nations'; hubNation = Number(ow.dataset['owar']); hubUi.deal = null; hubUi.war = hubNation; openHub(); return; }
     const te = t.closest<HTMLElement>('[data-thenup],[data-thendrop]');
     if (te && snap) { const up = te.dataset['thenup'] !== undefined, [uid, ix] = (te.dataset[up ? 'thenup' : 'thendrop'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'thenEdit', owner: 0, unit: uid as number, index: ix as number, op: up ? 1 : 0 } }); return; }
     const thn = t.closest('[data-othen]');
@@ -1732,7 +1732,17 @@ const smallFormOf = (s: Snapshot, id: number): Form | undefined => { let best: F
 const topFormOf = (s: Snapshot, id: number): Form | undefined => { let f = smallFormOf(s, id); while (f && f.parent) f = s.forms.find((x) => x.id === f?.parent); return f; };
 /** A distinct name for one of your units, counting the units of its kind in order: "3rd Armoured column" (design 6.4). */
 function unitLabel(s: Snapshot, i: number): string { const k = s.kind[i] as number, o = s.owner[i] as number; let n = 1; for (let j = 0; j < i; j++) if (s.kind[j] === k && s.owner[j] === o) n++; return o === 0 ? `${ordinal(n)} ${KINDS[k]?.name ?? 'Unit'}` : (KINDS[k]?.name ?? 'Unit'); }
-const formName = (f: Form): string => f.name || `${ordinal(f.ord)} ${ECH_NAMES[f.ech]}, ${placeName(f.at)}`;
+/** A group's spot in words: the place's own name, or "near <the closest named place>" for a plain junction (never "this place"). */
+const spotCache = new Map<number, string>();
+function spotName(n: number): string {
+  if (n < 0) return 'on the move';
+  const own = g.header.names[g.nodeName[n] as number] as string; if (own) return own;
+  let r = spotCache.get(n); if (r !== undefined) return r;
+  let bd = Infinity, best = -1; const x = g.nodeX[n] as number, y = g.nodeY[n] as number;
+  for (const i of placeOrder) { if (!(g.header.names[g.nodeName[i] as number] as string)) continue; const d = Math.hypot((g.nodeX[i] as number) - x, (g.nodeY[i] as number) - y); if (d < bd) { bd = d; best = i; } }
+  r = best >= 0 ? `near ${g.header.names[g.nodeName[best] as number]}` : 'in the field'; spotCache.set(n, r); return r;
+}
+const formName = (f: Form): string => f.name || `${ordinal(f.ord)} ${ECH_NAMES[f.ech]}, ${spotName(f.at)}`;
 const groupPick = new Set<number>();
 /** Split loose units into companies of 2 to 4 (balanced), so eight units make two companies of four and five make three and two. */
 function companyChunks(ids: number[]): number[][] {
@@ -1800,13 +1810,13 @@ function linkCard(id: number): void {
   const q = s.id.indexOf(mine.units[0] as number);
   const cand = s.forms.filter((f) => f.ech === mine.ech && f.id !== mine.id && !f.parent && s.owner[s.id.indexOf(f.units[0] as number)] === 0).map((f) => {
     const j = s.id.indexOf(f.units[0] as number), km = j >= 0 && q >= 0 ? Math.hypot((s.pos[j * 2] as number) - (s.pos[q * 2] as number), (s.pos[j * 2 + 1] as number) - (s.pos[q * 2 + 1] as number)) / 1000 : 1e9;
-    const reason = f.left > 0 ? 'still regrouping' : mine.ech === 1 && f.at !== mine.at ? 'elsewhere: bring one to the other first' : '';
-    return { f, km, reason };
+    const reason = f.left > 0 ? 'still regrouping' : f.at < 0 && mine.ech === 1 ? 'on the move: link it once it stops' : '';
+    return { f, km, reason, walk: mine.ech === 1 && f.at !== mine.at && !reason };
   }).sort((a, b) => a.km - b.km).slice(0, 8);
   for (const x of [...linkSel]) if (!cand.some((c) => c.f.id === x && !c.reason)) linkSel.delete(x);
-  const rows = cand.map((c) => `<button class="blow${linkSel.has(c.f.id) ? ' on' : ''}" data-linkpick2="${c.f.id}"${c.reason ? ' disabled' : ''}>${linkSel.has(c.f.id) ? '✓ ' : ''}${formName(c.f)} · ${c.f.units.length} units · ${c.km < 0.1 ? 'here' : `${c.km.toFixed(1)} km`}${c.reason ? ` (${c.reason})` : ''}</button>`).join(' ');
+  const rows = cand.map((c) => `<button class="blow${linkSel.has(c.f.id) ? ' on' : ''}" data-linkpick2="${c.f.id}"${c.reason ? ' disabled' : ''}>${linkSel.has(c.f.id) ? '✓ ' : ''}${formName(c.f)} · ${c.f.units.length} units · ${c.km < 0.1 && !c.walk ? 'here' : `${c.km.toFixed(1)} km away`}${c.reason ? ` (${c.reason})` : c.walk ? ' (walks over, then links)' : ''}</button>`).join(' ');
   const n = linkSel.size + 1, ready = !why && linkSel.size >= 1 && n <= cap;
-  const hint = why || (!cand.length ? `No other ${(ECH_NAMES[mine.ech] ?? '').toLowerCase()} to link with. Make another first.` : mine.ech === 1 ? `Pick the companies to join ${own}. They must stand still at one place; the battalion regroups for 90 minutes.` : `Pick the battalions to join ${own}. They can be anywhere: the brigade links at once and marches at the pace of the slowest.`);
+  const hint = why || (!cand.length ? `No other ${(ECH_NAMES[mine.ech] ?? '').toLowerCase()} to link with. Make another first.` : mine.ech === 1 ? `Pick the companies to join ${own}. Any that stand somewhere else walk over to it first, then the battalion forms and regroups for 90 minutes.` : `Pick the battalions to join ${own}. They can be anywhere: the brigade links at once and marches at the pace of the slowest.`);
   const go = `<button class="msel" data-linkgo="${id}" data-up="${up}"${ready ? '' : ' disabled'}>Link ${n} as ${upName}</button> ${back}`;
   showCard(`<h3>Link with another group</h3><span class="k">${hint} A ${upName} takes 2 to ${cap}.</span><div>${why ? '' : rows}</div>`, -1, go);
 }
@@ -2105,11 +2115,25 @@ function pickContact(c: { unit: number }): void {
   { const s = snap; if (s) { const prev = orderUnits(); if (prev.length) attackers = prev; } }
   selUnit = -1; selSet.clear(); addMode = false; xcMode = false; selNode = -1; selEdge = -1; selContact = c.unit; renderContactCard(true);
 }
+/** The nearest node (place or junction) to a screen point within `reach` pixels, or -1. */
+function nearestNodeAt(sx: number, sy: number, reach: number): number {
+  let bd = reach, n = -1;
+  for (let i = 0; i < g.header.nodes; i++) { const dx = X(g.nodeX[i] as number) - sx; if (dx > bd || dx < -bd) continue; const d = Math.hypot(dx, Y(g.nodeY[i] as number) - sy); if (d < bd) { bd = d; n = i; } }
+  return n;
+}
 function playTap(sx: number, sy: number, node: number): boolean {
   const at = markerLayout(snap as Snapshot), s = snap as Snapshot;
   // while the orders card is up, a map tap picks patrol waypoints or is ignored; once another card replaces it the picker resets
   if (picker.open || picker.pts) { if (!$('card').hidden && /^(Standing orders|Patrol: pick)/.test($('card').querySelector('h3')?.textContent ?? '')) { if (picker.pts) patrolTap(sx, sy, node); return true; } picker.open = false; picker.pts = null; }
   { const bp = battleHit(sx, sy, true); if (bp) { selUnit = -1; selSet.clear(); selContact = -1; battleCard(bp.id); dirty = true; return true; } } // the battle's label is drawn on top, so a tap on it wins
+  // an order is waiting for its target: the tap names a place or junction even when your own banners stand on it (they crowd
+  // the towns they hold, and a tap on them used to swap the order for that unit's card); Attack still takes an enemy contact
+  if (orderIntent > 0 && !xcMode && !addMode && !escortMode && orderUnits().length) {
+    if (orderIntent === ATTACK) { const ch = contactAt(s.contacts, sx, sy, X, Y); if (ch) { pickContact(ch); return true; } }
+    const n = node >= 0 ? node : nearestNodeAt(sx, sy, 44);
+    if (n >= 0) { sheetCard(n); return true; }
+    toast('No town or road junction there. Zoom in a little, then tap a town or a road junction.'); return true;
+  }
   let hit = -1, hd = 30;
   for (let i = 0; i < s.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
   if (hit >= 0) { pickUnit(hit); return true; }
@@ -2429,9 +2453,12 @@ $('hub').addEventListener('click', (e) => {
   else if (kind === 'orgpick') { const id = Number(a); if (hubUi.orgPick >= 0 && id >= 0 && id !== hubUi.orgPick) hubUi.orgMore = hubUi.orgMore.includes(id) ? hubUi.orgMore.filter((u) => u !== id) : [...hubUi.orgMore, id]; else if (id >= 0 && id === hubUi.orgPick) { const nx = hubUi.orgMore[0]; hubUi.orgPick = nx ?? -1; hubUi.orgMore = hubUi.orgMore.slice(1); } else { hubUi.orgPick = id; if (id < 0) { hubUi.orgMore = []; hubUi.orgMulti = false; } } renderHub(true); }
   else if (kind === 'orgout') { if (hubUi.orgPick >= 0) { send({ type: 'assign', owner: 0, unit: hubUi.orgPick, to: -1 }); hubUi.orgPick = -1; again(); } }
   else if (kind === 'orgto') { if (hubUi.orgPick >= 0) { joinCompany(hubUi.orgPick, Number(a), true); hubUi.orgPick = -1; again(); } }
-  else if (kind === 'nation') { hubNation = Number(a); hubUi.deal = null; renderHub(true); }
+  else if (kind === 'nation') { hubNation = Number(a); hubUi.deal = null; hubUi.war = -1; renderHub(true); }
   else if (kind === 'dealopen') { hubUi.deal = { nation: Number(a), pick: '' }; renderHub(true); }
   else if (kind === 'dealclose') { hubUi.deal = null; renderHub(true); }
+  else if (kind === 'waropen') { hubUi.war = Number(a); hubUi.deal = null; renderHub(true); }
+  else if (kind === 'warclose') { hubUi.war = -1; renderHub(true); }
+  else if (kind === 'wardo') { hubUi.war = -1; send({ type: 'declare', owner: 0, on: Number(a) }); toast(`War declared on ${hubNationName(snap, Number(a), stateNames())}. Your units can now Attack and Occupy.`); again(); }
   else if (kind === 'dealterm' && hubUi.deal) {
     const tm = hubUi.deal.terms ?? (hubUi.deal.terms = { pay: 0, treaty: 0, give: [], take: [] }), v = Number(b);
     if (a === 'pay') tm.pay = v; else if (a === 'treaty') tm.treaty = v;

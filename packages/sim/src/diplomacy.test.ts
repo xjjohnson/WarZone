@@ -172,6 +172,22 @@ describe('diplomacy', () => {
     expect(friend).toBeGreaterThan(stranger);
     expect(50 - friend).toBeLessThan((50 - stranger) / 2);
   });
+  it('the player can declare war: no treaty costs a little trust, a treaty partner much more, a repeat is refused', () => {
+    const w = duel(7, 3); setNation(w, 2, 0);
+    enqueue(w, { type: 'declare', owner: 0, on: 1 }); step(w);
+    expect(atWar(w, 0, 1)).toBe(true);
+    expect(trustOf(w, 1, 0)).toBeLessThan(50); expect(trustOf(w, 2, 0)).toBeLessThan(50);
+    const small = 50 - trustOf(w, 2, 0);
+    enqueue(w, { type: 'declare', owner: 0, on: 1 }); step(w);
+    expect(w.refusals.at(-1)?.[2]).toMatch(/already at war/);
+    const v = duel(7, 3); setNation(v, 2, 0); v.treaties.set(warKey(0, 2), { kind: NAP, since: 0 });
+    enqueue(v, { type: 'declare', owner: 0, on: 2 }); step(v);
+    expect(atWar(v, 0, 2)).toBe(true); expect(treatyOf({ treaties: [] } as unknown as Diplo, 0, 2)).toBe(0);
+    expect(v.treaties.has(warKey(0, 2))).toBe(false);
+    expect(50 - trustOf(v, 2, 0)).toBeGreaterThan(small);
+    enqueue(v, { type: 'declare', owner: 0, on: 9 }); step(v);
+    expect(v.refusals.at(-1)?.[2]).toMatch(/no such nation/);
+  });
   it('a nation with low trust refuses new treaties, and an alliance needs high trust', () => {
     const t = makePersonality(1, 1, 3), d = empty(10 * 14400);
     d.trust = new Map([[0, TRUST_REFUSE - 1]]);
