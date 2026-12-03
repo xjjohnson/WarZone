@@ -13,13 +13,14 @@ import { chainOf, chainLine, groupCol } from './chain';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM, drawBattle, drawFallen, FALLEN_TICKS, hpColor, hpWord } from './present';
 import { ARMS, COUNTS, PRESETS, SKIP, DEPOT_KIND, armOf, skipChunks, placeSummary, undoable, unitName, unitsFor, expand, type Placed, type Preset, type Spec } from './testtool';
 import { drawStructs, drawSeen, seenLine, modeAt, type Seen } from './structs';
-import { BUILD_QUEUE_MAX, unitSheet, ROE_NAMES, PRIO_NAMES, corpsKey, domainOf, KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, ATTACK, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES } from '@frontline/sim';
+import { M_PATROL, M_STRIKE, M_RTB, N_BOMBARD, N_BLOCKADE, N_PORT, BUILD_QUEUE_MAX, unitSheet, ROE_NAMES, PRIO_NAMES, corpsKey, domainOf, KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, ATTACK, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 import { contactAt, contactCard, contactTrack, drawContactSel } from './contact';
 import { intentOptions, type Tgt } from './orders';
 import { tapStop, dragStop, openStop, type Stop } from './sheet';
 import { newsRowsOf } from './hub';
+import { airSeaRows, airSeaActs, baseRows, sortieNote, PICK_HINT, type AirPick } from './airsea';
 import { unseen, awaySummary } from './news';
 import { hubHtml, HUB_SCREENS, hubScreenOf, hubTabName, hubUi0, nationName as hubNationName, type HubTab, type HubScreen, type HubCtx } from './hub';
 import { profiles, adjacency, defaultChoice, pickMode, toCfg, startHtml, PEACE_STEPS, type StartChoice, type StateProfile } from './onboarding';
@@ -501,6 +502,7 @@ $('card').addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('[data-withdraw]') && snap && selUnit >= 0) { post({ kind: 'command', command: { type: 'withdraw', owner: 0, unit: selUnit } }); toast('It breaks off the fight and falls back to the nearest depot or place of yours. The enemy may hit it once more as it goes.'); return; }
   { const bw = (e.target as HTMLElement).closest<HTMLElement>('[data-bwithdraw]'); if (bw && snap) { const b = snap.battles.find((q) => q.id === Number(bw.dataset['bwithdraw'])); if (b) { for (const u of b.units) post({ kind: 'command', command: { type: 'withdraw', owner: 0, unit: u } }); toast(`${b.units.length} unit${b.units.length === 1 ? '' : 's'} break off and fall back.`); } return; } }
   { const ca = (e.target as HTMLElement).closest<HTMLElement>('[data-cattack]'); if (ca && snap) { attackContact(Number(ca.dataset['cattack'])); return; } }
+  { const ab = (e.target as HTMLElement).closest<HTMLElement>('[data-air]'); if (ab && snap) { airAct(ab.dataset['air'] as string); return; } }
   if ((e.target as HTMLElement).closest('[data-stop1]') && snap && selUnit >= 0) { post({ kind: 'command', command: { type: 'stop', unit: selUnit } }); toast('Stopped where it stands. A formation that is waiting to leave drops that order too.'); return; }
   const gt = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
   if (gt && snap) { const n = Number(gt.dataset['goto']); post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node: n } }); toast(`Heading for ${placeName(n) || 'the place'}. Open Equipment again when it arrives.`); return; }
@@ -598,7 +600,39 @@ const post = (m: ToWorker): void => { sim?.postMessage(m); };
 const seenReports = new Set<string>(), seenAssault = new Set<string>(), seenContacts = new Set<number>();
 // battles in rounds: what a fight looks like to the player (map badge, card, Inbox notes); foeHp holds the strength of enemy units in a fight with you
 const seenBattles = new Set<number>(), seenEnded = new Set<number>(); let battlesPrimed = false, selBattle = -1, foeHp = new Map<number, number>();
+/** Air and naval orders that wait for a map tap (airsea.ts), and the sortie reports already put in the Inbox. */
+let airPick: { unit: number; m: AirPick } | null = null, sortiesSeen = -1;
+function sortieNotes(s: Snapshot): void {
+  const last = s.sortieLog.length ? (s.sortieLog[s.sortieLog.length - 1] as { tick: number }).tick : -1;
+  if (sortiesSeen >= 0) for (const r of s.sortieLog) if (r.tick > sortiesSeen) { const t = sortieNote(r); if (r.lost) alertNote('battle', t); else inbox.add(s.seconds, 'info', t); }
+  if (last > sortiesSeen || sortiesSeen < 0) { sortiesSeen = Math.max(last, 0); renderInboxBadge(); }
+}
+/** A tap while an air or naval order waits for its target: Patrol takes the spot, Strike an enemy contact or place, Bombard and Blockade a place. */
+function airPickTap(sx: number, sy: number, node: number): boolean {
+  const s = snap, p = airPick; if (!s || !p) return false;
+  airPick = null; const i = s.id.indexOf(p.unit); if (i < 0) return true;
+  const x = (sx - W / 2) / cam.scale + cam.cx, y = cam.cy - (sy - H / 2) / cam.scale;
+  if (node < 0) { let bd = 44; for (let q = 0; q < g.header.nodes; q++) { const dx = X(g.nodeX[q] as number) - sx; if (dx > bd || dx < -bd) continue; const d = Math.hypot(dx, Y(g.nodeY[q] as number) - sy); if (d < bd && placeTierOf(q) >= 0) { bd = d; node = q; } } }
+  if (p.m === 'patrol') { post({ kind: 'command', command: { type: 'sortie', owner: 0, unit: p.unit, mission: M_PATROL, x, y } }); toast('Patrol ordered: it takes off, circles there and fights enemy aircraft that come in.'); }
+  else if (p.m === 'strike') {
+    const c = contactAt(s.contacts, sx, sy, X, Y);
+    if (c) { post({ kind: 'command', command: { type: 'sortie', owner: 0, unit: p.unit, mission: M_STRIKE, target: c.unit } }); toast('Strike ordered on that contact: one pass, then home to rearm.'); }
+    else if (node >= 0) { post({ kind: 'command', command: { type: 'sortie', owner: 0, unit: p.unit, mission: M_STRIKE, node } }); toast(`Strike ordered on ${placeName(node) || 'the place'}: one bombing run, then home to rearm.`); }
+    else toast('No enemy there. Tap Strike again, then an enemy you can see or an enemy place.');
+  } else if (node >= 0) { post({ kind: 'command', command: { type: 'naval', owner: 0, unit: p.unit, mission: p.m === 'bombard' ? N_BOMBARD : N_BLOCKADE, node } }); toast(`${p.m === 'bombard' ? 'Bombard' : 'Blockade'}: sailing for ${placeName(node) || 'the place'}.`); }
+  else toast('Tap a place. Tap the button again to retry.');
+  unitCard(i); dirty = true; return true;
+}
+function airAct(key: string): void {
+  const s = snap; if (!s || selUnit < 0) return; const i = s.id.indexOf(selUnit); if (i < 0) return;
+  if (key === 'rtb') { post({ kind: 'command', command: { type: 'sortie', owner: 0, unit: selUnit, mission: M_RTB } }); toast('Heading home to land, refuel and rearm.'); airPick = null; }
+  else if (key === 'port') { post({ kind: 'command', command: { type: 'naval', owner: 0, unit: selUnit, mission: N_PORT, node: -1 } }); toast('Sailing for the nearest harbour of yours.'); airPick = null; }
+  else if (key.startsWith('band:')) { post({ kind: 'command', command: { type: 'band', owner: 0, unit: selUnit, band: Number(key.slice(5)) } }); }
+  else { const m = key as AirPick; airPick = airPick?.unit === selUnit && airPick.m === m ? null : { unit: selUnit, m }; if (airPick) toast(PICK_HINT[m]); }
+  unitCard(i);
+}
 function battleNotes(s: Snapshot): void {
+  sortieNotes(s);
   foeHp = new Map(); for (const b of s.battles) for (const [u, h] of b.foes) foeHp.set(u, h);
   for (const b of s.battles) if (!seenBattles.has(b.id)) { seenBattles.add(b.id); if (battlesPrimed) alertNote('battle', `Battle begins: your ${b.mine[0]} unit${b.mine[0] === 1 ? '' : 's'} (strength ${b.mine[1]}) meet ${b.foe[0]} enemy (${b.foe[1]}). The first round lands in ${etaText(b.next)}.`, b.x, b.y); }
   for (const e of s.ended) if (!seenEnded.has(e.id)) {
@@ -1295,7 +1329,7 @@ function placeCard(n: number): void {
   const sh = snap.holders.find((h) => h[0] === st), outpost = owner === 0 && sh !== undefined && sh[1] !== 0;
   const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? (outpost ? `You (an outpost: the rest of ${g.header.states[st] as string} is held by the enemy)` : 'You') : 'The enemy';
   const sn = owner > 0 ? seenPlaces.get(n) : undefined;
-  const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + countyRows(n) + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
+  const rows = baseRows(snap, n) + row('Kind', TIER_NAMES[t] ?? 'Place') + countyRows(n) + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
     + (sn ? row('Built here', seenLine(sn, snap.seconds, nowSeen.has(n))) : owner > 0 ? row('Built here', 'Unknown. Move a unit close (a recon unit or drone sees most), or plant an agent there.') : '') + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '') + unrestRows(snap, n)
     + row('Locals’ view of you', `${myRep} / 100`) + (p && owner !== 0 ? row('Their view of the holder', `${p.holderRep} / 100`) : '')
     + (owner !== 0 && t !== CORE ? row('Price', `$${price}M`) : '') + row('Your treasury', `$${Math.round(snap.funds).toLocaleString()}M`);
@@ -2074,7 +2108,7 @@ function unitCard(i: number): void {
   const more = tb.acts + gb.acts + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i);
   const grp = snap.owner[i] === 0 ? ((selForm ? snap.forms.find((x) => x.id === selForm && x.units.includes(snap!.id[i] as number)) : undefined) ?? topFormOf(snap, snap.id[i] as number)) : undefined;
   const groupPart = grp ? groupInfoHtml(grp.units.map((u) => snap!.kind[snap!.id.indexOf(u)] as number).filter((x) => x !== undefined && !Number.isNaN(x))) : '';
-  const statePane = `<table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span>${ordersBlock(snap, i)}<details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`;
+  const statePane = `<table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${snap.owner[i] === 0 ? airSeaRows(snap, i, placeName) : ''}${tb.rows}</table>${snap.owner[i] === 0 ? airSeaActs(snap, i, airPick && airPick.unit === snap.id[i] ? airPick.m : null) : ''}${lead}<span class="k">${tb.status}${status}</span>${ordersBlock(snap, i)}<details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`;
   const roleLine = `<div class="role">${unitInfo(k)?.role ?? ''}</div>`, tabsHtml = `<div class="ctabs"><button class="${cardTab === 'info' ? 'on' : ''}" data-ctab="info">Info</button><button class="${cardTab === 'state' ? 'on' : ''}" data-ctab="state">Status and orders</button></div>`;
   showCard(`<h3>${(() => { const fg = foldedGroup(snap, i); return fg ? formName(fg) : unitLabel(snap, i); })()}</h3>${hpl}${roleLine}${tabsHtml}${cardTab === 'info' ? groupPart + infoHtml(k) : statePane}`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : (snap.eng[i] === 1 ? `<button class="msel wd" data-withdraw="1">Withdraw</button> ` : '') + `<button class="msel" data-attack="1">Attack</button><button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + linkBtn(snap, i) + (more || addBtn(snap, i) || xcBtn || standBtn(snap, i) ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${standBtn(snap, i)}${addBtn(snap, i)}${xcBtn}${more}</details>` : ''));
 }
@@ -2083,6 +2117,10 @@ function attackContact(cid: number): void {
   const s = snap; if (!s) return; const c = s.contacts.find((x) => x.unit === cid);
   const ids = attackers.filter((id) => { const q = s.id.indexOf(id); return q >= 0 && s.owner[q] === 0 && isGround(s.kind[q] as number) && !isAir(s.kind[q] as number); });
   if (!c) { toast('That contact is gone.'); return; }
+  // based aircraft among the picked units fly a strike on it: one pass, then home
+  const jets = attackers.filter((id) => { const q = s.id.indexOf(id); return q >= 0 && s.owner[q] === 0 && isAir(s.kind[q] as number) && s.air.st[q] !== 255; });
+  for (const u of jets) post({ kind: 'command', command: { type: 'sortie', owner: 0, unit: u, mission: M_STRIKE, target: cid } });
+  if (jets.length && !ids.length) { toast(`Strike: ${jets.length} aircraft take off for one pass on it, then come home to rearm.`); return; }
   if (!ids.length) { toast('Pick your ground units first, then tap the enemy and Attack.'); return; }
   let best = -1, bd = Infinity; for (let i = 0; i < g.header.nodes; i++) { const d = Math.hypot((g.nodeX[i] as number) - c.x, (g.nodeY[i] as number) - c.y); if (d < bd) { bd = d; best = i; } }
   if (best < 0) return;
@@ -2122,6 +2160,7 @@ function nearestNodeAt(sx: number, sy: number, reach: number): number {
   return n;
 }
 function playTap(sx: number, sy: number, node: number): boolean {
+  if (airPick && airPickTap(sx, sy, node)) return true;
   const at = markerLayout(snap as Snapshot), s = snap as Snapshot;
   // while the orders card is up, a map tap picks patrol waypoints or is ignored; once another card replaces it the picker resets
   if (picker.open || picker.pts) { if (!$('card').hidden && /^(Standing orders|Patrol: pick)/.test($('card').querySelector('h3')?.textContent ?? '')) { if (picker.pts) patrolTap(sx, sy, node); return true; } picker.open = false; picker.pts = null; }
@@ -2292,6 +2331,7 @@ function testCard(): void {
   });
 }
 function unitTap(sx: number, sy: number, node: number): void {
+  if (airPick && airPickTap(sx, sy, node)) return;
   if (unitMode && intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }
   if (unitMode && intelMode && sg) { intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
   const at = snap ? markerLayout(snap) : null;

@@ -1,3 +1,4 @@
+import { SHIP_RANGES } from './nav.js';
 // How far each kind can hit (the light red ring on the map) and what it hits there, from the combat tables.
 // Shared by the sim (an Attack order stops a unit when its target is in reach) and the phone (the ring and the Info text).
 import { ATK, ENGAGE_M, NAVAL_ENGAGE_M, SAM_RANGE_M } from './combat.js';
@@ -12,7 +13,7 @@ export function attackReach(kind: number): { m: number; what: string } {
   if (kind === 9) return { m: SAM_RANGE_M, what: 'aircraft and missiles' };
   if (kind === 7 || kind === 31) return { m: AIR_REACH_M, what: 'aircraft' };
   if (kind === 8 || kind === 30 || kind === 32) return { m: STRIKE_M, what: 'ground targets under it' };
-  if ([10, 11, 12, 37, 38, 39].includes(kind)) return { m: NAVAL_ENGAGE_M, what: 'ships' };
+  if (SHIP_RANGES[kind]) return { m: Math.max(NAVAL_ENGAGE_M, SHIP_RANGES[kind].sea), what: 'ships (past 12 km only ones your side sees)' };
   if ((ATK[kind] ?? 0) > 0 && KINDS[kind]?.cat !== 'missile') return { m: ENGAGE_M, what: 'enemies in contact' };
   return { m: 0, what: '' };
 }
