@@ -105,6 +105,12 @@ function dealSheet(c: HubCtx, n: number, name: string, pick: string, at: boolean
     for (const m of [10, 25, 50]) if (inf !== undefined) opts.push({ code: 'a:' + m, title: `Send aid $${m}M`, why: 'Raises its opinion and your influence. Aid never buys military power.', cost: m });
     const join = inf !== undefined && inf >= UNION_AT && held === 3 ? s.holders.filter((x) => x[1] === n).map((x) => x[0] as number) : [];
     if (join.length > 1) for (const st of join) opts.push({ code: 'u:' + st, title: `Unite ${c.states[st] ?? st}`, why: 'The state joins you peacefully. Only possible at high influence with an alliance.' });
+    if (held === 3) for (const t of s.wars.filter((x) => x !== n)) {
+      const tn = nationName(s, t, c.states);
+      opts.push({ code: `h:${t}-0-0`, title: `Ask it to fight ${tn}`, why: 'It weighs how it feels about you, trust, the enemy’s strength and who started the war. It may refuse.' });
+      for (const m of [25, 50]) opts.push({ code: `h:${t}-1-${m}`, title: `Ask, with a gift of $${m}M`, why: `Bribe: the money is paid only if it joins the war against ${tn}. Proud nations take gifts less kindly.`, cost: m });
+      opts.push({ code: `h:${t}-2-0`, title: `Persuade it to fight ${tn}`, why: `Free. Uses your influence over it${inf !== undefined ? ` (${inf})` : ''}, trust and a shared enemy. You can ask each ally once every 6 game hours.` });
+    }
     if (held) opts.push({ code: 'b', title: 'Break the treaty', why: 'Ends it at once. It remembers the broken promise and trusts you less, and others may notice.' });
   }
   const sel = opts.find((o) => o.code === pick), poor = !!sel?.cost && sel.cost > s.funds;
@@ -184,7 +190,7 @@ export function intelTab(c: HubCtx): string {
 }
 export function newsText(n: { kind: number; a: number; b: number; x: number }, s: Snapshot, states: string[]): string {
   const a = nationName(s, n.a, states), b = n.b === 0 ? 'you' : nationName(s, n.b, states);
-  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`, `${a} caught ${b} using decoys`][n.kind] ?? '';
+  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`, `${a} caught ${b} using decoys`, `${a} joined the war against ${b}`][n.kind] ?? '';
 }
 
 // ---------- Money ----------
