@@ -1,5 +1,5 @@
 /** Unit info for the card: role, stat bars from the real tables, strengths, weaknesses, counters and a how-to-use tip (design: unit card Info section). Pure, so it is tested. */
-import { KINDS, ATK, DEF, unitCost, upkeepKind } from '@frontline/sim';
+import { KINDS, ATK, DEF, unitCost, upkeepKind, ENGAGE_M, NAVAL_ENGAGE_M, SAM_RANGE_M, INDIRECT, SHORT_AA, AIR_REACH_M, STRIKE_M } from '@frontline/sim';
 
 export interface Bar { name: string; value: number; of: number; text: string }
 export interface UnitInfo { role: string; bars: Bar[]; strong: string[]; weak: string[]; abilities: string[]; counters: string[]; tip: string; cost: string }
@@ -49,6 +49,18 @@ const T: Record<number, Text> = {
   41: { role: 'Coastal missiles: strike ships near the shore.', strong: ['Ships off the coast'], weak: ['Slow to move'], counters: ['Raids', 'Counter-battery'], tip: 'Guard ports and straits.' },
 };
 const MAX = { atk: Math.max(...ATK.map((x) => x ?? 0)), def: Math.max(...DEF.map((x) => x ?? 0)), kmh: Math.max(...KINDS.map((k) => k.kmh)), sight: Math.max(...KINDS.map((k) => k.sight)), range: Math.max(...KINDS.map((k) => (Number.isFinite(k.rangeKm) ? k.rangeKm : 0))) };
+/** How far a unit can hit, in metres, and what it hits there: from the combat tables (direct fire 3 km, indirect and anti-air tables, ships 12 km, SAM 60 km, fighters 40 km at aircraft). 0 when unarmed. */
+export function attackReach(kind: number): { m: number; what: string } {
+  const ind = INDIRECT[kind]; if (ind) return { m: ind.range, what: 'ground targets a spotter holds' };
+  const aa = SHORT_AA[kind]; if (aa) return { m: aa.range, what: 'low aircraft' };
+  if (kind === 9) return { m: SAM_RANGE_M, what: 'aircraft and missiles' };
+  if (kind === 7 || kind === 31) return { m: AIR_REACH_M, what: 'aircraft' };
+  if (kind === 8 || kind === 30 || kind === 32) return { m: STRIKE_M, what: 'ground targets under it' };
+  if ([10, 11, 12, 37, 38, 39].includes(kind)) return { m: NAVAL_ENGAGE_M, what: 'ships' };
+  if ((ATK[kind] ?? 0) > 0 && KINDS[kind]?.cat !== 'missile') return { m: ENGAGE_M, what: 'enemies in contact' };
+  return { m: 0, what: '' };
+}
+const km = (m: number): string => `${m / 1000} km`;
 /** Everything the Info section shows for one unit kind. Bars are scaled against the best of all kinds so they compare across units. */
 export function unitInfo(kind: number): UnitInfo | null {
   const k = KINDS[kind], t = T[kind]; if (!k || !t) return null;
@@ -56,6 +68,7 @@ export function unitInfo(kind: number): UnitInfo | null {
   if (atk > 0) bars.push({ name: 'Firepower', value: atk, of: MAX.atk, text: atk.toFixed(1) });
   bars.push({ name: 'Toughness', value: def, of: MAX.def, text: def.toFixed(1) });
   if (k.kmh > 0) bars.push({ name: 'Speed', value: k.kmh, of: MAX.kmh, text: `${k.kmh} km/h` });
+  const reach = attackReach(kind); if (reach.m > 0) bars.push({ name: 'Attack range', value: reach.m, of: 70000, text: km(reach.m) });
   if (k.sight > 0) bars.push({ name: 'Sight', value: k.sight, of: MAX.sight, text: `${k.sight / 1000} km` });
   if (Number.isFinite(k.rangeKm) && k.rangeKm > 0) bars.push({ name: 'Fuel range', value: k.rangeKm, of: MAX.range, text: `${k.rangeKm} km` });
   return { role: t.role, bars, strong: t.strong, weak: t.weak, abilities: t.abilities ?? [], counters: t.counters, tip: t.tip, cost: `$${unitCost(kind)}M, upkeep $${upkeepKind(kind)}M/day` };
@@ -66,7 +79,7 @@ export function infoHtml(kind: number): string {
   const chips = (a: string[], c: string): string => a.map((x) => `<span class="chip ${c}">${x}</span>`).join('');
   const bar = (b: Bar): string => `<div class="sbar"><span>${b.name}</span><span class="tr"><i style="width:${Math.max(4, Math.min(100, (b.value / b.of) * 100))}%"></i></span><b>${b.text}</b></div>`;
   const sec = (h: string, body: string): string => (body ? `<div class="isec"><b class="ch">${h}</b>${body}</div>` : '');
-  return `<div class="info">${i.bars.map(bar).join('')}${sec('Strengths', chips(i.strong, 'up'))}${sec('Weaknesses', chips(i.weak, 'dn'))}${sec('Abilities', chips(i.abilities, ''))}${sec('Countered by', chips(i.counters, 'dn'))}${sec('How to use it', `<span class="k">${i.tip}</span>`)}<div class="k">Cost: ${i.cost}</div></div>`;
+  return `<div class="info">${i.bars.map(bar).join('')}${sec('Strengths', chips(i.strong, 'up'))}${sec('Weaknesses', chips(i.weak, 'dn'))}${sec('Abilities', chips(i.abilities, ''))}${sec('Countered by', chips(i.counters, 'dn'))}${sec('How to use it', `<span class="k">${i.tip}</span>`)}<div class="k">${(() => { const r = attackReach(kind); return r.m > 0 ? `Hits ${r.what} out to ${km(r.m)}. ` : 'It has no attack. '; })()}It sees out to ${KINDS[kind] ? km(KINDS[kind].sight) : '-'}.</div><div class="k">Cost: ${i.cost}</div></div>`;
 }
 
 /** The combined Info of a group: what it is made of, summed firepower and toughness, the weakest link, and the union of weaknesses and counters. */
@@ -81,7 +94,9 @@ export function groupInfoHtml(kinds: number[]): string {
   const fuel = kinds.filter((k) => Number.isFinite(KINDS[k]?.rangeKm) && (KINDS[k]?.rangeKm ?? 0) > 0), short = fuel.reduce((a, k) => ((KINDS[k]?.rangeKm ?? 0) < (KINDS[a]?.rangeKm ?? 0) ? k : a), fuel[0] ?? 0);
   const weak = new Set<string>(), ctr = new Set<string>(); for (const k of count.keys()) { for (const w of T[k]?.weak ?? []) weak.add(w); for (const c of T[k]?.counters ?? []) ctr.add(c); }
   const chips = (a: Iterable<string>, c: string): string => [...a].slice(0, 8).map((x) => `<span class="chip ${c}">${x}</span>`).join('');
+  const reaches = [...count.keys()].map((k) => ({ k, r: attackReach(k) })).filter((x) => x.r.m > 0).sort((a, b) => b.r.m - a.r.m), eyes = [...count.keys()].reduce((a, k) => ((KINDS[k]?.sight ?? 0) > (KINDS[a]?.sight ?? 0) ? k : a), kinds[0] as number);
+  const reachLines = [reaches.length ? `Attack range: up to ${km((reaches[0] as { r: { m: number } }).r.m)} (${name((reaches[0] as { k: number }).k)}), down to ${km((reaches[reaches.length - 1] as { r: { m: number } }).r.m)} (${name((reaches[reaches.length - 1] as { k: number }).k)})` : 'Attack range: none, nothing in it can attack', `Sight: up to ${km(KINDS[eyes]?.sight ?? 0)} (${name(eyes)})`];
   const links = [moving.length ? `Slowest: ${name(slow)} (${KINDS[slow]?.kmh} km/h) sets the pace` : '', `Most fragile: ${name(frail)} (toughness ${(DEF[frail] ?? 1).toFixed(1)})`, fuel.length ? `Shortest fuel range: ${name(short)} (${KINDS[short]?.rangeKm} km)` : ''].filter(Boolean);
   const maxF = MAX.atk * kinds.length, maxT = MAX.def * kinds.length;
-  return `<div class="info ginfo"><div class="isec"><b class="ch">Whole group, ${kinds.length} units</b><span class="k">${made}</span></div><div class="sbar"><span>Firepower</span><span class="tr"><i style="width:${Math.max(4, (fire / maxF) * 100)}%"></i></span><b>${fire.toFixed(1)}</b></div><div class="sbar"><span>Toughness</span><span class="tr"><i style="width:${Math.max(4, (tough / maxT) * 100)}%"></i></span><b>${tough.toFixed(1)}</b></div><div class="isec"><b class="ch">Weakest links</b>${links.map((l) => `<div class="k">${l}</div>`).join('')}</div><div class="isec"><b class="ch">Weaknesses</b>${chips(weak, 'dn')}</div><div class="isec"><b class="ch">Countered by</b>${chips(ctr, 'dn')}</div><div class="k">Below: this unit on its own.</div></div>`;
+  return `<div class="info ginfo"><div class="isec"><b class="ch">Whole group, ${kinds.length} units</b><span class="k">${made}</span></div><div class="sbar"><span>Firepower</span><span class="tr"><i style="width:${Math.max(4, (fire / maxF) * 100)}%"></i></span><b>${fire.toFixed(1)}</b></div><div class="sbar"><span>Toughness</span><span class="tr"><i style="width:${Math.max(4, (tough / maxT) * 100)}%"></i></span><b>${tough.toFixed(1)}</b></div><div class="isec"><b class="ch">Reach of the group</b>${reachLines.map((l) => `<div class="k">${l}</div>`).join('')}</div><div class="isec"><b class="ch">Weakest links</b>${links.map((l) => `<div class="k">${l}</div>`).join('')}</div><div class="isec"><b class="ch">Weaknesses</b>${chips(weak, 'dn')}</div><div class="isec"><b class="ch">Countered by</b>${chips(ctr, 'dn')}</div><div class="k">Below: this unit on its own.</div></div>`;
 }
