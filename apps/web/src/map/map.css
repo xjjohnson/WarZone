@@ -352,3 +352,10 @@
 #card .info .chip { display: inline-block; margin: 0 4px 4px 0; padding: 3px 9px; border-radius: 12px; font-size: .8rem; border: 1px solid var(--line); }
 #card .info .chip.up { border-color: #5fd0a0; color: #5fd0a0; } #card .info .chip.dn { border-color: #ff8a78; color: #ff8a78; }
 #card[data-stop="peek"] .ctabs, #card[data-stop="peek"] .info { display: none; }
+/* round two: Market trade sheet and research cards */
+#hub .mrow { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); margin: 8px 0; } #hub .mrow .mh { display: flex; justify-content: space-between; align-items: baseline; }
+#hub .eq2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #hub .eq2 button { min-height: 48px; margin: 0; width: 100%; }
+#hub .kghost { flex: 0 0 34%; } #hub .kchips .kchip:disabled { opacity: .4; }
+#hub .rcard { border: 1px solid var(--line); border-radius: 14px; background: var(--raised); padding: 10px 12px; display: grid; gap: 6px; margin: 8px 0; } #hub .rcard.lock { opacity: .6; }
+#hub .rcard .rh { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; } #hub .rcard p { margin: 0; color: var(--muted); font-size: .86rem; }
+#hub .rcard .rf { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .8rem; color: var(--muted); } #hub .rcard .rf button { min-height: 44px; min-width: 88px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; } #hub .rcard .rf button:disabled { background: none; color: var(--muted); border-color: var(--line); }

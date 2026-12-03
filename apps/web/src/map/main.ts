@@ -2368,7 +2368,7 @@ $('hub').addEventListener('pointerdown', () => { hubTouch = performance.now(); }
 $('hub').addEventListener('click', (e) => {
   if (!snap) return;
   const t = e.target as HTMLElement, send = (command: Command): void => post({ kind: 'command', command }), again = (): void => { setTimeout(() => renderHub(true), 450); };
-  const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; lastTab[hubScreenOf(hubTab)] = hubTab; hubNation = -1; hubPlace = -1; hubUi.spyTarget = -1; hubUi.spyNode = -1; hubUi.rosterKind = -1; renderHub(true); return; }
+  const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; lastTab[hubScreenOf(hubTab)] = hubTab; hubNation = -1; hubPlace = -1; hubUi.spyTarget = -1; hubUi.spyNode = -1; hubUi.rosterKind = -1; hubUi.trade = null; renderHub(true); return; }
   const dl = t.closest<HTMLElement>('[data-deal]');
   if (dl) { const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
   const ul = t.closest<HTMLElement>('[data-ult]'); if (ul) { const [from, pay] = (ul.dataset['ult'] as string).split(':').map(Number) as [number, number]; send({ type: 'answer', owner: 0, from, pay: !!pay }); again(); return; }
@@ -2401,7 +2401,11 @@ $('hub').addEventListener('click', (e) => {
   else if (kind === 'tax') { const r = TAX_RATES[Number(a)]; if (r !== undefined) { send({ type: 'taxRate', owner: 0, rate: r }); again(); } }
   else if (kind === 'research') { send({ type: 'research', owner: 0, tech: Number(a) }); again(); }
   else if (kind === 'skip') { send({ type: 'skipMission', owner: 0, index: Number(a) }); again(); }
-  else if (kind === 'trade') { const d = snap.depots[Math.min(hubDepot, snap.depots.length - 1)]; if (d !== undefined) { send({ type: 'trade', owner: 0, node: d, res: Number(a), qty: Number(b) }); again(); } }
+  else if (kind === 'trade') { const d = snap.depots[Math.min(hubDepot, snap.depots.length - 1)]; if (d !== undefined) { send({ type: 'trade', owner: 0, node: d, res: Number(a), qty: Number(b) }); hubUi.trade = null; toast(Number(b) > 0 ? 'Bought.' : 'Sold.'); again(); } }
+  else if (kind === 'tradeopen') { hubUi.trade = { res: Number(a), qty: 100, sell: b === '1' }; renderHub(true); }
+  else if (kind === 'tradeclose') { hubUi.trade = null; renderHub(true); }
+  else if (kind === 'tradeside' && hubUi.trade) { hubUi.trade.sell = a === '1'; renderHub(true); }
+  else if (kind === 'tradeqty' && hubUi.trade) { hubUi.trade.qty = Number(a); renderHub(true); }
   else if (kind === 'depot') { hubDepot = Number(a); renderHub(true); }
   else if (kind === 'placev') { hubPlace = Number(a); renderHub(true); }
   else if (kind === 'struct') { send({ type: 'build', owner: 0, node: Number(a), structure: Number(b) }); again(); }
