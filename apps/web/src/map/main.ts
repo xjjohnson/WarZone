@@ -128,7 +128,7 @@ let sim: Worker | null = null, snap: Snapshot | null = null, unitMode = false, k
 const selSet = new Set<number>();
 /** Units sent to meet at one place, merged into a formation when they all stand there. */
 let gather: { ids: number[]; ech: number; node: number } | null = null;
-let addMode = false, boxFrom: [number, number] | null = null, boxTo: [number, number] | null = null, boxTimer = 0;
+let escortMode = false, addMode = false, boxFrom: [number, number] | null = null, boxTo: [number, number] | null = null, boxTimer = 0;
 let supplyKey = '', supplyEdges: number[] = [];
 /** Intel mode, and who holds each place (design 6.0c), drawn as rings in Intel mode. */
 let showStructs = true;
@@ -476,7 +476,9 @@ $('card').addEventListener('click', (e) => {
     if ((sl || pk || lp) && snap && equipFor >= 0) { if (sl) { equipSlot = Number(sl.dataset['slot']); equipPick = 0; } else if (pk) equipPick = Number(pk.dataset['pick']); else if (lp) loadPick = Number(lp.dataset['lpick']); const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; } }
   { const t = e.target as HTMLElement;
     if (t.closest('[data-order]')) { orderPicker(); return; }
-    if (t.closest('[data-orderx]')) { orderDone(); return; }
+    if (t.closest('[data-orderx]')) { escortMode = false; orderDone(); return; }
+    if (t.closest('[data-escort]') && snap) { escortMode = true; showCard(`<h3>Escort</h3><div class="k kwhy">Tap one of your units on the map. These units follow it and stop when it dies, or on Stop or any other order.</div>`, -1, '<div class="kpin"><button class="kghost" data-orderx="1">Cancel</button></div>'); return; }
+    const rel = t.closest<HTMLElement>('[data-release]'); if (rel && snap) { post({ kind: 'command', command: { type: 'escort', owner: 0, unit: Number(rel.dataset['release']), target: -1 } }); toast('Released: it stands where it is.'); return; }
     const ic = t.closest<HTMLElement>('[data-intent]');
     if (ic && snap) { orderIntent = Number(ic.dataset['intent']); if (sheetNode >= 0) sheetCard(sheetNode); else showCard(`<h3>${INTENT_NAMES[orderIntent]}</h3><span class="k">${INTENT_TIPS[orderIntent]} Now tap the place or junction on the map.</span>`, -1, '<button class="blow" data-orderx="1">Cancel</button>'); return; }
     if (t.closest('[data-addmode]') && sheetNode >= 0) { addMode = !addMode; sheetCard(sheetNode); dirty = true; return; }
@@ -1830,6 +1832,11 @@ function groupBits0(s: Snapshot, i: number): { lead?: string; rows: string; why:
 const pickedIds = (): number[] => [selUnit, ...selSet].filter((x) => x >= 0);
 /** Tap on a marker: replaces the selection, or with Add on, toggles that unit in or out of it. */
 function pickUnit(hit: number): void {
+  if (escortMode && snap && snap.owner[hit] === 0) {
+    const ids = orderUnits().filter((u) => u !== snap!.id[hit]); escortMode = false;
+    for (const u of ids) post({ kind: 'command', command: { type: 'escort', owner: 0, unit: u, target: snap.id[hit] as number } });
+    toast(ids.length ? `${ids.length === 1 ? 'It follows' : ids.length + ' units follow'} ${unitLabel(snap, hit)}. Stop or any order ends it.` : 'A unit cannot escort itself.'); orderDone(); return;
+  }
   selContact = -1; const inOrder = addMode && sheetNode >= 0, keepNode = sheetNode; if (!inOrder) { orderIntent = 0; sheetNode = -1; }
   const s = snap as Snapshot, id = s.id[hit] as number;
   if (addMode && s.owner[hit] === 0 && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) {
@@ -1923,7 +1930,7 @@ function targetOf(node: number): Tgt & { owner: number } {
 function orderPicker(): void {
   orderIntent = 0; sheetNode = -1; addMode = false;
   const names = [1, 2, 3, 4, 5, 7, 8].map((n) => `<button class="kchip" data-intent="${n}" title="${INTENT_TIPS[n]}">${INTENT_NAMES[n]}</button>`).join('');
-  showCard(`<h3>${thenMode ? 'Then…' : 'Order'}</h3><div class="k kwhy">${thenMode ? 'This goes out when the last step is over. ' : ''}Pick what they should do, then tap the place or junction on the map. Or skip this and tap a place: the sheet then offers what fits it.</div><div class="kchips">${names}</div>`, -1, `<div class="kpin"><button class="kghost" data-orderx="1">Cancel</button></div>`);
+  showCard(`<h3>${thenMode ? 'Then…' : 'Order'}</h3><div class="k kwhy">${thenMode ? 'This goes out when the last step is over. ' : ''}Pick what they should do, then tap the place or junction on the map. Or skip this and tap a place: the sheet then offers what fits it.</div><div class="kchips">${names}<button class="kchip" data-escort="1" title="Follow one of your units wherever it goes">Escort</button></div>`, -1, `<div class="kpin"><button class="kghost" data-orderx="1">Cancel</button></div>`);
 }
 function sheetCard(node: number): void {
   const s = snap as Snapshot, ids = orderUnits(); if (!ids.length) { toast('Pick one of your ground units first.'); return; }
@@ -2022,6 +2029,8 @@ function ordersBlock(s: Snapshot, i: number): string {
   if (f && f.left > 0 && f.pend) steps.push(step(steps.length + 1, `${f.pend} queued order${f.pend === 1 ? '' : 's'}`, 'Cancelled by Stop'));
   const queued = s.steps.find((q) => q.unit === id)?.list ?? [];
   queued.forEach(([ik, nd], q) => steps.push(`<div class="kstep"><span class="n">${steps.length + 1}</span><div class="t"><b>Then ${INTENT_NAMES[ik]?.toLowerCase() ?? 'go'} ${placeName(nd) || 'a junction'}</b><span>Goes out when the step before is over</span></div><div class="kst"><button data-thenup="${id}:${q}" aria-label="Move earlier"${q ? '' : ' disabled'}>\u2191</button><button data-thendrop="${id}:${q}" aria-label="Cancel this step">\u2715</button></div></div>`));
+  const esc = s.escort.find((q) => q[0] === id), ci = esc ? s.id.indexOf(esc[1]) : -1;
+  if (esc && ci >= 0) steps.push(`<div class="kstep"><span class="n">\u2192</span><div class="t"><b>Escorting ${unitLabel(s, ci)}</b><span>Follows it wherever it goes</span></div><div class="kst"><button data-release="${id}">Release</button></div></div>`);
   const sn = standNow([id]);
   return `<div class="klab">Orders</div>${steps.join('') || `<div class="kstep"><span class="n">\u2013</span><div class="t"><b>Waiting for orders</b><span>Tap Order, then a place on the map</span></div></div>`}<div class="kstep"><span class="n">\u21bb</span><div class="t"><b>Standing: ${sn}</b><span>Runs while you are away</span></div></div>`;
 }
@@ -2383,7 +2392,7 @@ $('hub').addEventListener('click', (e) => {
   const t = e.target as HTMLElement, send = (command: Command): void => post({ kind: 'command', command }), again = (): void => { setTimeout(() => renderHub(true), 450); };
   const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; lastTab[hubScreenOf(hubTab)] = hubTab; hubNation = -1; hubPlace = -1; hubUi.spyTarget = -1; hubUi.spyNode = -1; hubUi.rosterKind = -1; hubUi.trade = null; renderHub(true); return; }
   const dl = t.closest<HTMLElement>('[data-deal]');
-  if (dl) { const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
+  if (dl) { hubUi.deal = null; const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
   const ul = t.closest<HTMLElement>('[data-ult]'); if (ul) { const [from, pay] = (ul.dataset['ult'] as string).split(':').map(Number) as [number, number]; send({ type: 'answer', owner: 0, from, pay: !!pay }); again(); return; }
   const po = t.closest<HTMLElement>('[data-posture]'); if (po) { send({ type: 'alert', owner: 0, level: Number((po.dataset['posture'] as string).split(':')[1]) }); again(); return; }
   const h = t.closest<HTMLElement>('[data-h]'); if (!h) return;
@@ -2409,8 +2418,11 @@ $('hub').addEventListener('click', (e) => {
   else if (kind === 'orgpick') { const id = Number(a); if (hubUi.orgPick >= 0 && id >= 0 && id !== hubUi.orgPick) hubUi.orgMore = hubUi.orgMore.includes(id) ? hubUi.orgMore.filter((u) => u !== id) : [...hubUi.orgMore, id]; else if (id >= 0 && id === hubUi.orgPick) { const nx = hubUi.orgMore[0]; hubUi.orgPick = nx ?? -1; hubUi.orgMore = hubUi.orgMore.slice(1); } else { hubUi.orgPick = id; if (id < 0) { hubUi.orgMore = []; hubUi.orgMulti = false; } } renderHub(true); }
   else if (kind === 'orgout') { if (hubUi.orgPick >= 0) { send({ type: 'assign', owner: 0, unit: hubUi.orgPick, to: -1 }); hubUi.orgPick = -1; again(); } }
   else if (kind === 'orgto') { if (hubUi.orgPick >= 0) { joinCompany(hubUi.orgPick, Number(a), true); hubUi.orgPick = -1; again(); } }
-  else if (kind === 'nation') { hubNation = Number(a); renderHub(true); }
-  else if (kind === 'back') { hubNation = -1; hubPlace = -1; renderHub(true); }
+  else if (kind === 'nation') { hubNation = Number(a); hubUi.deal = null; renderHub(true); }
+  else if (kind === 'dealopen') { hubUi.deal = { nation: Number(a), pick: '' }; renderHub(true); }
+  else if (kind === 'dealclose') { hubUi.deal = null; renderHub(true); }
+  else if (kind === 'dealpick' && hubUi.deal) { hubUi.deal.pick = b === undefined ? (a as string) : a + ':' + b; renderHub(true); }
+  else if (kind === 'back') { hubUi.deal = null; hubNation = -1; hubPlace = -1; renderHub(true); }
   else if (kind === 'tax') { const r = TAX_RATES[Number(a)]; if (r !== undefined) { send({ type: 'taxRate', owner: 0, rate: r }); again(); } }
   else if (kind === 'research') { send({ type: 'research', owner: 0, tech: Number(a) }); again(); }
   else if (kind === 'skip') { send({ type: 'skipMission', owner: 0, index: Number(a) }); again(); }

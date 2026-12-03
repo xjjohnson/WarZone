@@ -24,7 +24,10 @@ describe('hub', () => {
   });
   it('nation view carries opinion terms, treaty actions and the ultimatum buttons', () => {
     const h = hubHtml(ctx, 'nations', 1);
-    expect(h).toContain('data-ult="1:1"'); expect(h).toContain('data-deal="r:1:2:1"'); expect(h).toContain('data-deal="a:1:10"'); expect(h).toContain('class="term"');
+    expect(h).toContain('data-ult="1:1"'); expect(h).toContain('data-deal="r:1:2:1"'); expect(h).toContain('data-h="dealopen:1"'); expect(h).toContain('class="term"');
+    const sheet = hubHtml({ ...ctx, ui: { ...hubUi0(), deal: { nation: 1, pick: 'a:25' } } }, 'nations', 1);
+    expect(sheet).toContain('data-h="dealpick:p:2"'); expect(sheet).toContain('data-deal="a:1:25"'); expect(sheet).toContain('class="kpin"');
+    expect(hubHtml({ ...ctx, ui: { ...hubUi0(), deal: { nation: 1, pick: '' } } }, 'nations', 1)).toMatch(/kprim"\s+ disabled/);
   });
   it('intel lists contacts newest first and labels unknown blips honestly', () => {
     const h = hubHtml(ctx, 'intel');

@@ -51,3 +51,16 @@
 #report td { border-top-color: var(--edge); }
 #report .own { color: #7fb8ff; } #report .foe { color: #ff7d70; }
 #report button:not(.x) { background: transparent; color: var(--brass); border: 1px solid var(--brass); border-radius: 12px; min-height: 44px; padding: 0 14px; font: inherit; }
+/* round two: minimap in the right rail under the speed control, report as a timeline sheet */
+#obj { left: 8px; right: 8px; }
+#mini { left: auto; right: 8px; top: calc(max(8px, env(safe-area-inset-top)) + 150px); border-radius: 14px; border: 1px solid var(--edge); background: var(--glass); }
+#spd { top: calc(max(8px, env(safe-area-inset-top)) + 62px); }
+#report { left: 0; right: 0; top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 190px); border-radius: 20px 20px 0 0; padding: 8px 16px 0; }
+#report .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--edge); margin: 0 auto 6px; }
+#report h4 { margin: 10px 0 2px; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: #98a79f; font-weight: 600; }
+#report .k { color: #98a79f; margin: 4px 0; }
+#report .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; } #report .tiles > div { background: rgba(255, 255, 255, .06); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; } #report .tiles span { font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: #98a79f; } #report .tiles b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+#report .bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .14); overflow: hidden; } #report .bar u { display: block; height: 100%; background: #5aa8ff; } #report .bar.f u { background: #ff7d70; }
+#report .rnd { border-top: 1px solid var(--edge); padding: 6px 0; } #report .rh { display: flex; justify-content: space-between; color: #98a79f; } #report .rh b { color: var(--brass); }
+#report .re { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: start; padding: 4px 0; min-height: 36px; } #report .re i { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: #5aa8ff; } #report .re.foe i { background: #ff7d70; } #report .re small { display: block; color: #98a79f; font-size: .76rem; } #report .re b { font-variant-numeric: tabular-nums; }
+#report .pin { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 10px 0 10px; margin-top: 6px; background: var(--glass); border-top: 1px solid var(--edge); } #report .pin button { flex: 1; min-height: 48px; } #report .pin #again { background: transparent; color: #e8ede9; border-color: var(--edge); } #report .pin #rclose { background: var(--brass); color: #1a1405; border-color: var(--brass); font-weight: 700; }
