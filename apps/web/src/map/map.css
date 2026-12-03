@@ -371,3 +371,4 @@
 #hub .info .chip { display: inline-block; margin: 0 4px 4px 0; padding: 3px 9px; border-radius: 12px; font-size: .8rem; border: 1px solid #8886; }
 #hub .info .chip.up { border-color: #1f9d6b; color: #1f9d6b; } #hub .info .chip.dn { border-color: #d0452f; color: #d0452f; }
 #card .blow.i { min-width: 36px; padding: 8px 10px; font-style: italic; }
+#card .kstep .kst button[data-release] { padding: 0 14px; font-size: .9rem; }
