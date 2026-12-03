@@ -8,8 +8,8 @@ import { newPicker, pickerCard, summary } from './orders';
 import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, ANDROID_NOTE, type AwaySettings } from './away';
 import { Saves } from '../saves';
 import { MODES, AGENT_COVER, type Mode, chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
-import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM } from './present';
-import { unitSheet, ROE_NAMES, PRIO_NAMES, corpsKey, domainOf, KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES } from '@frontline/sim';
+import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM, drawBattle, drawFallen, FALLEN_TICKS, hpColor, hpWord } from './present';
+import { unitSheet, ROE_NAMES, PRIO_NAMES, corpsKey, domainOf, KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, ATTACK, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 import { contactAt, contactCard, contactTrack, drawContactSel } from './contact';
@@ -459,6 +459,9 @@ $('card').addEventListener('click', (e) => {
       const ids = orderUnits(); post({ kind: 'command', command: { type: 'intent', owner: 0, units: ids, intent: orderIntent, node: sheetNode, ...(orderIntent === OCCUPY ? { share: leaveShare } : {}) } });
       toast(`${INTENT_NAMES[orderIntent]}: ${ids.length} unit${ids.length === 1 ? '' : 's'} to ${placeName(sheetNode) || 'that junction'}.`); orderDone(); return;
     } }
+  if ((e.target as HTMLElement).closest('[data-withdraw]') && snap && selUnit >= 0) { post({ kind: 'command', command: { type: 'withdraw', owner: 0, unit: selUnit } }); toast('It breaks off the fight and falls back to the nearest depot or place of yours. The enemy may hit it once more as it goes.'); return; }
+  { const bw = (e.target as HTMLElement).closest<HTMLElement>('[data-bwithdraw]'); if (bw && snap) { const b = snap.battles.find((q) => q.id === Number(bw.dataset['bwithdraw'])); if (b) { for (const u of b.units) post({ kind: 'command', command: { type: 'withdraw', owner: 0, unit: u } }); toast(`${b.units.length} unit${b.units.length === 1 ? '' : 's'} break off and fall back.`); } return; } }
+  { const ca = (e.target as HTMLElement).closest<HTMLElement>('[data-cattack]'); if (ca && snap) { attackContact(Number(ca.dataset['cattack'])); return; } }
   if ((e.target as HTMLElement).closest('[data-stop1]') && snap && selUnit >= 0) { post({ kind: 'command', command: { type: 'stop', unit: selUnit } }); toast('Stopped where it stands. A formation that is waiting to leave drops that order too.'); return; }
   const gt = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
   if (gt && snap) { const n = Number(gt.dataset['goto']); post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node: n } }); toast(`Heading for ${placeName(n) || 'the place'}. Open Equipment again when it arrives.`); return; }
@@ -552,6 +555,36 @@ function showRoute(a: number, b: number): void {
 const OWNER_COL = ['#1e90ff', '#d23b3b', '#2e9e5b', '#d98c1f', '#8e5bd1', '#17a2a2', '#c24b8f', '#7a8a2a', '#b5651d', '#4f6bd8', '#8d8d8d', '#d1b000'];
 const post = (m: ToWorker): void => { sim?.postMessage(m); };
 const seenReports = new Set<string>(), seenAssault = new Set<string>(), seenContacts = new Set<number>();
+// battles in rounds: what a fight looks like to the player (map badge, card, Inbox notes); foeHp holds the strength of enemy units in a fight with you
+const seenBattles = new Set<number>(), seenEnded = new Set<number>(); let battlesPrimed = false, selBattle = -1, foeHp = new Map<number, number>();
+function battleNotes(s: Snapshot): void {
+  foeHp = new Map(); for (const b of s.battles) for (const [u, h] of b.foes) foeHp.set(u, h);
+  for (const b of s.battles) if (!seenBattles.has(b.id)) { seenBattles.add(b.id); if (battlesPrimed) alertNote('battle', `Battle begins: your ${b.mine[0]} unit${b.mine[0] === 1 ? '' : 's'} (strength ${b.mine[1]}) meet ${b.foe[0]} enemy (${b.foe[1]}). The first round lands in ${etaText(b.next)}.`, b.x, b.y); }
+  for (const e of s.ended) if (!seenEnded.has(e.id)) {
+    seenEnded.add(e.id); if (!battlesPrimed) continue;
+    const me = e.sides.find((q) => q.owner === 0), foe = e.sides.filter((q) => q.owner !== 0), fa = foe.reduce((a, q) => a + q.alive, 0), fu = foe.reduce((a, q) => a + q.units, 0), fs = foe.reduce((a, q) => a + q.start, 0), fe = foe.reduce((a, q) => a + q.end, 0);
+    if (!me) continue;
+    const verdict = me.alive === 0 ? 'Lost: your force was destroyed' : fa === 0 ? 'Won: the enemy force was destroyed' : 'Over: one side broke off';
+    alertNote('battle', `${verdict} after ${e.rounds} round${e.rounds === 1 ? '' : 's'}. You: ${me.alive} of ${me.units} units left, strength ${me.start} to ${me.end}. Enemy: ${fa} of ${fu}, ${fs} to ${fe}.`, e.x, e.y);
+  }
+  battlesPrimed = true;
+}
+/** The fight a screen point is on (its badge), or null. */
+function battleHit(sx: number, sy: number, pillOnly = false): Snapshot['battles'][number] | null {
+  const s = snap; if (!s) return null; let best: Snapshot['battles'][number] | null = null, bd = 30;
+  for (const b of s.battles) { const bx = X(b.x), by = Y(b.y), d = Math.hypot(bx - sx, by - sy), onPill = Math.abs(sx - bx) < 56 && sy > by - 52 && sy < by - 14; if (onPill ? 0 < bd : !pillOnly && d < bd) { bd = onPill ? 0 : d; best = b; } }
+  return best;
+}
+function battleCard(id: number): void {
+  const s = snap; if (!s) return; const b = s.battles.find((q) => q.id === id);
+  if (!b) { selBattle = -1; if ($('card').dataset['battle'] === String(id)) $('card').hidden = true; return; }
+  const mine = b.units.map((u) => s.id.indexOf(u)).filter((i) => i >= 0);
+  const bar = (v: number): string => `<span class="hp"><i style="width:${Math.max(0, Math.min(100, v))}%;background:${hpColor(v)}"></i></span>`;
+  const rows = mine.map((i) => `<tr><td class="k">${unitLabel(s, i)}</td><td>${bar(s.str[i] as number)} ${Math.round(s.str[i] as number)} %</td></tr>`).join('');
+  const avg = b.mine[0] ? b.mine[1] / b.mine[0] : 0, favg = b.foe[0] ? b.foe[1] / b.foe[0] : 0;
+  showCard(`<h3>Battle</h3><table>${row('Began', `${etaText(Math.max(0, s.seconds - b.t0 * TICK_SECONDS))} ago`)}${row('Rounds fought', String(b.rounds))}${row('Next round in', etaText(b.next))}${row('Your side', `${b.mine[0]} unit${b.mine[0] === 1 ? '' : 's'}, ${bar(avg)} ${Math.round(avg)} % each`)}${row('Enemy', `${b.foe[0]} unit${b.foe[0] === 1 ? '' : 's'}, ${bar(favg)} ${Math.round(favg)} % each`)}</table><details class="det" open><summary>Your units</summary><table>${rows}</table></details><details class="det"><summary>How a battle works</summary><span class="k">Units that meet an enemy stop and fight. Every 15 game minutes both sides deal their attack strength, cut by the other side's defence, terrain, digging in, aggression level and supply, and lose that much health together. A unit under its fall-back percent that is losing, or one that has broken, drives away at the end of a round. Withdraw does the same now.</span></details>`, -1, `<button class="blow wd" data-bwithdraw="${b.id}">Withdraw all</button>`);
+  $('card').dataset['battle'] = String(b.id); selBattle = b.id; if (!$('card').dataset['stop']) applyStop('peek');
+}
 const inbox = new Inbox();
 let autoSlow = true, contactsPrimed = false;
 try { autoSlow = localStorage.getItem('frontline_autoslow') !== '0'; } catch { /* storage blocked: keep the default */ }
@@ -644,7 +677,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0, seed = 1): void {
     if (ev.data.kind === 'alerts') { onAlerts(ev.data); return; }
     if (ev.data.kind !== 'snapshot') return;
     snap = ev.data.snapshot; dirty = true; if (selContact >= 0) renderContactCard(); cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
-    $('selall').hidden = myUnitIdx().length < 2 || selUnit >= 0 || selSet.size > 0; gatherTick(snap); joinTick(snap); refusalTick(snap); hintTick();
+    $('selall').hidden = myUnitIdx().length < 2 || selUnit >= 0 || selSet.size > 0; gatherTick(snap); joinTick(snap); refusalTick(snap); hintTick(); battleNotes(snap); if (selBattle >= 0 && !$('card').hidden && $('card').dataset['battle'] === String(selBattle)) battleCard(selBattle);
     { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (selSet.size) { for (const id of [...selSet]) if (snap.id.indexOf(id) < 0 || snap.owner[snap.id.indexOf(id)] !== 0) selSet.delete(id); if (snap.id.indexOf(selUnit) < 0 && selSet.size) { selUnit = [...selSet][0] as number; selSet.delete(selUnit); } }
@@ -926,12 +959,15 @@ function drawUnits(): void {
       ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 9, y); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#fff'; ctx.fillText('?', x, y + 0.5);
     } else { // hostile contacts are hexagons too, with a red edge (dashed when only last known), so they read as a different kind of thing than yours
-      drawBanner(ctx, x, y, { col: c.level >= 3 ? OWNER_COL[c.owner] ?? '#888' : '#7d8794', edge: '#ff5a4d', letter: c.level === 2 ? CAT_LETTER[c.cat] ?? '?' : KIND_LETTER[c.kind] ?? '?', str: 100, fuel: 100, broken: false, moving: false, known: false, ghost: !fresh }, 10);
+      drawBanner(ctx, x, y, { col: c.level >= 3 ? OWNER_COL[c.owner] ?? '#888' : '#7d8794', edge: '#ff5a4d', letter: c.level === 2 ? CAT_LETTER[c.cat] ?? '?' : KIND_LETTER[c.kind] ?? '?', str: 100, fuel: 100, broken: false, moving: false, known: false, ghost: !fresh, ...(foeHp.has(c.unit) ? { hp: foeHp.get(c.unit) as number, engaged: true } : {}) }, 10);
       ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     }
     if (!fresh) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000c'; ctx.lineWidth = 3; ctx.strokeText(ageText(age), x, y + 20); ctx.fillText(ageText(age), x, y + 20); }
     ctx.globalAlpha = 1;
   }
+  // where units fell (a cross that fades over about half an hour of game time), then the fights themselves
+  for (const r of snap.reports) if (r.x !== undefined && r.y !== undefined && (r.reason === 'destroyed' || r.reason === 'shot down') && snap.tick - r.tick < FALLEN_TICKS) { const x = X(r.x), y = Y(r.y); if (x > -20 && y > -20 && x < W + 20 && y < H + 20) drawFallen(ctx, x, y, snap.tick - r.tick, OWNER_COL[r.owner] ?? '#888'); }
+  for (const b of snap.battles) { const x = X(b.x), y = Y(b.y); if (x > -60 && y > -60 && x < W + 60 && y < H + 60) drawBattle(ctx, x, y, b, b.id === selBattle); }
   if (selContact >= 0 && $('card').dataset['contact'] === String(selContact)) {
     const c = snap.contacts.find((q) => q.unit === selContact);
     if (c) { const tr = selTrack; drawContactSel(ctx, X(c.x), Y(c.y), tr, cam.scale, tr?.dest ? { x: X(g.nodeX[tr.dest.node] as number), y: Y(g.nodeY[tr.dest.node] as number) } : null); }
@@ -947,7 +983,7 @@ function drawUnits(): void {
       const own = snap.owner[i] === 0, hd = headingOf(snap.id[i] as number, snap.pos[i * 2] as number, snap.pos[i * 2 + 1] as number, goalOf(snap, i));
       drawFigures(ctx, x, y, snap.kind[i] as number, snap.str[i] as number, hd, own ? '#4aa3ff' : '#e0645c', own ? '#0d3b66' : '#7a1010');
     }
-    drawBanner(ctx, x, y, { col: OWNER_COL[snap.owner[i] as number] ?? '#888', edge, letter: KIND_LETTER[snap.kind[i] as number] ?? '?', str: groupStr(snap, i), fuel: snap.fuel[i] as number, broken: (snap.mor[i] as number) <= BROKEN, moving: snap.state[i] === 1, known: true, ghost: false }, i === selIdx || selSet.has(snap.id[i] as number) ? 12 : 11);
+    drawBanner(ctx, x, y, { col: OWNER_COL[snap.owner[i] as number] ?? '#888', edge, letter: KIND_LETTER[snap.kind[i] as number] ?? '?', str: groupStr(snap, i), fuel: snap.fuel[i] as number, broken: (snap.mor[i] as number) <= BROKEN, moving: snap.state[i] === 1, known: true, ghost: false, hp: groupStr(snap, i), engaged: snap.eng[i] === 1 }, i === selIdx || selSet.has(snap.id[i] as number) ? 12 : 11);
     { const fg = foldedGroup(snap, i); if (fg) drawChip(ctx, x, y, String((groupsOf(snap).idxs.get(fg.id) as number[]).length)); const sc = stackCount.get(i); if (sc) drawChip(ctx, x, y, `+${sc}`); }
     { const f = topFormOf(snap, snap.id[i] as number); if (f) { drawEchelon(ctx, x, y, f.ech); if (selIdx >= 0 && topFormOf(snap, selUnit)?.id === f.id && i !== selIdx) { ctx.strokeStyle = '#ffd24acc'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, 17, 0, 7); ctx.stroke(); ctx.setLineDash([]); } } }
     ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1797,13 +1833,15 @@ function multiCard(): void {
   if (!ids.length) return;
   const by = new Map<string, number>(); let str = 0, moving = 0, inForm = 0; const posts = new Set<number>();
   for (const i of ids) { const nm = KINDS[s.kind[i] as number]?.name ?? 'Unit'; by.set(nm, (by.get(nm) ?? 0) + 1); str += s.str[i] as number; if (s.state[i] === 1) moving++; if (smallFormOf(s, s.id[i] as number)) inForm++; posts.add(s.emit[i] as number); }
+  const inFight = ids.filter((i) => s.eng[i] === 1).length, avgStr = str / ids.length, weakest = Math.round(Math.min(...ids.map((i) => s.str[i] as number)));
   const mix = [...by].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(', '), post1 = posts.size === 1 ? (POSTURES[[...posts][0] as number] ?? 'Normal') : 'Mixed';
-  const acts = `<button class="msel" data-order="1">Order</button><button class="msel" data-msel="stop">Stop</button><button class="msel" data-msel="emit" title="Emission posture for all: Silent hides, Active shows its strength">Posture: ${post1}</button><button class="msel" data-msel="stand" title="Hold, Defend sector or Patrol: keeps running while you are away">Orders: ${standNow(ids.map((i) => s.id[i] as number))}</button><button class="msel" data-msel="group1">Merge into company</button><button class="msel" data-msel="group2">Merge into battalion</button>${inForm ? '<button class="msel" data-msel="split">Split up</button>' : ''}<button class="msel${addMode ? ' on' : ''}" data-msel="add">${addMode ? 'Done adding' : 'Add units'}</button><button class="msel" data-msel="all">Select all</button><button class="msel" data-msel="xc">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button><button class="msel" data-msel="clear">Clear</button>`;
-  showCard(`<h3>${ids.length} units selected</h3><table>${row('Made of', mix)}${row('Average strength', `${Math.round(str / ids.length)} %`)}${row('On the move', `${moving} of ${ids.length}`)}${row('Posture', post1)}</table><span class="k">${addMode ? 'Tap your banners to add or remove them. ' : ''}Tap a place or junction to send all of them there: each goes by road, sea or air as its kind allows, and the slowest sets the arrival time. Drag a box (press and hold on empty ground, then drag) to pick a crowd.</span>`, s.id[ids[0] as number] as number, acts);
+  const acts = `${inFight ? '<button class="msel wd" data-msel="withdraw">Withdraw</button>' : ''}<button class="msel" data-order="1">Order</button><button class="msel" data-msel="stop">Stop</button><button class="msel" data-msel="emit" title="Emission posture for all: Silent hides, Active shows its strength">Posture: ${post1}</button><button class="msel" data-msel="stand" title="Hold, Defend sector or Patrol: keeps running while you are away">Orders: ${standNow(ids.map((i) => s.id[i] as number))}</button><button class="msel" data-msel="group1">Merge into company</button><button class="msel" data-msel="group2">Merge into battalion</button>${inForm ? '<button class="msel" data-msel="split">Split up</button>' : ''}<button class="msel${addMode ? ' on' : ''}" data-msel="add">${addMode ? 'Done adding' : 'Add units'}</button><button class="msel" data-msel="all">Select all</button><button class="msel" data-msel="xc">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button><button class="msel" data-msel="clear">Clear</button>`;
+  showCard(`<h3>${ids.length} units selected</h3><div class="hpl"><span class="hp"><i style="width:${Math.round(avgStr)}%;background:${hpColor(avgStr)}"></i></span> <b>${Math.round(avgStr)} %</b> average${inFight ? ` <span class="eng">${inFight} in battle</span>` : ''}</div><table>${row('Made of', mix)}${row('Average strength', `${Math.round(avgStr)} % (weakest ${weakest} %)`)}${inFight ? row('In battle', `${inFight} of ${ids.length}`) : ''}${row('On the move', `${moving} of ${ids.length}`)}${row('Posture', post1)}</table><span class="k">${addMode ? 'Tap your banners to add or remove them. ' : ''}Tap a place or junction to send all of them there: each goes by road, sea or air as its kind allows, and the slowest sets the arrival time. Drag a box (press and hold on empty ground, then drag) to pick a crowd.</span>`, s.id[ids[0] as number] as number, acts);
 }
 function multiAct(a: string): void {
   const s = snap as Snapshot, ids = pickedIds();
-  if (a === 'stop') { for (const id of ids) post({ kind: 'command', command: { type: 'stop', unit: id } }); toast(`${ids.length} units stop where they are.`); }
+  if (a === 'withdraw') { let n = 0; for (const id of ids) { const q = s.id.indexOf(id); if (q >= 0 && s.eng[q] === 1) { post({ kind: 'command', command: { type: 'withdraw', owner: 0, unit: id } }); n++; } } toast(`${n} unit${n === 1 ? '' : 's'} break off and fall back.`); }
+  else if (a === 'stop') { for (const id of ids) post({ kind: 'command', command: { type: 'stop', unit: id } }); toast(`${ids.length} units stop where they are.`); }
   else if (a === 'emit') { const cur = s.emit[s.id.indexOf(selUnit)] as number, next = cur === 1 ? SILENT : cur === SILENT ? ACTIVE : 1; for (const id of ids) post({ kind: 'command', command: { type: 'emit', unit: id, posture: next } }); toast(POSTURE_TIP[next] as string); }
   else if (a === 'stand') { picker.open = true; standCard(); return; }
   else if (a === 'group1' || a === 'group2') mergeSelection(a === 'group1' ? 1 : 2);
@@ -1820,7 +1858,7 @@ function unitCard(i: number): void {
   if (selSet.size) { multiCard(); return; }
   if (equipFor === snap.id[i]) { equipCard(i); return; }
   const k = snap.kind[i] as number, str = snap.str[i] as number, mor = snap.mor[i] as number, dug = snap.dug[i] as number;
-  const status = mor <= BROKEN ? 'Broken: it no longer fights and needs rest.' : snap.state[i] === 2 ? 'No open road to the destination (a blown bridge, a pass closed by snow, or an island).' : snap.state[i] === 1 ? 'On the move.' : dug > 1.02 ? `Holding and digging in: defence x${dug.toFixed(2)} (up to x1.8 after 2 hours still).` : 'Waiting for orders.';
+  const status = snap.eng[i] === 1 ? 'In a battle: it holds its ground and trades fire every 15 game minutes until one side is gone or breaks off. Tap Withdraw to break off.' : mor <= BROKEN ? 'Broken: it no longer fights and needs rest.' : snap.state[i] === 2 ? 'No open road to the destination (a blown bridge, a pass closed by snow, or an island).' : snap.state[i] === 1 ? 'On the move.' : dug > 1.02 ? `Holding and digging in: defence x${dug.toFixed(2)} (up to x1.8 after 2 hours still).` : 'Waiting for orders.';
   const env = snap.env[i] as number, lift = snap.lift[i] as number, xcK = (k === 2 ? XC_FOOT : XC_VEHICLE)[env] ?? 1;
   const ground = !isAir(k) && !isShip(k);
   const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
@@ -1828,8 +1866,20 @@ function unitCard(i: number): void {
   const xcBtn = wkBtns + (canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '');
   const tb = transportBits(snap, i), gb = groupBits(snap, i);
   const lead = snap.owner[i] === 0 && gb.lead ? `<span class="k"><b>${gb.lead}</b></span>` : '';
+  const eng = snap.eng[i] === 1, hpl = `<div class="hpl"><span class="hp"><i style="width:${Math.max(0, Math.min(100, str))}%;background:${hpColor(str)}"></i></span> <b>${Math.round(str)} %</b> ${hpWord(str)}${eng ? ' <span class="eng">In battle</span>' : ''}</div>`;
   const more = tb.acts + gb.acts + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i);
-  showCard(`<h3>${(() => { const fg = foldedGroup(snap, i); return fg ? formName(fg) : unitLabel(snap, i); })()}</h3><table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + addBtn(snap, i) + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
+  showCard(`<h3>${(() => { const fg = foldedGroup(snap, i); return fg ? formName(fg) : unitLabel(snap, i); })()}</h3>${hpl}<table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : (snap.eng[i] === 1 ? `<button class="msel wd" data-withdraw="1">Withdraw</button> ` : '') + `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + addBtn(snap, i) + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
+}
+/** Attack with the units picked before the contact was tapped: they drive to where it was seen, follow it, and fight when they meet it. */
+function attackContact(cid: number): void {
+  const s = snap; if (!s) return; const c = s.contacts.find((x) => x.unit === cid);
+  const ids = attackers.filter((id) => { const q = s.id.indexOf(id); return q >= 0 && s.owner[q] === 0 && isGround(s.kind[q] as number) && !isAir(s.kind[q] as number); });
+  if (!c) { toast('That contact is gone.'); return; }
+  if (!ids.length) { toast('Pick your ground units first, then tap the enemy and Attack.'); return; }
+  let best = -1, bd = Infinity; for (let i = 0; i < g.header.nodes; i++) { const d = Math.hypot((g.nodeX[i] as number) - c.x, (g.nodeY[i] as number) - c.y); if (d < bd) { bd = d; best = i; } }
+  if (best < 0) return;
+  post({ kind: 'command', command: { type: 'intent', owner: 0, units: ids, intent: ATTACK, node: best, hunt: cid } });
+  toast(`Attack: ${ids.length} unit${ids.length === 1 ? '' : 's'} head for the contact. They stop and fight when they meet it.`);
 }
 /** The normal map: tap a unit to select it, tap a place for its card, and with a unit selected tap a place or junction to send it there. Returns false when nothing was hit. */
 // ---------- the enemy detail card (sensors S1) ----------
@@ -1845,23 +1895,28 @@ function renderContactCard(force = false): void {
     if (s.owner[i] !== 0 || (s.carrier[i] as number) >= 0 || ((s.kind[i] as number) !== 3 && (s.kind[i] as number) !== 18)) continue;
     const d = Math.hypot((s.pos[i * 2] as number) - c.x, (s.pos[i * 2 + 1] as number) - c.y); if (d < rd) { rd = d; recon = { id: s.id[i] as number, name: KINDS[s.kind[i] as number]?.name ?? 'recon', distM: Math.round(d) }; }
   }
-  const card = contactCard(c, { seconds: s.seconds, tick: s.tick, placeName, places: contactPlaces(), ownerName: (n) => nationName(s, n), recon });
+  const card = contactCard(c, { seconds: s.seconds, tick: s.tick, placeName, places: contactPlaces(), ownerName: (n) => nationName(s, n), recon, attackers: attackers.filter((id) => { const q = s.id.indexOf(id); return q >= 0 && s.owner[q] === 0 && (s.carrier[q] as number) < 0; }).length });
   selTrack = contactTrack(c, { tick: s.tick, places: contactPlaces() });
   const key = card.html + card.acts;
   if (!force && key === lastContactHtml && $('card').dataset['contact'] === String(c.unit) && !$('card').hidden) return;
   lastContactHtml = key; const fresh = $('card').hidden || $('card').dataset['contact'] !== String(c.unit); showCard(card.html, -1, card.acts); $('card').dataset['contact'] = String(c.unit); if (fresh) applyStop('peek'); dirty = true;
 }
+/** The ground units that were picked when a contact was tapped: the Attack button on its card sends them. */
+let attackers: number[] = [];
 function pickContact(c: { unit: number }): void {
+  { const s = snap; if (s) { const prev = orderUnits(); if (prev.length) attackers = prev; } }
   selUnit = -1; selSet.clear(); addMode = false; xcMode = false; selNode = -1; selEdge = -1; selContact = c.unit; renderContactCard(true);
 }
 function playTap(sx: number, sy: number, node: number): boolean {
   const at = markerLayout(snap as Snapshot), s = snap as Snapshot;
   // while the orders card is up, a map tap picks patrol waypoints or is ignored; once another card replaces it the picker resets
   if (picker.open || picker.pts) { if (!$('card').hidden && /^(Standing orders|Patrol: pick)/.test($('card').querySelector('h3')?.textContent ?? '')) { if (picker.pts) patrolTap(sx, sy, node); return true; } picker.open = false; picker.pts = null; }
+  { const bp = battleHit(sx, sy, true); if (bp) { selUnit = -1; selSet.clear(); selContact = -1; battleCard(bp.id); dirty = true; return true; } } // the battle's label is drawn on top, so a tap on it wins
   let hit = -1, hd = 30;
   for (let i = 0; i < s.count; i++) { const d = Math.hypot((at[i * 2] as number) - sx, (at[i * 2 + 1] as number) - sy); if (d < hd) { hd = d; hit = i; } }
   if (hit >= 0) { pickUnit(hit); return true; }
   { const ch = contactAt(s.contacts, sx, sy, X, Y); if (ch) { pickContact(ch); return true; } }
+  { const bt = battleHit(sx, sy); if (bt) { selUnit = -1; selSet.clear(); selContact = -1; battleCard(bt.id); dirty = true; return true; } }
   if (orderIntent > 0 && node >= 0 && !xcMode && orderUnits().length) { sheetCard(node); return true; }
   if (xcMode && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) { unitTap(sx, sy, node); return true; }
   const near = node >= 0 && placeTierOf(node) >= 0;

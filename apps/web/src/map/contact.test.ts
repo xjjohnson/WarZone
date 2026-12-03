@@ -3,9 +3,15 @@ import { contactAt, contactCard, seenBy, type CardCtx } from './contact';
 import type { Contact } from '@frontline/sim';
 
 const base: Contact = { unit: 5, x: 1000, y: 1000, t: 100, level: 3, cat: 1, kind: 1, owner: 1, vx: 0, vy: 100, n: 3, by: 3 };
-const ctx = (over: Partial<CardCtx> = {}): CardCtx => ({ seconds: 600, tick: 100, placeName: (n) => `Place ${n}`, places: [[7, 1000, 31000]], ownerName: () => 'Enemy', recon: null, ...over });
+const ctx = (over: Partial<CardCtx> = {}): CardCtx => ({ seconds: 600, tick: 100, placeName: (n) => `Place ${n}`, places: [[7, 1000, 31000]], ownerName: () => 'Enemy', recon: null, attackers: 0, ...over });
 
 describe('enemy detail card', () => {
+  it('offers Attack with the units that were picked, and says how to get them when none were', () => {
+    const on = contactCard(base, ctx({ attackers: 3 }));
+    expect(on.acts).toContain('data-cattack="5"'); expect(on.acts).toContain('Attack with 3 units');
+    const off = contactCard(base, ctx());
+    expect(off.acts).not.toContain('data-cattack'); expect(off.html).toContain('pick your ground units first');
+  });
   it('hits the nearest contact within reach of a tap', () => {
     const cs: Contact[] = [base, { ...base, unit: 6, x: 1010, y: 1000 }];
     expect(contactAt(cs, 1008, 1000, (x) => x, (y) => y)?.unit).toBe(6);

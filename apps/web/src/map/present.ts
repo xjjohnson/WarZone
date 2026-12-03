@@ -76,7 +76,44 @@ export function drawPlate(c: CanvasRenderingContext2D, x: number, y: number, nam
 }
 
 const HEX = (c: CanvasRenderingContext2D, x: number, y: number, r: number): void => { c.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + (k * Math.PI) / 3; c[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); };
-export interface BannerLook { col: string; edge: string; letter: string; str: number; fuel: number; broken: boolean; moving: boolean; known: boolean; ghost: boolean }
+export interface BannerLook { col: string; edge: string; letter: string; str: number; fuel: number; broken: boolean; moving: boolean; known: boolean; ghost: boolean; /** Health under the hex, 0 to 100 (own units and enemies in a fight with you); absent draws none. */ hp?: number; /** In a battle: a small crossed-swords mark on the hex. */ engaged?: boolean }
+
+/** Health colour: green above half, amber above a quarter, red below. One rule for the map bar and the cards. */
+export const hpColor = (str: number): string => (str > 50 ? '#3ccf6e' : str > 25 ? '#f2b631' : '#ef4b3c');
+/** A short word for how a unit stands: used by the cards beside the bar. */
+export const hpWord = (str: number): string => (str > 75 ? 'Strong' : str > 50 ? 'Worn' : str > 25 ? 'Battered' : 'Nearly gone');
+/** The health bar under a banner: a dark slot, a coloured fill, 22 px wide. */
+export function drawHp(c: CanvasRenderingContext2D, x: number, y: number, hp: number, r = 11): void {
+  const w = 22, h = 4, x0 = x - w / 2, y0 = y + r + 7, f = Math.max(0, Math.min(100, hp)) / 100;
+  c.save(); c.fillStyle = '#000b'; c.fillRect(x0 - 1, y0 - 1, w + 2, h + 2); c.fillStyle = hpColor(hp); c.fillRect(x0, y0, Math.max(f > 0 ? 1.5 : 0, w * f), h); c.restore();
+}
+/** Crossed swords, drawn from two strokes: no font or emoji needed. */
+export function drawSwords(c: CanvasRenderingContext2D, x: number, y: number, s: number, col: string, edge = '#000c'): void {
+  c.save(); c.lineCap = 'round';
+  for (const [w, st] of [[4.2, edge], [2.2, col]] as const) { c.lineWidth = w; c.strokeStyle = st; c.beginPath(); c.moveTo(x - s, y - s); c.lineTo(x + s, y + s); c.moveTo(x + s, y - s); c.lineTo(x - s, y + s); c.stroke(); }
+  c.restore();
+}
+/** A battle on the map: a round badge with crossed swords and a pill with both sides ("3 · 220 vs 2 · 150") and the time to the next round. */
+export function drawBattle(c: CanvasRenderingContext2D, x: number, y: number, b: { mine: [number, number]; foe: [number, number]; next: number }, sel = false): void {
+  c.save();
+  c.beginPath(); c.arc(x, y, 14, 0, 7); c.fillStyle = '#1b1f27ee'; c.fill(); c.lineWidth = sel ? 3 : 2; c.strokeStyle = sel ? '#ffd24a' : '#ff5a4d'; c.stroke();
+  drawSwords(c, x, y, 6, '#fff');
+  const t = `${b.mine[0]} · ${b.mine[1]}  vs  ${b.foe[0]} · ${b.foe[1]}`, nx = `round in ${etaText(b.next)}`;
+  c.font = '700 11px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const w = Math.max(c.measureText(t).width, c.measureText(nx).width) + 14;
+  c.fillStyle = '#101820ea'; c.beginPath(); c.roundRect(x - w / 2, y - 49, w, 30, 8); c.fill();
+  c.fillStyle = '#7fd1ff'; c.textAlign = 'left'; c.fillText(String(b.mine[0]) + ' · ' + b.mine[1], x - w / 2 + 7, y - 41);
+  c.textAlign = 'right'; c.fillStyle = '#ff8a7d'; c.fillText(String(b.foe[0]) + ' · ' + b.foe[1], x + w / 2 - 7, y - 41);
+  c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText('vs', x, y - 41); c.fillStyle = '#c9d1db'; c.font = '600 10px system-ui, sans-serif'; c.fillText(nx, x, y - 27);
+  c.restore();
+}
+/** Where a unit fell: a cross in the owner's colour that fades out over `FALLEN_TICKS`. `age` is ticks since the loss. */
+export const FALLEN_TICKS = 300;
+export function drawFallen(c: CanvasRenderingContext2D, x: number, y: number, age: number, col: string): void {
+  const a = Math.max(0, 1 - age / FALLEN_TICKS); if (a <= 0) return;
+  c.save(); c.globalAlpha = a; c.beginPath(); c.arc(x, y, 11 + (1 - a) * 6, 0, 7); c.strokeStyle = col; c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#1b1f27cc'; c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill(); drawSwords(c, x, y, 4.5, '#ef4b3c', '#000a'); c.restore();
+}
 /** A hexagonal banner: owner colour, kind letter as the portrait, strength as a ring and fuel as three pips. Hostile contacts use the same shape in grey or their colour, dashed when only last known. */
 export function drawBanner(c: CanvasRenderingContext2D, x: number, y: number, b: BannerLook, r = 11): void {
   c.save();
@@ -89,6 +126,8 @@ export function drawBanner(c: CanvasRenderingContext2D, x: number, y: number, b:
     for (let k = 0; k < 3; k++) { c.fillStyle = k < lit ? (lit === 1 ? '#ef4b3c' : '#ffd24a') : 'rgba(0,0,0,.45)'; c.fillRect(x - 7 + k * 5.2, y + r + 2, 4, 3); }
     if (b.broken) { c.strokeStyle = '#111'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 7, y - 7); c.lineTo(x + 7, y + 7); c.stroke(); }
   }
+  if (b.engaged) drawSwords(c, x + r - 1, y + r - 2, 3.4, '#ffd24a');
+  if (b.hp !== undefined) drawHp(c, x, y, b.hp, r);
   c.restore();
 }
 

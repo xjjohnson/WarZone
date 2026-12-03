@@ -28,8 +28,8 @@ describe('anti-tank team', () => {
   it('four teams beat one armoured column and a lone team loses to infantry', () => {
     const w = createWorld(1);
     const teams = [0, 1, 2, 3].map((i) => mk(w, 0, AT_TEAM, i * 50)), tank = mk(w, 1, 1, 1000);
-    run(w, 900);
-    expect(alive(w, tank)).toBe(false); expect(teams.some((t) => alive(w, t))).toBe(true);
+    run(w, 600); // hits land once a round (15 game minutes); a column down to a quarter strength falls back
+    expect(w.str[tank]).toBeLessThan(25); expect(teams.some((t) => alive(w, t))).toBe(true);
     const v = createWorld(1);
     const at = mk(v, 0, AT_TEAM, 0), inf = mk(v, 1, 2, 800);
     run(v, 300);

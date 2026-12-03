@@ -1,4 +1,5 @@
 /** Messages between the UI and the worker-hosted simulation. The UI never mutates sim state. */
+import type { BattleView, BattleEnd } from './rounds.js';
 export type Command =
   | { type: 'spawn'; owner: number; x: number; y: number; kind?: number }
   | { type: 'move'; unit: number; x: number; y: number }
@@ -88,9 +89,11 @@ export type Command =
   | { type: 'restock'; owner: number; node: number; millions: number }
   /** Standing fall-back threshold for a unit in percent (0 off): when idle with Fuel, Ammo or strength below it, it heads for the nearest depot. */
   | { type: 'fallback'; unit: number; percent: number }
+  /** Break off a battle (rounds.ts): the unit stops fighting and drives to the nearest depot or place of its owner. */
+  | { type: 'withdraw'; owner: number; unit: number }
   /** Standing posture of a unit (design 7.1): 0 Free, 1 Hold, 2 Defend sector (radius in metres: 10000, 25000 or 50000), 3 Patrol (2 to 6 waypoint nodes). The post is the unit's own node unless one is given. It runs while you are away and is cleared by a hands-on move or stop. */
-  | { type: 'intent'; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number }
-  | { type: 'orderMark'; unit: number; k: number; node: number; keep?: number }
+  | { type: 'intent'; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number; hunt?: number }
+  | { type: 'orderMark'; unit: number; k: number; node: number; keep?: number; hunt?: number }
   | { type: 'stand'; owner: number; unit: number; mode: number; node?: number; radius?: number; points?: number[] }
   /** Whether computer nations may start a war on you while the app is closed (Away mode); off holds their fire until you return. */
   | { type: 'awayRule'; attacks: boolean }
@@ -224,6 +227,8 @@ export interface Snapshot {
   ready: Uint8Array; wake: Float32Array; ledger: Ledger; taxRate: number; broke: number;
   /** Recent battle events the viewer knows about: its own units, and enemy units it has identified (newest last). */
   reports: BattleEvent[];
+  /** Battles in rounds (rounds.ts): 1 per unit in contact, the viewer's fights with both sides' strength, and the finished ones (newest last). */
+  eng: Uint8Array; battles: BattleView[]; ended: BattleEnd[];
   /** Order marks per unit (Attack or Occupy: kind 0 none, target node) and what your latest orders were told as [tick, reason]. */
   /** 6.5: your divisions (id, arm group, name, whether renamed, member units) and each unit's division (-1 none). */
   divs: { id: number; arm: number; name: string; custom: boolean; units: number[] }[]; unitDiv: Int32Array;
