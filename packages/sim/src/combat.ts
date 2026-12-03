@@ -1,6 +1,7 @@
 // Engagement and morale (design 3.1). Units within ENGAGE_M of an enemy exchange fire every tick. Damage falls on
 // strength; losses, being outnumbered and being flanked wear down morale; a unit whose morale is gone is broken
 // and no longer fights. Entrenching (standing still) multiplies defence up to ENTRENCH_MAX.
+import { spreadOf as groupSpread, GROUP_SPREAD } from './spread.js';
 import { isAir, isShip, SAM, MISSILE, SPECIAL_FORCES, SENSOR_TEAM, SHIP_RANGES } from './nav.js';
 import { isLow, SAM_LOW_M } from './sortie.js';
 import { contactsOf } from './sense.js';
@@ -37,7 +38,8 @@ export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8, 1, 1,
 export const NAVAL_ENGAGE_M = 12000;
 /** Ships reach other ships as far as their guns and missiles go (nav.ts SHIP_RANGES), but past NAVAL_ENGAGE_M only at what their side sees: a fresh contact. */
 const NAVAL_CELL = Math.max(NAVAL_ENGAGE_M, ...Object.values(SHIP_RANGES).map((r) => r.sea));
-const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_CELL : ENGAGE_M);
+/** Grid cell for the contact sweep: the longest reach in that layer, so a group's longer reach (spread.ts) still finds its foes in the 3 by 3 cells. */
+const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_CELL : ENGAGE_M * GROUP_SPREAD.reachMax * GROUP_SPREAD.sensorReach);
 /** Contacts this fresh count as seen for a ship's long shot. */
 export const SHIP_SEEN_TICKS = 30;
 /** Can ship u fire on ship e: in its reach and either close or held as a fresh contact by u's side? */
@@ -77,11 +79,12 @@ export function engage(w: World): void {
   shoreFire(w);
   antiMissile(w);
   coastalFire(w);
-  const n = w.count, grid = new Map<number, number[]>(), key = (cx: number, cy: number): number => cx * 100003 + cy;
+  const n = w.count, grid = new Map<number, number[]>(), key = (cx: number, cy: number): number => cx * 100003 + cy, reach = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const idle = !w.routes[i] && w.x[i] === w.tx[i] && w.y[i] === w.ty[i];
     w.still[i] = idle ? (w.still[i] as number) + ENGAGE_EVERY : 0;
     if (!fights(w.kind[i] as number) || !alive(w, i) || (w.carrier[i] as number) >= 0) continue;
+    reach[i] = isShip(w.kind[i] as number) ? NAVAL_ENGAGE_M : ENGAGE_M * groupSpread(w, i).reach; // a bigger group spreads out and reaches farther (spread.ts)
     const cl = rangeOf(w.kind[i] as number), k = key(Math.floor((w.x[i] as number) / cl), Math.floor((w.y[i] as number) / cl)) * 2 + (isShip(w.kind[i] as number) ? 1 : 0);
     const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]);
   }
@@ -96,7 +99,7 @@ export function engage(w: World): void {
     foes.length = 0;
     for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const u of grid.get(key(cx + gx, cy + gy) * 2 + ship) ?? []) {
       if (w.owner[u] === w.owner[e]) continue;
-      if (ship ? shipHits(w, u, e) || shipHits(w, e, u) : Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) <= CELL) foes.push(u);
+      if (ship ? shipHits(w, u, e) || shipHits(w, e, u) : Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) <= (reach[u] as number)) foes.push(u);
     }
     if (!foes.length) continue;
     contact[e] = 1; markContact(w, e); for (const u of foes) if (u > e) pairs.push(e, u); else pairs.push(u, e);
@@ -109,7 +112,7 @@ export function engage(w: World): void {
       if (contact[m] || !fights(w.kind[m] as number) || !alive(w, m) || (w.carrier[m] as number) >= 0 || isShip(w.kind[m] as number) !== isShip(w.kind[e] as number)) continue;
       if (Math.hypot((w.x[m] as number) - (w.x[e] as number), (w.y[m] as number) - (w.y[e] as number)) > GROUP_M) continue;
       contact[m] = 1; joined[m] = 1; markContact(w, m); fl[m] = (fl[e] as number[]).slice(); fe.push(m);
-      for (const u of fl[m] as number[]) { if (u > m) pairs.push(m, u); else pairs.push(u, m); (fl[u] as number[]).push(m); } // the foe now takes this member's fire too
+      for (const u of fl[m] as number[]) { if (u > m) pairs.push(m, u); else pairs.push(u, m); (fl[u] ??= []).push(m); } // the foe now takes this member's fire too
     }
   }
   // The round's damage is worked out twice, from the strengths at the start and from the strengths the first pass leaves, and averaged (Heun's method),

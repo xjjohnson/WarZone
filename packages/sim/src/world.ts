@@ -1,3 +1,4 @@
+import { spreadOf } from './spread.js';
 import { createRng, type Rng } from './rng.js';
 import type { Command, Snapshot, Industry } from './protocol.js';
 import { fnv1a, hex } from './hash.js';
@@ -592,6 +593,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     eta: Float32Array.from(marches, (m) => m.eta), rtOff, rtEdges: Int32Array.from(marches.flatMap((m) => m.edges)), goal: Float32Array.from(marches.flatMap((m) => (m.goal ? m.goal : [NaN, NaN]))),
     owner: Int32Array.from(pick(w.owner)), kind: Uint8Array.from(pick(w.kind)), dest: Int32Array.from(pick(w.dest)), node: Int32Array.from(pick(w.node)),
     state: Uint8Array.from(ids, (i) => (w.blocked[i] ? 2 : w.routes[i] || ((isAir(w.kind[i] as number) || isShip(w.kind[i] as number) || w.xc[i]) && (w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i])) ? 1 : 0)),
+    spread: Float32Array.from({ length: n * 3 }, (_, k) => { const p = spreadOf(w, ids[(k / 3) | 0] as number); return k % 3 === 0 ? p.n : k % 3 === 1 ? (p.sensor ? 1 : 0) : p.reach; }),
     sight: Float32Array.from(ids, (i) => sightOf(w, i) * (w.routes[i] ? 1 : 0.6) * envAt(w, i).lift * (aboard(w, i) ? 0 : 1)),
     carrier: Int32Array.from(ids, (i) => w.carrier[i] as number), busy: Float32Array.from(ids, (i) => (w.busy[i] as number) * TICK_SECONDS), unloading: Uint8Array.from(ids, (i) => w.unloading[i] as number),
     env: Uint8Array.from(ids, (i) => envAt(w, i).cls), lift: Float32Array.from(ids, (i) => envAt(w, i).lift),

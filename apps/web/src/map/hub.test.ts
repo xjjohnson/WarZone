@@ -125,11 +125,30 @@ describe('hub spies and forces', () => {
   it('contacts carry a battle view button', () => { expect(hubHtml(ctx, 'intel')).toContain('data-h="battle:5:6:1"'); });
 });
 
+describe('declare war', () => {
+  it('the nation screen offers Declare war when at peace and the sheet explains what happens', () => {
+    const h = hubHtml(ctx, 'nations', 1); expect(h).toContain('data-h="waropen:1"');
+    const sheet = hubHtml({ ...ctx, ui: { ...hubUi0(), war: 1 } }, 'nations', 1); expect(sheet).toContain('data-h="wardo:1"'); expect(sheet).toContain('What happens');
+  });
+});
+
+describe('organise groups', () => {
+  const forms = [{ id: 1, ech: 1, ord: 1, at: 3, name: '', units: [0], subs: [], parent: -1, left: 0, mixed: false, pend: 0 }, { id: 2, ech: 1, ord: 2, at: 4, name: '', units: [1], subs: [], parent: -1, left: 0, mixed: false, pend: 0 }];
+  it('shows a card per group with stat chips, and no chain of command in the Groups view', () => {
+    const h = hubHtml({ ...ctx, s: { ...snap, forms } as unknown as Snapshot }, 'org');
+    expect(h).toContain('data-h="orgview:units"'); expect(h).toContain('class="gcard'); expect(h).toContain('strength'); expect(h).not.toContain('Chain of command');
+  });
+  it('ticking two companies that stand apart offers Link and says the others walk over', () => {
+    const h = hubHtml({ ...ctx, s: { ...snap, forms } as unknown as Snapshot, ui: { ...hubUi0(), linkPick: [1, 2] } }, 'org');
+    expect(h).toContain('data-h="linkdo:2"'); expect(h).toContain('walk to'); expect(h).not.toContain('bring one to the other');
+  });
+});
+
 describe('chain of command', () => {
   it('Organise lists corps, division, company and unit with the policy that reaches them', () => {
     const s = { ...snap, divs: [{ id: 5, arm: 0, name: 'Armour Division', custom: false, units: [0] }], unitDiv: [5], policy: [{ key: 5, v: [-1, -1, -1, 0, 3] }],
       forms: [{ id: 1, ech: 1, ord: 1, at: 3, name: '', units: [0], subs: [], parent: -1, left: 0, mixed: false, pend: 0 }] } as unknown as Snapshot;
-    const h = hubHtml({ ...ctx, s }, 'org');
+    const h = hubHtml({ ...ctx, s, ui: { ...hubUi0(), orgView: 'divs' } }, 'org');
     expect(h).toContain('Chain of command'); expect(h).toContain('Land corps'); expect(h).toContain('Armour Division'); expect(h).toContain('Hold fire'); expect(h).toContain('supply high'); expect(h).toContain('Company 1');
   });
 });

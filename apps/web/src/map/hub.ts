@@ -2,7 +2,7 @@
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
 import { infoHtml } from './info';
 import { newsRows, NEWS_FILTERS, type NewsRow } from './news';
-import { MARKET_KEEP, DEPOT_RESTOCK_H, BUILD_QUEUE_MAX, isGround, tidyPlan, ECH_NAMES, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, ROE_NAMES, ROE_TIPS, PRIO_NAMES, PRIO_TIPS, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, quote, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
+import { MARKET_KEEP, DEPOT_RESTOCK_H, BUILD_QUEUE_MAX, isGround, tidyPlan, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, ROE_NAMES, ROE_TIPS, PRIO_NAMES, PRIO_TIPS, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, quote, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
 
 export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org' | 'policy' | 'news';
 export const HUB_TABS: [HubTab, string][] = [['nations', 'Neighbours'], ['story', 'Story'], ['forces', 'Roster'], ['org', 'Organise'], ['policy', 'Policy'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['intel', 'Contacts'], ['spies', 'Spies'], ['news', 'News']];
@@ -17,7 +17,7 @@ export const HUB_SCREENS: { id: HubScreen; name: string; tabs: HubTab[] }[] = [
 export const hubScreenOf = (t: HubTab): HubScreen => (HUB_SCREENS.find((s) => s.tabs.includes(t)) as typeof HUB_SCREENS[number]).id;
 export const hubTabName = (t: HubTab): string => (HUB_TABS.find((x) => x[0] === t) as [HubTab, string])[1];
 /** What the Spies and Forces tabs have open: the plant-agent steps and the roster pick. */
-export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number; /** Organise: groups ticked to link into a bigger one. */ linkPick: number[]; /** Extra picked units (Pick several), the last division move for Undo. */ orgMore: number[]; orgMulti: boolean; /** News: the filter chip and the tick the player last looked (-1 until the tab opens). */ newsFilter: number; newsMark: number; orgUndo: { unit: number; prev: number; tick: number } | null; /** Market: the trade sheet (resource, amount, selling) or null. */ trade: { res: number; qty: number; sell: boolean } | null; /** Nations: the deal sheet (nation, chosen deal code such as p:3, a:25, u:4, b) or null. */ deal: { nation: number; pick: string; /** Ceasefire terms being built: money (+ you pay, - you ask), treaty, places you give and ask for. */ terms?: { pay: number; treaty: number; give: number[]; take: number[] } } | null; /** Nations: the nation whose Declare war sheet is open, or -1. */ war?: number }
+export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number; /** Organise: groups ticked to link into a bigger one. */ linkPick: number[]; /** Extra picked units (Pick several), the last division move for Undo. */ orgMore: number[]; orgMulti: boolean; /** News: the filter chip and the tick the player last looked (-1 until the tab opens). */ newsFilter: number; newsMark: number; orgUndo: { unit: number; prev: number; tick: number } | null; /** Market: the trade sheet (resource, amount, selling) or null. */ trade: { res: number; qty: number; sell: boolean } | null; /** Nations: the deal sheet (nation, chosen deal code such as p:3, a:25, u:4, b) or null. */ deal: { nation: number; pick: string; /** Ceasefire terms being built: money (+ you pay, - you ask), treaty, places you give and ask for. */ terms?: { pay: number; treaty: number; give: number[]; take: number[] } } | null; /** Nations: the nation whose Declare war sheet is open, or -1. */ war?: number; /** Organise: which view (groups to link, units to move, divisions) and the group whose members are open. */ orgView?: 'groups' | 'units' | 'divs'; orgOpen?: number }
 export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1, orgMore: [], orgMulti: false, newsFilter: 0, newsMark: -1, orgUndo: null, linkPick: [], trade: null, deal: null, war: -1 });
 export interface HubCtx { /** Names for the Organise tab. */ unitName?: (i: number) => string; formName?: (f: Snapshot['forms'][number]) => string; s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number; ui?: HubUi; /** Where a place is on the map (metres), for Show links in the News tab. */ nodeXY?: (n: number) => [number, number] }
 
@@ -483,7 +483,7 @@ function orgTree(c: HubCtx): string {
   const byDomain = new Map<number, typeof s.divs>();
   for (const dv of s.divs ?? []) { const first = dv.units[0]; if (first === undefined) continue; const d = domainOf(s.kind[s.id.indexOf(first)] as number); const l = byDomain.get(d); if (l) l.push(dv); else byDomain.set(d, [dv]); }
   if (!byDomain.size) return '';
-  let h = '<h3>Chain of command</h3><p class="k">Corps, then divisions, battalions and companies. Set a corps or division\'s aggression and supply priority in the Policy tab.</p><ul class="orgtree">';
+  let h = '<h4>Chain of command</h4><p class="muted">Who answers to whom. Aggression and supply priority are set in Policy.</p><ul class="orgtree">';
   for (const d of [0, 1, 2, 3]) {
     const divs = byDomain.get(d); if (!divs) continue;
     const all = divs.flatMap((x) => x.units), ck = corpsKey(0, d);
@@ -493,11 +493,10 @@ function orgTree(c: HubCtx): string {
       const comps = s.forms.filter((f) => f.ech === 1 && f.units.some((u) => dv.units.includes(u)));
       const bats = s.forms.filter((f) => f.ech === 2 && f.subs.some((x) => comps.some((cf) => cf.id === x)));
       const inBat = new Set(bats.flatMap((b) => b.subs)), shown = new Set<number>();
-      const compLine = (f: (typeof comps)[number]): string => { f.units.forEach((u) => shown.add(u)); return `<li>${esc(fname(f))} <span class="k">${f.units.length} units · strength ${strOf(f.units)}</span>${f.parent ? '' : ` ${pickBtn(f)}`}<div>${f.units.map((u) => { const i = s.id.indexOf(u); return i >= 0 ? `<span class="k">${esc(name(i))}</span>` : ''; }).join(', ')}</div></li>`; };
-      const lp = c.ui?.linkPick ?? [], pickBtn = (f: (typeof comps)[number]): string => `<button class="blow${lp.includes(f.id) ? ' on' : ''}" data-h="linkpick:${f.id}">${lp.includes(f.id) ? 'Picked' : 'Pick to link'}</button>`;
-      const batLine = (b: (typeof bats)[number]): string => `<li>${esc(fname(b))} <span class="k">battalion · ${b.units.length} units · strength ${strOf(b.units)}</span> ${pickBtn(b)}<ul>${comps.filter((f) => b.subs.includes(f.id)).map(compLine).join('')}</ul></li>`;
+      const compLine = (f: (typeof comps)[number]): string => { f.units.forEach((u) => shown.add(u)); return `<li>${esc(fname(f))} <span class="k">${f.units.length} units · strength ${strOf(f.units)}</span><div>${f.units.map((u) => { const i = s.id.indexOf(u); return i >= 0 ? `<span class="k">${esc(name(i))}</span>` : ''; }).join(', ')}</div></li>`; };
+      const batLine = (b: (typeof bats)[number]): string => `<li>${esc(fname(b))} <span class="k">battalion · ${b.units.length} units · strength ${strOf(b.units)}</span><ul>${comps.filter((f) => b.subs.includes(f.id)).map(compLine).join('')}</ul></li>`;
       const brigs = s.forms.filter((f) => f.ech === 3 && f.subs.some((x) => bats.some((bf) => bf.id === x))), inBrig = new Set(brigs.flatMap((b) => b.subs));
-      for (const br of brigs) h += `<li>${esc(fname(br))} <span class="k">brigade · ${br.subs.length} battalions · ${br.units.length} units · strength ${strOf(br.units)}</span> ${pickBtn(br)}<ul>${bats.filter((b) => br.subs.includes(b.id)).map(batLine).join('')}</ul></li>`;
+      for (const br of brigs) h += `<li>${esc(fname(br))} <span class="k">brigade · ${br.subs.length} battalions · ${br.units.length} units · strength ${strOf(br.units)}</span><ul>${bats.filter((b) => br.subs.includes(b.id)).map(batLine).join('')}</ul></li>`;
       for (const b of bats) if (!inBrig.has(b.id)) h += batLine(b);
       for (const f of comps) if (!inBat.has(f.id)) h += compLine(f);
       const loose = dv.units.filter((u) => !shown.has(u));
@@ -509,11 +508,82 @@ function orgTree(c: HubCtx): string {
   return h + '</ul>';
 }
 
-/**
- * Organise (6.5b): every ground unit of yours grouped by the place it stands at. Tap a unit to pick it, then tap the company
- * it should join, or Take out to make it loose. A unit at another place walks there first.
- */
+/** Organise (Justin 2026-12-03: "make this make sense"): three plain views in one segmented control. */
 export function orgTab(c: HubCtx): string {
+  const s = c.s, v = c.ui?.orgView ?? 'groups';
+  let mine = 0; for (let i = 0; i < s.count; i++) if (s.owner[i] === 0 && s.carrier[i] === -1 && isGround(s.kind[i] as number)) mine++;
+  if (!mine) return empty('You have no ground units yet. Train some at a base, then come back to group them.');
+  const seg = (k: 'groups' | 'units' | 'divs', n: string): string => `<button class="${v === k ? 'on' : ''}" data-h="orgview:${k}" aria-pressed="${v === k}">${n}</button>`;
+  const top = `<div class="kseg">${seg('groups', 'Groups')}${seg('units', 'Units')}${seg('divs', 'Divisions')}</div>`;
+  return top + (v === 'units' ? orgUnits(c) : v === 'divs' ? orgDivs(c) : orgGroups(c));
+}
+type Form = Snapshot['forms'][number];
+const RANK = ['Unit', 'Company', 'Battalion', 'Brigade'];
+/** Plain status of a group: regrouping, on the move or ready. */
+function formState(c: HubCtx, f: Form): string {
+  const s = c.s; if (f.left > 0) return `Regrouping, ${Math.max(1, Math.round((f.left / c.hour) * 60))} min`;
+  return f.units.some((u) => { const i = s.id.indexOf(u); return i >= 0 && (s.state?.[i] ?? 0) === 1; }) ? 'On the move' : 'Ready';
+}
+/**
+ * Groups: one card per top group (brigade, battalion or company) with stat chips. Tick two or more of one rank and Link makes
+ * the next rank up; companies standing elsewhere walk to the first one and link on arrival.
+ */
+function orgGroups(c: HubCtx): string {
+  const s = c.s, fname = c.formName ?? ((f) => f.name || `Company ${f.ord}`), name = c.unitName ?? ((i: number) => `Unit ${s.id[i]}`), spot = (n: number): string => (n >= 0 ? c.placeName(n) : 'on the move');
+  const lp = c.ui?.linkPick ?? [], open = c.ui?.orgOpen ?? -1;
+  const avg = (ids: number[]): number => { let t = 0, n = 0; for (const u of ids) { const i = s.id.indexOf(u); if (i >= 0) { t += s.str[i] as number; n++; } } return n ? Math.round(t / n) : 0; };
+  const tops = s.forms.filter((f) => !(f.parent > 0) && s.id.indexOf(f.units[0] as number) >= 0 && s.owner[s.id.indexOf(f.units[0] as number)] === 0).sort((x, y) => spot(x.at).localeCompare(spot(y.at)) || y.ech - x.ech || x.ord - y.ord);
+  let h = '<p class="muted">A group moves and fights as one and shares its hits. A bigger group spreads out: it sees and reaches farther. Tick groups of one rank to link them into the next rank up.</p>';
+  // Tidy up suggestions: places with idle loose units
+  const inAny = new Set(s.forms.flatMap((f) => f.units)), at = new Map<number, number[]>();
+  for (let i = 0; i < s.count; i++) { if (s.owner[i] !== 0 || s.carrier[i] !== -1 || !isGround(s.kind[i] as number) || inAny.has(s.id[i] as number)) continue; const n = s.node[i] as number; const l = at.get(n); if (l) l.push(i); else at.set(n, [i]); }
+  for (const [n, list] of [...at].sort((a, b) => a[0] - b[0])) {
+    if (n < 0) continue;
+    const byArm = new Map<string, number[]>();
+    for (const i of list) { if ((s.state?.[i] ?? 0) !== 0) continue; const a = (KINDS[s.kind[i] as number] as { cat: string } | undefined)?.cat ?? 'other', l = byArm.get(a); if (l) l.push(s.id[i] as number); else byArm.set(a, [s.id[i] as number]); }
+    const plan = tidyPlan([...byArm].sort((a, b) => a[0].localeCompare(b[0])));
+    const parts = [plan.companies.length ? `${plan.companies.length} ${plan.companies.length === 1 ? 'company' : 'companies'}` : '', plan.battalions.length ? `${plan.battalions.length} ${plan.battalions.length === 1 ? 'battalion' : 'battalions'}` : '', plan.brigades.length ? `${plan.brigades.length} ${plan.brigades.length === 1 ? 'brigade' : 'brigades'}` : ''].filter(Boolean).join(', ');
+    h += `<div class="knote"><div><b>${list.length} loose unit${list.length === 1 ? '' : 's'} at ${esc(spot(n))}</b>${parts ? `Tidy up makes ${parts}.` : 'Too few of one kind to make a company.'}</div>${parts ? `<button class="blow" data-h="tidy:${n}">Tidy up</button>` : '<button class="blow" data-h="orgview:units">Units</button>'}</div>`;
+  }
+  if (!tops.length) return h + empty('No groups yet. Tidy up above, or pick units in the Units view to make a company.');
+  h += '<div class="list">' + tops.map((f) => {
+    const on = lp.includes(f.id), st = avg(f.units), state = formState(c, f), sub = f.ech >= 2 ? `${f.subs.length} ${f.ech === 3 ? 'battalions' : 'companies'} · ` : '';
+    const members = open === f.id ? `<div class="gmem">${f.units.map((u) => { const i = s.id.indexOf(u); return i >= 0 ? `<span>${esc(name(i))} <b>${Math.round(s.str[i] as number)} %</b></span>` : ''; }).join('')}</div>` : '';
+    return `<div class="gcard${on ? ' on' : ''}"><button class="ghead" data-h="linkpick:${f.id}" aria-pressed="${on}"><span class="cb">${on ? '✓' : ''}</span><span class="gt"><b>${esc(fname(f))}</b><span class="muted">${RANK[f.ech]}${f.mixed ? ', mixed arms' : ''}</span></span></button>`
+      + `<div class="gstats"><span><b>${f.units.length}</b> units</span><span><b>${st} %</b> strength</span><span>${esc(spot(f.at))}</span><span class="${state === 'Ready' ? 'ok' : ''}">${esc(state)}</span></div>`
+      + `<button class="gmore" data-h="orgopen:${on || open === f.id ? (open === f.id ? -1 : f.id) : f.id}">${open === f.id ? 'Hide' : 'Show'} ${sub}${f.units.length} units</button>${members}</div>`;
+  }).join('') + '</div>';
+  // the link bar: what ticking does, or why it cannot yet
+  const picks = lp.map((id) => s.forms.find((f) => f.id === id)).filter((f): f is Form => !!f);
+  if (picks.length) {
+    const rank = picks[0]?.ech ?? 0, same = picks.every((f) => f.ech === rank), up = rank === 1 ? 2 : rank === 2 ? 3 : 0, cap = 5;
+    const apart = up === 2 && new Set(picks.map((f) => f.at)).size > 1;
+    const why = !same ? 'Tick groups of one rank: companies make a battalion, battalions make a brigade.' : !up ? 'A brigade is the highest rank.' : picks.length < 2 ? 'Tick at least one more.' : picks.length > cap ? `At most ${cap} at once.` : picks.some((f) => f.left > 0) ? 'One of them is still regrouping. Link it when that is over.' : '';
+    const what = why || (up === 2 ? `They become one battalion and regroup for 90 minutes.${apart ? ` They stand apart: the others walk to ${esc(spot(picks[0]?.at ?? -1))} first.` : ''}` : 'They become one brigade at once. Its battalions can stay where they are and keep pace with the slowest.');
+    h += `<div class="knote${why ? ' w' : ''}"><span><b>${picks.length} ticked</b>${what}</span></div><div class="kpin"><button class="kghost" data-h="linkclear:0">Clear</button><button class="kprim" ${why ? 'disabled' : `data-h="linkdo:${up}"`}>${up ? `Link ${picks.length} as ${(RANK[up] as string).toLowerCase()}` : 'Link'}</button></div>`;
+  }
+  return h;
+}
+/** Divisions: the automatic tags by arm (select all, rename, move a unit) and the read-only chain of command. */
+function orgDivs(c: HubCtx): string {
+  const s = c.s, name = c.unitName ?? ((i: number) => `Unit ${s.id[i]}`), pick = c.ui?.orgPick ?? -1, pi = pick >= 0 ? s.id.indexOf(pick) : -1;
+  const pf = pi >= 0 ? s.forms.find((f) => f.ech === 1 && f.units.includes(pick)) : undefined;
+  const undo = c.ui?.orgUndo, canUndo = !!undo && s.tick - undo.tick <= 100 && s.id.indexOf(undo.unit) >= 0;
+  let h = '<p class="muted">A division is a label by arm for giving one order to many units. It does not move them together. Moving a unit to another division is instant and free.</p>';
+  if (canUndo) h += '<div class="knote"><div><b>Moved between divisions</b>You can undo it for 10 game minutes.</div><button class="blow" data-h="orgundo:0">Undo</button></div>';
+  if (pi >= 0) h += `<div class="knote ok"><div><b>${esc(name(pi))} picked</b>Tap Move here on a division.</div></div>`;
+  h += '<div class="list">' + (s.divs ?? []).map((d) => {
+    const here = pi >= 0 && s.unitDiv[pi] === d.id;
+    return `<div class="gcard"><div class="gt"><b>${esc(d.name)}</b><span class="muted">${d.units.length} unit${d.units.length === 1 ? '' : 's'}</span></div><div class="row"><button class="btn sm" data-h="divsel:${d.id}">Select all</button><button class="btn sm ghost" data-h="divname:${d.id}">Rename</button>${pi >= 0 && !here ? `<button class="btn sm" data-h="divmove:${d.id}">Move ${esc(name(pi))}${pf ? ' and its company' : ''} here</button>` : ''}</div></div>`;
+  }).join('') + '</div>';
+  if (!(s.divs ?? []).length) h += empty('No divisions yet.');
+  return h + orgTree(c);
+}
+/**
+ * Units (6.5b): every ground unit of yours grouped by the place it stands at. Tick a unit, then tap Move here on the company it
+ * should join, or Take out to make it loose. A unit at another place walks there first.
+ */
+function orgUnits(c: HubCtx): string {
   const s = c.s, name = c.unitName ?? ((i: number) => `Unit ${s.id[i]}`), fname = c.formName ?? ((f) => f.name || `Company ${f.ord}`);
   const pick = (c.ui?.orgPick) ?? -1, pi = pick >= 0 ? s.id.indexOf(pick) : -1, pf = pi >= 0 ? s.forms.find((f) => f.ech === 1 && f.units.includes(pick)) : undefined;
   const mine: number[] = []; for (let i = 0; i < s.count; i++) if (s.owner[i] === 0 && (s.kind[i] as number) >= 0 && s.carrier[i] === -1 && isGround(s.kind[i] as number)) mine.push(i);
@@ -524,14 +594,14 @@ export function orgTab(c: HubCtx): string {
   const undo = c.ui?.orgUndo, canUndo = !!undo && s.tick - undo.tick <= 100 && s.id.indexOf(undo.unit) >= 0;
   const idx = picked.map((u) => s.id.indexOf(u)), fOf = (id: number) => s.forms.find((f) => f.ech === 1 && f.units.includes(id));
   const canSwap = picked.length === 2 && idx.every((i) => i >= 0) && fOf(picked[0] as number) && fOf(picked[1] as number) && fOf(picked[0] as number) !== fOf(picked[1] as number) && s.node[idx[0] as number] === s.node[idx[1] as number] && (s.node[idx[0] as number] as number) >= 0;
-  const head = (canUndo ? '<div class="knote"><div><b>Moved between divisions</b>You can undo it for 10 game minutes.</div><button class="blow" data-h="orgundo:0">Undo</button></div>' : '') + (pi >= 0 ? `<div class="knote ok"><div><b>${picked.length} picked</b>${esc(name(pi))}${picked.length > 1 ? ` and ${picked.length - 1} more` : ''}${pf && picked.length === 1 ? `, now in ${esc(fname(pf))}` : ''}. ${picked.length > 1 ? 'Bring them to a place below, or tap a company for the first.' : 'Tap Move here on a company, or a division, below.'}</div></div>` : '<p class="k">Tick the units to move, then tap Move here on the company or division they should join. Companies take 2 to 4 units. A unit at another place walks there and joins on arrival; the company regroups for 30 minutes after.</p>');
+  const head = (canUndo ? '<div class="knote"><div><b>Moved between divisions</b>You can undo it for 10 game minutes.</div><button class="blow" data-h="orgundo:0">Undo</button></div>' : '') + (pi >= 0 ? `<div class="knote ok"><div><b>${picked.length} picked</b>${esc(name(pi))}${picked.length > 1 ? ` and ${picked.length - 1} more` : ''}${pf && picked.length === 1 ? `, now in ${esc(fname(pf))}` : ''}. ${picked.length > 1 ? 'Bring them to a place below, or tap a company for the first.' : 'Tap Move here on a company below, or open Divisions to move it to another division.'}</div></div>` : '<p class="muted">Tick a unit, then tap Move here on the company it should join. A company takes 2 to 4 units. A unit elsewhere walks over and joins on arrival.</p>');
   const pinned = pi >= 0 ? `<div class="kpin"><button class="kghost" data-h="orgpick:-1">Clear</button>${pf ? '<button class="kghost" data-h="orgout:0">Take out of company</button>' : ''}${canSwap ? '<button class="kprim" data-h="orgswap:0">Swap the two</button>' : ''}</div>` : '';
   let body = '';
   for (const [n, list] of [...at].sort((a, b) => a[0] - b[0])) {
     const forms = s.forms.filter((f) => f.ech === 1 && f.units.some((u) => list.some((i) => s.id[i] === u)));
     const inForm = new Set(forms.flatMap((f) => f.units));
     const loose = list.filter((i) => !inForm.has(s.id[i] as number));
-    let h = `<h3>${n >= 0 ? esc(c.placeName(n)) : 'On the road'}</h3>`;
+    let h = `<h4>${n >= 0 ? esc(c.placeName(n)) : 'On the road'}</h4>`;
     if (n >= 0 && picked.length > 1 && idx.some((i) => i >= 0 && s.node[i] !== n)) h += `<button class="msel" data-h="orgbring:${n}">Bring the ${picked.length} picked units here and join up</button>`;
     for (const f of forms) {
       const full = f.units.length >= 4, can = pi >= 0 && !f.units.includes(pick) && !full, bat = s.forms.find((x) => x.id === f.parent);
@@ -540,31 +610,7 @@ export function orgTab(c: HubCtx): string {
     if (loose.length) h += `<div class="orgf"><b>Loose units</b> <span class="k">${loose.length}</span><div>${loose.map(chip).join(' ')}</div></div>`;
     body += h;
   }
-  let divs = '';
-  for (const d of s.divs ?? []) {
-    const mine = pi >= 0 && s.unitDiv[pi] === d.id;
-    divs += `<div class="orgf"><b>${esc(d.name)}</b> <span class="k">${d.units.length} unit${d.units.length === 1 ? '' : 's'}</span><div><button class="blow" data-h="divsel:${d.id}">Select all, to give one order</button> <button class="blow" data-h="divname:${d.id}">Rename</button>${pi >= 0 && !mine ? ` <button class="msel" data-h="divmove:${d.id}">Move ${esc(name(pi))}${pf ? ' and its company' : ''} here</button>` : ''}</div></div>`;
-  }
-  // Tidy up: places with loose, idle ground units that could become companies, battalions and a brigade (plan 6.10c)
-  const inAny = new Set(s.forms.flatMap((f) => f.units));
-  let tidy = '';
-  for (const [n, list] of [...at].sort((a, b) => a[0] - b[0])) {
-    if (n < 0) continue;
-    const byArm = new Map<string, number[]>();
-    for (const i of list) { if (inAny.has(s.id[i] as number) || (s.state?.[i] ?? 0) !== 0) continue; const a = (KINDS[s.kind[i] as number] as { cat: string } | undefined)?.cat ?? 'other', l = byArm.get(a); if (l) l.push(s.id[i] as number); else byArm.set(a, [s.id[i] as number]); }
-    const plan = tidyPlan([...byArm].sort((a, b) => a[0].localeCompare(b[0]))); if (!plan.companies.length) continue;
-    const total = plan.companies.reduce((a, x) => a + x.length, 0), parts = [`${plan.companies.length} ${plan.companies.length === 1 ? 'company' : 'companies'}`, plan.battalions.length ? `${plan.battalions.length} ${plan.battalions.length === 1 ? 'battalion' : 'battalions'}` : '', plan.brigades.length ? `${plan.brigades.length} ${plan.brigades.length === 1 ? 'brigade' : 'brigades'}` : ''].filter(Boolean).join(', ');
-    tidy += `<div class="orgf"><b>${esc(c.placeName(n))}: ${total + plan.loose.length} loose units</b>${total + plan.loose.length >= 12 ? ' <span class="k">suggested</span>' : ''}<br><span class="k">Tidy up makes ${parts}${plan.loose.length ? `, ${plan.loose.length} left loose` : ''}. Companies regroup for 30 minutes and battalions for 90; a brigade links at once. Split any group again afterwards.</span><div><button class="msel" data-h="tidy:${n}">Tidy up ${esc(c.placeName(n))}</button></div></div>`;
-  }
-  // Link: the groups ticked in the tree below become one bigger group
-  const lp = (c.ui?.linkPick ?? []).map((id) => s.forms.find((f) => f.id === id)).filter((f): f is Snapshot['forms'][number] => !!f);
-  let link = '';
-  if (lp.length) {
-    const rank = lp[0]?.ech ?? 0, same = lp.every((f) => f.ech === rank), up = rank === 1 ? 2 : rank === 2 ? 3 : 0, cap = up ? (up === 2 ? 5 : 5) : 0;
-    const why = !same ? 'Pick groups of one rank: companies for a battalion, battalions for a brigade.' : !up ? 'A brigade is the highest rank for now.' : lp.length < 2 ? 'Pick at least one more group.' : lp.length > cap ? `At most ${cap} at once.` : '';
-    link = `<div class="orgf"><b>Link ${lp.length} picked</b> <span class="k">${lp.map((f) => esc(fname(f))).join(', ')}</span><br><span class="k">${why || `They become a ${ECH_NAMES[up]?.toLowerCase()}. ${up === 2 ? 'Companies must stand still at one place and regroup for 90 minutes.' : 'Battalions can be anywhere; the brigade links at once and marches at the pace of the slowest.'}`}</span><div>${why ? '' : `<button class="msel" data-h="linkdo:${up}">Link as ${esc(ECH_NAMES[up]?.toLowerCase() ?? '')}</button> `}<button class="blow" data-h="linkclear:0">Clear</button></div></div>`;
-  }
-  return head + link + tidy + body + orgTree(c) + `<h3>Divisions</h3><p class="k">Every unit belongs to a division, set by arm. A division is a tag for giving one order to the whole group: it does not move units together. Moving a unit between divisions is instant and free, anywhere.</p>` + (divs || '<p class="k">No divisions yet.</p>') + pinned;
+  return head + body + pinned;
 }
 
 const FALL_STEPS = [0, 10, 25, 50, 75, 90];

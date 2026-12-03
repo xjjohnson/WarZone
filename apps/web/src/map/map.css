@@ -383,3 +383,14 @@
 /* Declare war: the one red action in the Nations screen */
 #hub .kpin .kprim.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 #hub .btn.danger { border-color: var(--bad); color: var(--bad); }
+/* Organise, Groups view: one card per group with stat chips and a tick to link */
+#hub .gcard { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 8px 10px; display: grid; gap: 6px; }
+#hub .gcard.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#hub .gcard .gt { display: flex; flex-direction: column; min-width: 0; text-align: left; } #hub .gcard .gt b { font-weight: 600; overflow-wrap: anywhere; }
+#hub .ghead { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; min-height: 48px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+#hub .ghead .cb { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--muted); display: grid; place-items: center; font-size: .8rem; }
+#hub .gcard.on .ghead .cb { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+#hub .gstats { display: flex; flex-wrap: wrap; gap: 6px; } #hub .gstats span { background: var(--raised); border-radius: 999px; padding: 4px 10px; font-size: .82rem; } #hub .gstats span.ok { color: var(--good); }
+#hub .gmore { justify-self: start; min-height: 40px; border: 0; background: none; color: var(--accent); font: inherit; font-size: .85rem; padding: 0 2px; }
+#hub .gmem { display: grid; gap: 2px; font-size: .85rem; } #hub .gmem span { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 4px 0; }
+#hub .gcard .row { display: flex; flex-wrap: wrap; gap: 6px; }
