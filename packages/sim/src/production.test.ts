@@ -41,7 +41,7 @@ describe('structures and production', () => {
     run(w, 40);
     expect(levelOf(w.places.get(0), BARRACKS)).toBe(1);
     // level 1 is cheap and quick (40 % of the price, a quarter of the time); level 2 costs 1.4 times the base and takes 1.6 times as long
-    expect(buildCost(BARRACKS, 1)).toBeCloseTo(12, 5); expect(buildHours(BARRACKS, 1)).toBeCloseTo(1.5, 5);
+    expect(buildCost(BARRACKS, 1)).toBeCloseTo(12, 5); expect(buildHours(BARRACKS, 1)).toBeCloseTo(25 / 60, 5); for (let k = 0; k < STRUCTURES.length; k++) if (!STRUCTURES[k]?.multi) expect(buildHours(k, 1) * 60).toBeLessThan(31);
     expect(buildCost(BARRACKS, 2)).toBeCloseTo(42, 5); expect(buildHours(BARRACKS, 2)).toBeCloseTo(9.6, 5);
   });
   it('the build queue and the unit lines run side by side; queued builds start in order and cancel from the end', () => {

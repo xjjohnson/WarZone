@@ -74,10 +74,14 @@ const CAPS: Record<number, Record<number, number>> = {
 export const maxLevel = (tier: number, s: number): number => CAPS[tier]?.[s] ?? MAX_LEVEL[tier] ?? 1;
 export const hosts = (tier: number): number[] => HOSTS[tier] ?? [];
 export const levelOf = (p: Place | undefined, s: number): number => p?.b?.[s] ?? 0;
-/** Level 1 of a single structure costs 40 % of the base price and takes a quarter of the base time (a barracks: $12M, 1.5 h); upgrades cost more and take longer. */
-export const FIRST_COST = 0.4, FIRST_TIME = 0.25;
+/** Level 1 of a single structure costs 40 % of the base price and takes a quarter of the base time but never more than 25 game minutes (a barracks: $12M, 25 min); upgrades cost more and take longer. */
+export const FIRST_COST = 0.4, FIRST_TIME = 0.25, FIRST_MAX_HOURS = 25 / 60;
 export const buildCost = (s: number, level: number): number => { const d = STRUCTURES[s] as Structure; return Math.round(d.cost * (d.multi ? 1 : level === 1 ? FIRST_COST : level - 0.6) * 10) / 10; };
-export const buildHours = (s: number, level: number): number => { const d = STRUCTURES[s] as Structure; return d.hours * (d.multi ? 1 : level === 1 ? FIRST_TIME : 1 + 0.6 * (level - 1)); };
+export const buildHours = (s: number, level: number): number => {
+  const d = STRUCTURES[s] as Structure;
+  if (d.multi) return d.hours;
+  return level === 1 ? Math.min(d.hours * FIRST_TIME, FIRST_MAX_HOURS) : d.hours * (1 + 0.6 * (level - 1));
+};
 /** Jobs a place holds at once: the active build plus those waiting (each paid when queued). */
 export const BUILD_QUEUE_MAX = 5;
 export const buildJobs = (p: Place): number => (p.bq ? 1 : 0) + (p.bqn?.length ?? 0);
