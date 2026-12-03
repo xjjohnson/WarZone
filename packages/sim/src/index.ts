@@ -58,7 +58,7 @@ export { capabilityOf } from './capability.js';
 export { PARADE_TICKS, PARADE_COST, PARADE_BOOST, PARADE_SEE_M, ALERT_NAMES } from './parade.js';
 export { influenceOf, INFLUENCE_NAMES, UNION_AT, AID_STEPS } from './influence.js';
 export { NAP, TRADE, ALLIANCE, PEACE, TREATY_NAMES, OPINION_NAMES, REASONS, opinion, evalProposal, treatyOf, ALLIANCE_AFTER, TRUST_START, TRUST_REFUSE, TRUST_ALLIANCE, trustIn, HELP, HELP_NAMES, peaceAnswer, noTerms, PAY_STEPS, MAX_TOWNS, TOWN_M, type PeaceTerms, HELP_NEEDED, helpAnswer } from './ai/diplomacy.js';
-export { proposeTo, replyTo, breakTreaty, makePeace, trustOf, dropTrust, askAlly, termsWhy, N_JOIN, N_TREATY, N_PEACE, N_BREAK } from './nations.js';
+export { proposeTo, replyTo, breakTreaty, makePeace, trustOf, dropTrust, askAlly, termsWhy, N_JOIN, N_TREATY, N_PEACE, N_BREAK, N_SNEAK } from './nations.js';
 
 export { SQUAD_SIZE, STEP_TICKS, COUNTER_COST, COUNTER_BONUS, type Squad } from './assault.js';
 export { POSTS, PHASES, DEFAULT_POSTS, garrisonMax, garrisonOf, postsOf, defenceAt, attackPower, normalisePosts, RESERVE_COST, RESERVE_POINTS, RELOCATE_COST, reserveWhy, relocateWhy, type AssaultView, type Assault } from './assault.js';
@@ -96,3 +96,4 @@ export { SHIP_RANGES } from './nav.js';
 export { AIR_ECH, SEA_ECH, LAND_D, AIR_D, SEA_D, echNames, echName, domOf } from './formations.js';
 export { BLOCKADE_TAX } from './economy.js';
 export { shipHits, SHIP_SEEN_TICKS } from './combat.js';
+export { postFeed, feedTick, FEED_MAX, F_BUILT, F_TRAINED, F_RESEARCHED, F_MISSION, F_GAINED, F_LOST, F_BATTLE, type FeedItem } from './feed.js';

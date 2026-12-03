@@ -1,5 +1,6 @@
 /** Messages between the UI and the worker-hosted simulation. The UI never mutates sim state. */
 import type { BattleView, BattleEnd } from './rounds.js';
+import type { FeedItem } from './feed.js';
 export type Command =
   | { type: 'spawn'; owner: number; x: number; y: number; kind?: number }
   | { type: 'move'; unit: number; x: number; y: number }
@@ -216,6 +217,8 @@ export interface Snapshot {
   intent: { nation: number; meter: number; step: number; reasons: number[]; ultimatum: number; demand: number; left: number }[];
   /** Deterrence ledger (design 12.7): attacks on you that a nation considered or prepared and called off, with the blocking term and the step it reached. */
   deterred: { tick: number; nation: number; blocker: number; step: number }[];
+  /** The news feed: routine things that happened to you (structures built, units trained, research, missions, places gained or lost, fights ended), oldest first, the last 80. */
+  feed: FeedItem[];
   /** News: kind (0 tension, 1 mobilization, 2 ultimatum, 3 incident, 4 war, 5 stand-down, 6 tribute paid, 7 refused), the two nations and a number. */
   news: { tick: number; kind: number; a: number; b: number; x: number }[];
   /** Diplomacy: your treaties as [nation, kind, since tick], proposals waiting for your answer as [from, kind, ticks left, pay, treaty, number of places they give, number of places they take, ...those places] (pay is from the proposer: positive means they pay you, negative that they ask you), answers to what you proposed as [tick, nation, kind, accepted, reason], and what each nation thinks of you as [nation, total, ...[term, value]] where you have intelligence on it. */
@@ -313,6 +316,6 @@ export type FromWorker =
   | { kind: 'snapshot'; snapshot: Snapshot; ratio: number; behind: boolean }
   | { kind: 'saved'; data: Uint8Array }
   /** The end of a catch-up: the alert moments met on the way, attacks held back, and the viewer's live units and treasury before and after. */
-  | { kind: 'caughtUp'; ticks: number; items: AlertItem[]; heldFire: number; units: [number, number]; funds: [number, number]; seconds: number }
+  | { kind: 'caughtUp'; ticks: number; feed: FeedItem[]; items: AlertItem[]; heldFire: number; units: [number, number]; funds: [number, number]; seconds: number }
   /** A lookahead: alert moments as ticks from now, with the world tick the run started at. */
   | { kind: 'alerts'; from: number; items: AlertItem[] };

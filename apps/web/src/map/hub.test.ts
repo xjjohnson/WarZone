@@ -5,6 +5,7 @@ import type { Snapshot } from '@frontline/sim';
 const snap = {
   tick: 6000, holders: [[0, 0], [1, 1], [2, 2]], held: [0], wars: [], funds: 1500, taxRate: 1, broke: 0, depots: [7], depotStock: [100, 200, 300, 400], market: [1, 1.3, 0.8, 1],
   capability: [1, 20, 60, 3], intent: [{ nation: 1, meter: 42, step: 2, reasons: [0, 1], ultimatum: 1, demand: 25, left: 3000 }], deterred: [{ tick: 3000, nation: 2, blocker: 0, step: 1 }],
+  feed: [{ tick: 5500, kind: 0, owner: 0, node: 3, a: 0, b: 1 }, { tick: 5600, kind: 6, owner: 0, node: -1, a: 1, b: 2, x: 7, y: 8 }],
   news: [{ tick: 5000, kind: 1, a: 1, b: 0, x: 0 }], treaties: [[1, 1, 100]], proposals: [[1, 2, 1200]], answers: [], opinions: [[1, 12, 0, 8, 1, 4]], influence: [[1, 30, 0, 12]], parade: [], alert: 0, trust: [[1, 62], [2, 20]], alliances: [[1, 2, 100]],
   ledger: { tax: 30, units: 12, modules: 2, net: 16, days: Infinity, byReadiness: [0, 5, 0, 0], upkeepByReadiness: [0, 12, 0, 0] },
   research: { done: [], cur: -1, got: 0, rate: 4 }, missions: [{ kind: 0, have: 1, need: 2, reward: 30 }], industry: [{ node: 3, gar: 5, garMax: 8, integrity: 90, cmp: 1, cap: 1, levels: new Array(22).fill(0).map((_, i) => (i === 0 ? 2 : 0)), size: 0, lay: [], site: null, building: null, waiting: [], queues: [[0, [[1, 5]]]] }],
@@ -17,6 +18,12 @@ const ctx: HubCtx = { s: snap, states: ['TX', 'OK', 'NM'], placeName: (n) => 'Pl
 describe('hub', () => {
   it('renders every tab without throwing and keeps the why cards', () => {
     for (const [k] of HUB_TABS) { const h = hubHtml(ctx, k); expect(h.length).toBeGreaterThan(50); if (k !== 'build' && k !== 'story' && k !== 'org' && k !== 'policy') expect(h).toContain('class="why"'); }
+  });
+  it('lists the news newest first with filters, Show links and new marks', () => {
+    const ui = hubUi0(); ui.newsMark = 5550;
+    const h = hubHtml({ ...ctx, ui, nodeXY: () => [100, 200] }, 'news');
+    expect(h.indexOf('Fight won')).toBeLessThan(h.indexOf('built at Place 3')); expect(h).toContain('mobilizing'); expect(h).toContain('data-h="look:100:200"'); expect(h).toContain('data-h="look:7:8"'); expect(h).toContain('<b>new</b>');
+    ui.newsFilter = 3; const f = hubHtml({ ...ctx, ui }, 'news'); expect(f).toContain('Fight won'); expect(f).not.toContain('mobilizing');
   });
   it('shows intent as a labelled meter, never colour alone', () => {
     const h = hubHtml(ctx, 'nations');

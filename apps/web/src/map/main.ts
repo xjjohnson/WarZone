@@ -19,9 +19,11 @@ import { paintRelief } from './terrain.js';
 import { contactAt, contactCard, contactTrack, drawContactSel } from './contact';
 import { intentOptions, type Tgt } from './orders';
 import { tapStop, dragStop, openStop, type Stop } from './sheet';
+import { newsRowsOf } from './hub';
+import { unseen, awaySummary } from './news';
 import { hubHtml, HUB_SCREENS, hubScreenOf, hubTabName, hubUi0, nationName as hubNationName, type HubTab, type HubScreen, type HubCtx } from './hub';
 import { profiles, adjacency, defaultChoice, pickMode, toCfg, startHtml, PEACE_STEPS, type StartChoice, type StateProfile } from './onboarding';
-import { GUIDED_HINTS, HELP_TOPICS, advanceHints, initialHints, type HintState } from './hints';
+import { GUIDED_HINTS, HELP_TOPICS, DAY_TITLES, advanceHints, initialHints, tutorialReport, tutorialRows, type HintState, type Mark } from './hints';
 
 // The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => { const urls = [location.href, ...performance.getEntriesByType('resource').map((r) => r.name)]; reg.active?.postMessage({ cache: urls }); }).catch(() => {});
@@ -428,6 +430,7 @@ function showCard(html: string, unit = -1, acts = ''): void {
   card.addEventListener('click', (e) => { const h = (e.target as HTMLElement).closest('.body > h3:first-child'); if (h && card.dataset['stop'] === 'peek') applyStop(tapStop('peek')); });
 }
 $('card').addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('[data-opennews]')) { $('card').hidden = true; openHub('news'); return; }
   if ((e.target as HTMLElement).closest('.x')) { orderIntent = 0; sheetNode = -1; }
   if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'), t = $('card').querySelector<HTMLDetailsElement>('details.det'), m = $('card').querySelector<HTMLDetailsElement>('details.moreacts'); if (d) moreOpen = d.open; if (t) detOpen = t.open; if (m) actsOpen = m.open; }, 0); return; }
   { const t0 = e.target as HTMLElement, tab = t0.closest<HTMLElement>('[data-itab]'), kd = t0.closest<HTMLElement>('[data-ikind]'), dn = t0.closest<HTMLElement>('[data-ndone]');
@@ -644,7 +647,7 @@ function inboxCard(): void {
   for (const n of rows) { if (inboxTab === 'all') { const d = dayLabel(n.at, now); if (d !== day) { day = d; list += `<div class="klab">${d}</div>`; } } list += row(n); }
   const empty = inboxTab === 'needs' ? 'Nothing needs you. Enemy contacts, fights and assaults on your places show up here.' : 'Nothing yet.';
   const chips = inboxTab === 'all' ? `<div class="kchips">${KIND_FILTERS.map((f, k) => `<button class="kchip${k === inboxKind ? ' on' : ''}" data-ikind="${k}">${f.name}</button>`).join('')}</div>` : '';
-  showCard(`<h3>Inbox</h3><div class="kseg"><button class="${inboxTab === 'needs' ? 'on' : ''}" data-itab="needs">Needs you${needN ? ` \u00b7 ${needN}` : ''}</button><button class="${inboxTab === 'all' ? 'on' : ''}" data-itab="all">Everything \u00b7 ${inbox.notes.length}</button></div>${chips}${list || `<span class="k">${empty}</span>`}`, -1,
+  showCard(`<h3>Inbox</h3><div class="kseg"><button class="${inboxTab === 'needs' ? 'on' : ''}" data-itab="needs">Needs you${needN ? ` \u00b7 ${needN}` : ''}</button><button class="${inboxTab === 'all' ? 'on' : ''}" data-itab="all">Everything \u00b7 ${inbox.notes.length}</button></div>${chips}${list || `<span class="k">${empty}</span>`}<p><button class="blow" data-opennews>Open the News</button> <span class="k">Routine events (built, trained, researched, places, fights) live there.</span></p>`, -1,
     `<div class="kpin"><button class="kghost" data-iauto="1">Auto-slow: ${autoSlow ? 'on' : 'off'}</button><button class="kprim" data-nall="1"${needN ? '' : ' disabled'}>Mark all done</button></div>`);
 }
 
@@ -1399,7 +1402,7 @@ const stateNames = (): string[] => g.header.states.map((_, i) => stateName(i));
 const hrs = (ticks: number): string => (ticks / 600).toFixed(1) + ' h';
 const NEWS_TXT = (n: { kind: number; a: number; b: number; x: number }, s: Snapshot): string => {
   const a = nationName(s, n.a), b = n.b === 0 ? 'you' : nationName(s, n.b);
-  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`, `${a} caught ${b} using decoys`, `${a} joined the war against ${b}`][n.kind] ?? '';
+  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`, `${a} caught ${b} using decoys`, `${a} joined the war against ${b}`, `${a} attacked ${b} without warning`][n.kind] ?? '';
 };
 /** Posture (design 6.4): the alert level and a parade, both ways to be seen as strong. */
 function postureHtml(s: Snapshot): string {
@@ -2359,13 +2362,19 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { di
 // ---------- the Hub (Phase 6.2): Nations, Intel, Money, Build, Market ----------
 let hubOpen = false, hubTab: HubTab = 'nations', hubNation = -1, hubPlace = -1, hubDepot = 0, hubHtmlLast = '', hubTouch = 0;
 const hubUi = hubUi0();
-const hubCtx = (): HubCtx => ({ unitName: (i) => unitLabel(snap as Snapshot, i), formName, s: snap as Snapshot, states: stateNames(), placeName, tier: placeTierOf, hour: 600, depot: hubDepot, ui: hubUi });
+const NEWS_KEY = 'frontline_news_seen';
+let newsSeen = 0; try { newsSeen = Number(localStorage.getItem(NEWS_KEY)) || 0; } catch { /* storage blocked */ }
+const hubCtx = (): HubCtx => ({ unitName: (i) => unitLabel(snap as Snapshot, i), formName, s: snap as Snapshot, states: stateNames(), placeName, tier: placeTierOf, hour: 600, depot: hubDepot, ui: hubUi, nodeXY: (n) => [g.nodeX[n] as number, g.nodeY[n] as number] });
 function renderHub(force = false): void {
   if (!snap) return;
   const el = $('hub');
   if (!force && performance.now() - hubTouch < 700) return;
   const scr = HUB_SCREENS.find((s) => s.id === hubScreenOf(hubTab)) as (typeof HUB_SCREENS)[number];
-  const tabs = scr.tabs.length < 2 ? '' : scr.tabs.map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === hubTab}" class="${k === hubTab ? 'on' : ''}">${hubTabName(k)}</button>`).join('');
+  // News: remember what you had not seen when the tab opened (so it can say "new"), then count everything as seen
+  if (snap.tick < newsSeen) newsSeen = 0; // a new game starts the clock over
+  if (hubTab === 'news') { if (hubUi.newsMark < 0) hubUi.newsMark = newsSeen; if (snap.tick > newsSeen) { newsSeen = snap.tick; try { localStorage.setItem(NEWS_KEY, String(newsSeen)); } catch { /* storage blocked: it counts as new again next visit */ } } } else hubUi.newsMark = -1;
+  const newsN = hubTab === 'news' ? 0 : unseen(newsRowsOf({ ...hubCtx(), ui: { ...hubUi, newsFilter: 0 } }), newsSeen);
+  const tabs = scr.tabs.length < 2 ? '' : scr.tabs.map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === hubTab}" class="${k === hubTab ? 'on' : ''}">${hubTabName(k)}${k === 'news' && newsN ? ` \u00b7 ${newsN}` : ''}</button>`).join('');
   const body = hubHtml(hubCtx(), hubTab, hubNation, hubPlace), html = `<div class="hh"><b>${scr.name}</b></div>${tabs ? `<div class="tabs" role="tablist">${tabs}</div>` : ''}<div class="hb">${body}</div>`;
   if (html === hubHtmlLast && !force) return;
   const old = el.querySelector('.hb'), top = old ? old.scrollTop : 0, open = [...el.querySelectorAll('details')].map((d) => d.open);
@@ -2443,6 +2452,7 @@ $('hub').addEventListener('click', (e) => {
   else if (kind === 'placev') { hubPlace = Number(a); renderHub(true); }
   else if (kind === 'struct') { send({ type: 'build', owner: 0, node: Number(a), structure: Number(b) }); again(); }
   else if (kind === 'card') { const n = Number(a); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; closeHub(); placeCard(n); dirty = true; }
+  else if (kind === 'nfilter') { hubUi.newsFilter = Number(a); renderHub(true); }
   else if (kind === 'look') { cam.cx = Number(a); cam.cy = Number(b); cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); closeHub(); dirty = true; }
   else if (kind === 'spytarget') { hubUi.spyTarget = Number(a); hubUi.spyNode = -1; renderHub(true); }
   else if (kind === 'spynode') { hubUi.spyNode = Number(a); renderHub(true); }
@@ -2510,7 +2520,7 @@ async function resumeSession(): Promise<void> {
 function onCaughtUp(m: Extract<FromWorker, { kind: 'caughtUp' }>): void {
   for (const a of m.items) { const x = a.node >= 0 ? (g.nodeX[a.node] as number) : undefined, y = a.node >= 0 ? (g.nodeY[a.node] as number) : undefined; inbox.add(m.seconds, a.kind === 'assault' ? 'assault' : a.kind === 'contact' ? 'contact' : a.kind === 'lost' ? 'capital' : 'info', alertText(a, placeName, awayNation), x, y); }
   renderInboxBadge();
-  showCard(briefingHtml(m, placeName, awayNation, resumedCapped), -1, '');
+  showCard(briefingHtml({ ...m, summary: awaySummary(m.feed, placeName) }, placeName, awayNation, resumedCapped), -1, '');
 }
 function onAlerts(m: Extract<FromWorker, { kind: 'alerts' }>): void {
   const due = dueTimes(Date.now(), m.from, m.items, (a) => alertText(a, placeName, awayNation));
@@ -2626,30 +2636,50 @@ let hintState: HintState = (() => { try { return { ...initialHints(), ...(JSON.p
 const clicked = new Set<string>();
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement | null; if (!t?.closest) return;
-  const r = t.closest<HTMLElement>('[data-r]'), tab = t.closest<HTMLElement>('[data-tab]'), id = t.closest<HTMLElement>('button[id]');
-  if (r?.dataset['r']) clicked.add('speed:' + r.dataset['r']); if (tab?.dataset['tab']) clicked.add('tab:' + tab.dataset['tab']); if (id) clicked.add(id.id);
+  const r = t.closest<HTMLElement>('[data-r]'), tab = t.closest<HTMLElement>('[data-tab]'), id = t.closest<HTMLElement>('button[id]'), scr = t.closest<HTMLElement>('[data-screen]');
+  if (r?.dataset['r']) clicked.add('speed:' + r.dataset['r']); if (tab?.dataset['tab']) clicked.add('tab:' + tab.dataset['tab']); if (id) clicked.add(id.id); if (scr?.dataset['screen']) clicked.add('screen:' + scr.dataset['screen']);
+  // every data-* attribute on the tapped control and its parents: the tutorial notices "d:struct", "d:h=tax" and so on
+  for (let el: HTMLElement | null = t, n = 0; el && n < 4; el = el.parentElement, n++) for (const k of Object.keys(el.dataset)) { if (k === 'hint' || k === 'hintswitch' || k === 'tut') continue; clicked.add('d:' + k); const v = el.dataset[k]; if (v && k === 'h') clicked.add('d:h=' + v); if (v && k === 'deal') clicked.add('d:deal=' + v.split(':')[0]); }
 }, true);
+const saveHints = (): void => safeSet(HINTS_KEY, JSON.stringify(hintState));
+const tutorialOn = (s: Snapshot): boolean => !!s.scn && (s.scn.hints === 2 || !!hintState.on) && !hintState.off;
 function hintTick(): void {
-  const s = snap, el = $('hint'); if (!s?.scn || s.scn.hints !== 2 || hintState.off) { el.hidden = true; return; }
-  const ctx = { s, clicked, homeName: stateName(s.scn.home), coachName: s.scn.coach >= 0 ? nationName(s, s.scn.coach) : 'A neighbour' };
+  const s = snap, el = $('hint'); if (!s || !tutorialOn(s)) { el.hidden = true; return; }
+  const ctx = { s, clicked, homeName: s.scn ? stateName(s.scn.home) : 'your state', coachName: s.scn && s.scn.coach >= 0 ? nationName(s, s.scn.coach) : 'A neighbour' };
   const next = advanceHints(hintState, ctx);
-  if (next !== hintState) { hintState = next; safeSet(HINTS_KEY, JSON.stringify(hintState)); }
+  if (next !== hintState) { hintState = next; saveHints(); }
   const h = GUIDED_HINTS[hintState.i];
   if (!h) { el.hidden = true; return; }
-  const html = `<b>${h.title}</b> <span class="k">${hintState.i + 1} of ${GUIDED_HINTS.length}</span><p>${h.body(ctx)}</p><div class="row">${h.done ? '' : `<button data-hint="next">${hintState.i === GUIDED_HINTS.length - 1 ? 'Done' : 'Next'}</button>`}<button data-hint="skip">Skip step</button><button data-hint="off">Hide hints</button></div>`;
-  if (el.dataset['h'] !== html) { el.dataset['h'] = html; el.innerHTML = html; }
+  const m = hintState.marks?.[h.id], last = hintState.i === GUIDED_HINTS.length - 1;
+  const html = `<b>${h.title}</b> <span class="k">${DAY_TITLES[h.day]?.split(':')[0] ?? ''} · step ${hintState.i + 1} of ${GUIDED_HINTS.length}</span><p>${h.body(ctx)}</p>`
+    + `<details class="more"><summary>Design and test</summary><p class="k"><b>Why:</b> ${h.intent}</p><p class="k"><b>Should happen:</b> ${h.expect}</p><div class="row"><button data-hint="ok" class="${m === 'ok' ? 'on' : ''}">✓ Works</button><button data-hint="bad" class="${m === 'bad' ? 'on' : ''}">✗ Problem</button></div></details>`
+    + `<div class="row">${h.done ? '' : `<button data-hint="next">${last ? 'Done' : 'Next'}</button>`}${h.id === 'week' ? '<button data-hint="day">Skip a day</button>' : ''}<button data-hint="skip">Skip step</button><button data-hint="steps">All steps</button><button data-hint="off">Hide</button></div>`;
+  if (el.dataset['h'] !== html) { el.dataset['h'] = html; const open = el.querySelector('details')?.open; el.innerHTML = html; if (open) { const d = el.querySelector('details'); if (d) d.open = true; } }
   el.hidden = false;
+}
+function tutorialSheet(): void {
+  const rows = tutorialRows(hintState); let day = 0, out = '';
+  for (const r of rows) { if (r.day !== day) { day = r.day; out += `<h4>${DAY_TITLES[day] ?? ''}</h4>`; } out += `<button class="blow${r.state === 'now' ? ' on' : ''}" data-tut="go:${r.id}">${r.state === 'done' ? '✓ ' : r.state === 'now' ? '▶ ' : ''}${r.title}${r.mark === 'ok' ? ' · works' : r.mark === 'bad' ? ' · problem' : ''}</button> `; }
+  showCard(`<h3>First-week tutorial</h3><span class="k">Seven days of steps that teach the game and double as a test script. Tap a step to jump to it.</span>${out}<div class="row"><button class="blow" data-tut="restart">Restart</button><button class="blow" data-tut="report">Copy test report</button><button class="blow" data-tut="${hintState.off ? 'show' : 'hide'}">${hintState.off ? 'Show' : 'Hide'} the tutorial card</button></div>`);
 }
 $('hint').addEventListener('click', (e) => {
   const k = (e.target as HTMLElement).closest<HTMLElement>('[data-hint]')?.dataset['hint']; if (!k) return;
-  if (k === 'off') hintState = { ...hintState, off: true }; else hintState = { ...hintState, i: hintState.i + 1 };
-  safeSet(HINTS_KEY, JSON.stringify(hintState)); hintTick();
+  const cur = GUIDED_HINTS[hintState.i];
+  if (k === 'off') hintState = { ...hintState, off: true };
+  else if (k === 'steps') { tutorialSheet(); return; }
+  else if (k === 'day') { for (const t of skipChunks(14400)) post({ kind: 'advance', ticks: t }); toast('Skipped ahead one game day.'); return; }
+  else if ((k === 'ok' || k === 'bad') && cur) { const marks = { ...(hintState.marks ?? {}) }; if (marks[cur.id] === k) delete marks[cur.id]; else marks[cur.id] = k as Mark; hintState = { ...hintState, marks }; saveHints(); const el = $('hint'), open = el.querySelector('details')?.open; el.dataset['h'] = ''; hintTick(); if (open) { const d = el.querySelector('details'); if (d) d.open = true; } return; }
+  else hintState = { ...hintState, i: hintState.i + 1 };
+  saveHints(); hintTick();
 });
 $('howto').addEventListener('click', () => {
-  const guided = snap?.scn?.hints === 2;
-  showCard(`<h3>How to play</h3>${HELP_TOPICS.map(([q, a]) => `<details class="more"><summary>${q}</summary><p class="k">${a}</p></details>`).join('')}${guided ? `<button class="blow" data-hintswitch="1">${hintState.off ? 'Show' : 'Hide'} the step-by-step hints</button>` : ''}`);
+  showCard(`<h3>How to play</h3>${HELP_TOPICS.map(([q, a]) => `<details class="more"><summary>${q}</summary><p class="k">${a}</p></details>`).join('')}${snap?.scn ? `<button class="blow" data-tut="open">${tutorialOn(snap) ? 'First-week tutorial: all steps' : hintState.off ? 'Show the first-week tutorial' : 'Play the first-week tutorial'}</button>` : ''}`);
 });
 $('card').addEventListener('click', (e) => {
-  if (!(e.target as HTMLElement).closest('[data-hintswitch]')) return;
-  hintState = { ...hintState, off: !hintState.off }; safeSet(HINTS_KEY, JSON.stringify(hintState)); hintTick(); $('card').hidden = true;
+  const k = (e.target as HTMLElement).closest<HTMLElement>('[data-tut]')?.dataset['tut']; if (!k) return;
+  if (k === 'open') { if (!tutorialOn(snap as Snapshot)) hintState = { ...hintState, on: true, off: false }; saveHints(); hintTick(); tutorialSheet(); return; }
+  if (k === 'restart') { hintState = { i: 0, off: false, on: true, marks: {} }; clicked.clear(); saveHints(); $('hint').dataset['h'] = ''; hintTick(); toast('Tutorial restarted.'); $('card').hidden = true; return; }
+  if (k === 'show' || k === 'hide') { hintState = { ...hintState, off: k === 'hide', on: true }; saveHints(); hintTick(); $('card').hidden = true; return; }
+  if (k === 'report') { const text = tutorialReport(hintState); if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Test report copied.'), () => toast('Could not copy.')); else toast('Could not copy.'); return; }
+  if (k.startsWith('go:')) { const i = GUIDED_HINTS.findIndex((x) => x.id === k.slice(3)); if (i >= 0) { hintState = { ...hintState, i, off: false, on: true }; saveHints(); $('hint').dataset['h'] = ''; hintTick(); $('card').hidden = true; } }
 });
