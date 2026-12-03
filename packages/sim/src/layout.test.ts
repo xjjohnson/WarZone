@@ -40,7 +40,7 @@ describe('4B.1 compound layout', () => {
     const taken = p.lay![0]!; expect(buildWhy(w, 0, 0, TOWER, taken.x, taken.y)).toMatch(/does not fit/);
     expect(buildWhy(w, 0, 0, TOWER, 0, 10)).toBeNull();
     enqueue(w, { type: 'build', owner: 0, node: 0, structure: TOWER, x: 0, y: 10 }); step(w);
-    expect(buildWhy(w, 0, 0, TOWER, 0, 10)).toMatch(/one at a time/);
+    expect(buildWhy(w, 0, 0, TOWER, 0, 10)).toMatch(/does not fit/);
     run(w, buildHours(TOWER, 1) * HOUR + 40);
     expect(lvl(w, 0, TOWER)).toBe(1);
     expect(p.lay!.some((i) => i.s === TOWER && i.x === 0 && i.y === 10)).toBe(true);

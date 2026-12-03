@@ -1,6 +1,6 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
-import { isGround, tidyPlan, ECH_NAMES, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, ROE_NAMES, ROE_TIPS, PRIO_NAMES, PRIO_TIPS, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
+import { BUILD_QUEUE_MAX, isGround, tidyPlan, ECH_NAMES, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, ROE_NAMES, ROE_TIPS, PRIO_NAMES, PRIO_TIPS, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
 
 export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org' | 'policy';
 export const HUB_TABS: [HubTab, string][] = [['nations', 'Neighbours'], ['story', 'Story'], ['forces', 'Roster'], ['org', 'Organise'], ['policy', 'Policy'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['intel', 'Contacts'], ['spies', 'Spies']];
@@ -182,14 +182,14 @@ export function placeView(c: HubCtx, node: number): string {
   if (!p) return `<button class="back" data-h="back">‹ Build</button>` + empty('You no longer hold this place.');
   const tier = c.tier(node), rows = hosts(tier).map((k) => {
     const st = STRUCTURES[k]; if (!st || st.soon) return '';
-    const lv = p.levels[k] ?? 0, max = maxLevel(tier, k), cost = buildCost(k, lv + 1), full = lv >= max, poor = cost > s.funds, busy = !!p.building;
-    const off = full || poor || busy, note = full ? 'At its top level here' : busy ? 'Another build is under way' : poor ? `Needs ${money(cost)}` : `${money(cost)} · ${Math.round(buildHours(k, lv + 1))} h`;
-    return `<div class="lrow"><b>${esc(st.name)} · level ${lv}/${max}</b><span>${esc(st.why)}</span><div class="row"><button class="btn sm" data-h="struct:${node}:${k}" ${off ? 'disabled' : ''}>${lv ? 'Upgrade' : 'Build'}</button><span class="muted">${note}</span></div></div>`;
+    const lv = p.levels[k] ?? 0, max = maxLevel(tier, k), pl = lv + (p.building?.[0] === k ? 1 : 0) + p.waiting.filter((j) => j[0] === k).length, cost = buildCost(k, pl + 1), full = pl >= max, poor = cost > s.funds, busy = (p.building ? 1 : 0) + p.waiting.length >= BUILD_QUEUE_MAX;
+    const off = full || poor || busy, note = full ? 'At its top level here' : busy ? 'The build queue is full' : poor ? `Needs ${money(cost)}` : `${money(cost)} · ${buildHours(k, pl + 1).toFixed(1)} h`;
+    return `<div class="lrow"><b>${esc(st.name)} · level ${lv}/${max}</b><span>${esc(st.why)}</span><div class="row"><button class="btn sm" data-h="struct:${node}:${k}" ${off ? 'disabled' : ''}>${pl ? 'Upgrade' : 'Build'}</button><span class="muted">${note}</span></div></div>`;
   }).join('');
   return `<button class="back" data-h="back">‹ Build</button><h3>${esc(c.placeName(node))}</h3><p class="muted">Garrison ${Math.round(p.gar)}/${Math.round(p.garMax)} · integrity ${Math.round(p.integrity)} % · treasury ${money(s.funds)}</p>`
-    + (p.building ? `<div class="alert">Building ${esc(STRUCTURES[p.building[0]]?.name ?? 'structure')}, about ${Math.max(1, Math.ceil(p.building[1]))} h left.</div>` : '')
+    + (p.building ? `<div class="alert">Building ${esc(STRUCTURES[p.building[0]]?.name ?? 'structure')}, about ${Math.max(1, Math.ceil(p.building[1]))} h left${p.waiting.length ? `; ${p.waiting.length} more waiting in the queue` : ''}.</div>` : '')
     + `<div class="list">${rows || empty('Nothing can be built here.')}</div><div class="row"><button class="btn ghost" data-h="card:${node}">Train units / map card</button></div>`
-    + why('Building', 'One structure at a time per place. Cost and time rise with each level, work pauses under siege or when the treasury is empty, and units need a structure of the right level before you can train them.');
+    + why('Building', 'A place builds one structure at a time from a queue of up to 5 jobs; units train on separate lines at the same time. The first level is cheap and quick, and cost and time rise with each level after it, work pauses under siege or when the treasury is empty, and units need a structure of the right level before you can train them.');
 }
 export function buildTab(c: HubCtx): string {
   const s = c.s;

@@ -29,11 +29,11 @@ describe('4B.0 structure catalogue and compounds', () => {
     expect([0, 1, 2].map((n) => w.places.get(n)!.cmp)).toEqual([1, 1, 1]);
     expect(w.places.get(3)!.cmp).toBeUndefined(); // the mid city has none until bought
   });
-  it('a nation starts with about five compounds, partly built, and adds more by promotion with no cap', () => {
+  it('a nation starts with about five compounds, empty, and adds more by promotion with no cap', () => {
     const w = world(START_COMPOUNDS + 4); compoundTick(w); compoundTick(w);
     expect(compoundsOf(w, 0)).toBe(START_COMPOUNDS);
     expect(w.places.get(0)!.cmp).toBe(1); // the capital always has one
-    expect(w.places.get(0)!.b![8]).toBe(1); expect(w.places.get(0)!.b![9]).toBe(1); // a command post and a tower stand from the start
+    expect((w.places.get(0)!.b ?? []).every((v) => v === 0)).toBe(true); // compounds start empty (2026-12-03)
     const n = [...w.places.keys()].find((k) => !w.places.get(k)!.cmp)!; expect(promoteWhy(w, 0, n)).toBeNull();
     enqueue(w, { type: 'promote', owner: 0, node: n }); step(w);
     expect(compoundsOf(w, 0)).toBe(START_COMPOUNDS + 1); expect(w.funds.get(0)).toBeCloseTo(5000 - 60, 0);
@@ -93,9 +93,9 @@ describe('4B.0 structure catalogue and compounds', () => {
     for (let k = 0; k <= n; k++) enqueue(w, { type: 'claim', owner: 0, node: k });
     step(w); compoundTick(w);
     expect(compoundsOf(w, 0, 1)).toBe(1); expect(compoundsOf(w, 0, 2)).toBe(START_BASES);
-    expect(sizeOf(w.places.get(1)!)).toBe(14); // 12 plus the starting command post
+    expect(sizeOf(w.places.get(1)!)).toBe(12); // the bare grid
     expect(w.places.get(START_BASES)!.cmp).toBe(2); expect(w.places.get(START_BASES + 1)!.cmp).toBeUndefined();
-    expect(w.places.get(1)!.b![0]).toBe(1); // a starting base has barracks and a motor pool already
+    expect((w.places.get(1)!.b ?? [])[0] ?? 0).toBe(0); // a starting base is empty too
   });
   it('snapshot shows compound and capital marks, and saves keep them', () => {
     const w = world(3); compoundTick(w); step(w);

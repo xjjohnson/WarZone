@@ -7,7 +7,7 @@ const snap = {
   capability: [1, 20, 60, 3], intent: [{ nation: 1, meter: 42, step: 2, reasons: [0, 1], ultimatum: 1, demand: 25, left: 3000 }], deterred: [{ tick: 3000, nation: 2, blocker: 0, step: 1 }],
   news: [{ tick: 5000, kind: 1, a: 1, b: 0, x: 0 }], treaties: [[1, 1, 100]], proposals: [[1, 2, 1200]], answers: [], opinions: [[1, 12, 0, 8, 1, 4]], influence: [[1, 30, 0, 12]], parade: [], alert: 0,
   ledger: { tax: 30, units: 12, modules: 2, net: 16, days: Infinity, byReadiness: [0, 5, 0, 0], upkeepByReadiness: [0, 12, 0, 0] },
-  research: { done: [], cur: -1, got: 0, rate: 4 }, missions: [{ kind: 0, have: 1, need: 2, reward: 30 }], industry: [{ node: 3, gar: 5, garMax: 8, integrity: 90, cmp: 1, cap: 1, levels: new Array(22).fill(0).map((_, i) => (i === 0 ? 2 : 0)), size: 0, lay: [], site: null, building: null, queues: [[0, [[1, 5]]]] }],
+  research: { done: [], cur: -1, got: 0, rate: 4 }, missions: [{ kind: 0, have: 1, need: 2, reward: 30 }], industry: [{ node: 3, gar: 5, garMax: 8, integrity: 90, cmp: 1, cap: 1, levels: new Array(22).fill(0).map((_, i) => (i === 0 ? 2 : 0)), size: 0, lay: [], site: null, building: null, waiting: [], queues: [[0, [[1, 5]]]] }],
   spies: { agents: [{ id: 1, target: 1, node: 3, mode: 1, cover: 54 }], counter: [[0, 48], [1, 62]], incidents: [{ tick: 4000, owner: 0, target: 1, mode: 2 }] },
   places: [3, 1, 100, 0, 50, 50, 5, 1, 100, 0, 50, 50], count: 1, divs: [], unitDiv: [-1], policy: [], setMask: [0], id: [0], carrier: [-1], node: [3], owner: [0], kind: [1], pos: [10, 20], str: [80], forms: [],
   contacts: [{ unit: 9, x: 1000, y: 2000, t: 5900, level: 1, cat: -1, kind: -1, owner: -1 }, { unit: 10, x: 5, y: 6, t: 1000, level: 3, cat: 1, kind: 1, owner: 1 }],

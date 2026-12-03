@@ -30,18 +30,42 @@ describe('structures and production', () => {
     run(w, 3 * HOUR * 24);
     expect(w.places.get(0)!.q).toBeUndefined();
   });
-  it('a structure takes its cost and its hours, one at a time per place', () => {
+  it('a structure takes its cost and its hours, queue per place', () => {
     const w = world(); step(w);
     expect(buildWhy(w, 0, 0, BARRACKS)).toBeNull();
     enqueue(w, { type: 'build', owner: 0, node: 0, structure: BARRACKS }); step(w);
     expect(w.funds.get(0)).toBeCloseTo(1000 - buildCost(BARRACKS, 1), 0);
-    expect(buildWhy(w, 0, 0, MOTOR)).toMatch(/one at a time/);
+    expect(buildWhy(w, 0, 0, MOTOR)).toBeNull(); // a second job may wait in the build queue
     run(w, buildHours(BARRACKS, 1) * HOUR - 20);
     expect(levelOf(w.places.get(0), BARRACKS)).toBe(0);
     run(w, 40);
     expect(levelOf(w.places.get(0), BARRACKS)).toBe(1);
-    // level 2 costs twice and takes 1.6 times as long; a mid city stops at 2
-    expect(buildCost(BARRACKS, 2)).toBe(2 * buildCost(BARRACKS, 1)); expect(buildHours(BARRACKS, 2)).toBeCloseTo(1.6 * buildHours(BARRACKS, 1), 5);
+    // level 1 is cheap and quick (40 % of the price, a quarter of the time); level 2 costs 1.4 times the base and takes 1.6 times as long
+    expect(buildCost(BARRACKS, 1)).toBeCloseTo(12, 5); expect(buildHours(BARRACKS, 1)).toBeCloseTo(1.5, 5);
+    expect(buildCost(BARRACKS, 2)).toBeCloseTo(42, 5); expect(buildHours(BARRACKS, 2)).toBeCloseTo(9.6, 5);
+  });
+  it('the build queue and the unit lines run side by side; queued builds start in order and cancel from the end', () => {
+    const w = world(); step(w);
+    enqueue(w, { type: 'build', owner: 0, node: 0, structure: BARRACKS }); enqueue(w, { type: 'build', owner: 0, node: 0, structure: MOTOR }); enqueue(w, { type: 'build', owner: 0, node: 0, structure: BARRACKS }); step(w);
+    const p = w.places.get(0)!;
+    expect(p.bq?.s).toBe(BARRACKS); expect(p.bqn?.map((j) => j.s)).toEqual([MOTOR, BARRACKS]);
+    expect(w.funds.get(0)).toBeCloseTo(1000 - buildCost(BARRACKS, 1) - buildCost(MOTOR, 1) - buildCost(BARRACKS, 2), 0);
+    enqueue(w, { type: 'cancelBuild', owner: 0, node: 0, index: 0 }); step(w); expect(p.bq?.s).toBe(BARRACKS); expect(p.bqn?.length).toBe(2); // a later barracks level depends on it: refused
+    const before = w.funds.get(0)!; enqueue(w, { type: 'cancelBuild', owner: 0, node: 0, index: 1 }); step(w);
+    expect(p.bqn?.map((j) => j.s)).toEqual([BARRACKS]); expect(w.funds.get(0)! - before).toBeCloseTo(buildCost(MOTOR, 1) / 2, 0);
+    run(w, buildHours(BARRACKS, 1) * HOUR + 40); expect(levelOf(p, BARRACKS)).toBe(1); expect(p.bq?.s).toBe(BARRACKS); expect(p.bq?.left).toBeGreaterThan(buildHours(BARRACKS, 2) * HOUR - 100); // level 2 follows at once
+    const w2 = fromSave(decodeSave(encodeSave(toSave(w, 't'))) as never); // the waiting list survives a save
+    expect(w2.places.get(0)!.bqn).toEqual(p.bqn); expect(hashWorld(w2)).toBe(hashWorld(w));
+    // a unit line runs while a build is under way
+    enqueue(w, { type: 'train', owner: 0, node: 0, kind: FOOT }); step(w);
+    expect(p.bq).toBeDefined(); expect(p.q?.[BARRACKS]?.length).toBe(1);
+  });
+  it('a computer nation that starts with empty places builds a barracks from the queue and trains from it', () => {
+    const w = world(0); enqueue(w, { type: 'nation', nation: 1, archetype: 2 });
+    for (const n of [0, 1, 2]) { const p = w.places.get(n)!; p.owner = 1; p.first = 1; delete p.b; }
+    w.funds.set(1, 400); run(w, HOUR * 24 * 3);
+    const p1 = w.places.get(1)!; expect(levelOf(p1, BARRACKS)).toBeGreaterThan(0);
+    expect(w.owner.subarray(0, w.count).some((o) => o === 1)).toBe(true); // it trained something
   });
   it('units need the right structure and level, and come out after their hours', () => {
     const w = world(); step(w);
@@ -65,9 +89,9 @@ describe('structures and production', () => {
     expect(w.count).toBe(n + 1); // the barracks job is done, the motor pool one is still going
     run(w, unitTicks(w.places.get(0)!, ARMOUR)); expect(w.count).toBe(n + 2);
   });
-  it('taking a state gives its core city a basic set; finance centres raise taxes', () => {
+  it('taking a state gives its core city nothing built; finance centres raise taxes', () => {
     const w = world(); w.places.clear(); (w.nav as { nodeState?: Uint8Array }).nodeState = new Uint8Array(4); enqueue(w, { type: 'hold', owner: 0, state: 0, held: true }); step(w);
-    const p = w.places.get(1)!; expect(p.b).toEqual([1, 1, 0, 0, 0, 1, 1, 0, 1, 1]);
+    const p = w.places.get(1)!; expect((p.b ?? []).every((v) => v === 0)).toBe(true); p.b = [0, 0, 0, 0, 0, 1, 1];
     const before = placeTax(w, 1); p.b![FINANCE] = 2;
     expect(placeTax(w, 1) / before).toBeCloseTo(1.4 / 1.2, 3);
   });

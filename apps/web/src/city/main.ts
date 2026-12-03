@@ -12,7 +12,7 @@ function practice(): World {
   const adj = buildAdjacency(g), w = createWorld(1);
   attachNav(w, Object.assign(g, { adj, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl) }));
   enqueue(w, { type: 'claim', owner: 0, node: 0 }); enqueue(w, { type: 'claim', owner: 0, node: 1 }); enqueue(w, { type: 'funds', owner: 0, value: 3000 }); step(w);
-  w.places.get(0)!.b = [1, 1, 0, 0, 0, 1, 1]; w.places.get(1)!.b = [1, 0, 0, 0, 0, 0, 0]; compoundTick(w); step(w);
+  compoundTick(w); step(w); // compounds start empty: build from the dock
   return w;
 }
 const w = practice();
@@ -31,6 +31,8 @@ const host: CityHost = {
   dark: matchMedia('(prefers-color-scheme: dark)').matches,
 };
 function sync(): void { snap = snapshot(w, 0); view?.update(); }
+/** For headless checks: send a command to the practice world as the player. */
+(window as unknown as { __cmd: (c: Parameters<CityHost["cmd"]>[0]) => void }).__cmd = (c) => host.cmd(c);
 async function enter(): Promise<void> {
   again.hidden = true; view = new CityView(host);
   const mk = (t: string, f: () => void): void => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; view!.devBar.append(b); };

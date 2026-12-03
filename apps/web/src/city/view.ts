@@ -1,5 +1,5 @@
 import './city.css';
-import { STRUCTURES, NEEDS, KINDS, QUEUE_MAX, MOVE_COST, hosts, maxLevel, buildCost, buildHours, unitCost, buildWhyView, trainWhyView, trainHoursView, fitsView, type Industry, type Command, type AssaultView, POSTS, PHASES, RESERVE_COST, RESERVE_POINTS } from '@frontline/sim';
+import { STRUCTURES, NEEDS, KINDS, QUEUE_MAX, BUILD_QUEUE_MAX, MOVE_COST, hosts, maxLevel, buildCost, buildHours, unitCost, buildWhyView, trainWhyView, trainHoursView, fitsView, type Industry, type Command, type AssaultView, POSTS, PHASES, RESERVE_COST, RESERVE_POINTS } from '@frontline/sim';
 import { Art, footOf } from './art.js';
 import { CityScene, type CompoundView } from './scene.js';
 
@@ -104,6 +104,17 @@ export class CityView {
   private ind(): Industry | undefined { return this.host.state().industry.find((x) => x.node === this.node); }
   private why(i: Industry, s: number, x?: number, y?: number): string | null { const st = this.host.state(); return buildWhyView(i, this.host.tier(this.node), st.funds, st.occupied(this.node), s, x, y); }
   private say(t: string): void { this.hintEl.textContent = t; this.hintEl.classList.add('on'); clearTimeout(this.hintTimer); this.hintTimer = window.setTimeout(() => this.hintEl.classList.remove('on'), 3800); }
+  /** Levels (or instances) of a structure counting the jobs already in the build queue. */
+  private plan(i: Industry, s: number): number { return (i.levels[s] ?? 0) + (i.building?.[0] === s ? 1 : 0) + i.waiting.filter((j) => j[0] === s).length; }
+  /** The build queue as jobs in order: the one under way (hours left), then the waiting ones (full time). */
+  private jobs(i: Industry): { s: number; lvl: number; hrs: number; active: boolean }[] {
+    const out: { s: number; lvl: number; hrs: number; active: boolean }[] = [], seen: Record<number, number> = {};
+    const add = (s: number, hrs: number, active: boolean): void => { seen[s] = (seen[s] ?? i.levels[s] ?? 0) + 1; out.push({ s, lvl: seen[s] as number, hrs, active }); };
+    if (i.building) add(i.building[0], i.building[1], true);
+    for (const [s] of i.waiting) add(s, 0, false);
+    for (const j of out) if (!j.active) j.hrs = buildHours(j.s, j.lvl);
+    return out;
+  }
   private selIndex(i: Industry): number { if (!this.sel) return -1; let seen = 0; for (let k = 0; k < i.lay.length; k++) if (i.lay[k]![0] === this.sel.s) { if (seen === this.sel.n) return k; seen++; } return -1; }
 
   /** Call after every snapshot (and after your own commands). */
@@ -127,7 +138,7 @@ export class CityView {
     const bank = i.lay.reduce((t, l) => t + (l[4] || 0), 0), units = this.host.unitsAt(this.node), q = i.queues.reduce((t, x) => t + x[1].length, 0);
     const as = st.assaults?.find((a) => a.node === this.node);
     if (as) { this.alarm.hidden = false; this.alarm.innerHTML = `<b>Base under assault</b> · ${PHASES[as.phase] ?? ''} · ${hm(as.hours)} to the phase end<small>Attack ${as.att} against ${as.def} at the ${POSTS[as.front]?.toLowerCase()}. Garrison ${as.gar} of ${as.garMax}.</small>`; } else this.alarm.hidden = true;
-    const dock = (as ? `<button data-d="defend" class="warn${this.sheet?.kind === 'defend' ? ' on' : ''}">Defend<small>emergency orders</small></button>` : '') + `<button data-d="build"${this.sheet?.kind === 'build' ? ' class="on"' : ''}>Build<small>${i.building ? hm(i.building[1]) + ' left' : 'structures'}</small></button>`
+    const dock = (as ? `<button data-d="defend" class="warn${this.sheet?.kind === 'defend' ? ' on' : ''}">Defend<small>emergency orders</small></button>` : '') + `<button data-d="build"${this.sheet?.kind === 'build' ? ' class="on"' : ''}>Build<small>${i.building ? `${1 + i.waiting.length} queued · ${hm(i.building[1])}` : 'structures'}</small></button>`
       + `<button data-d="train"${this.sheet?.kind === 'train' ? ' class="on"' : ''}>Units<small>${q ? q + ' in queue' : 'train'}</small></button>`
       + (bank >= 1 ? `<button data-d="collect">Collect<small>$${Math.floor(bank)}M</small></button>` : '')
       + `<button data-d="deploy" class="go">Deploy<small>${units ? units + ' at the gate' : 'to the map'}</small></button>`;
@@ -186,12 +197,14 @@ export class CityView {
     } else if (sh.kind === 'build') {
       title = 'Build';
       const cards = hosts(tier).filter((s) => !defOf(s).national || i.cap).map((s) => {
-        const d = defOf(s), lvl = i.levels[s] ?? 0, cap = maxLevel(tier, s), next = lvl + 1, why = this.why(i, s);
+        const d = defOf(s), lvl = this.plan(i, s), cap = maxLevel(tier, s), next = lvl + 1, why = this.why(i, s);
         const room = why && /does not fit|no room/i.test(why); // a full compound still lists the structure but says why
         const sub = lvl >= cap ? 'At its limit' : `$${buildCost(s, next)}M · ${hm(buildHours(s, next))}`;
-        return `<button class="cv-card${why ? ' off' : ''}" data-b="${s}"><b>${d.name}</b><small>${d.multi ? `${lvl} of ${cap} built` : `Level ${lvl} of ${cap}`}${d.soon ? ' · effect later' : ''}</small><small>${sub}</small>${why && !room && lvl < cap && !i.building ? `<small class="why">${why}</small>` : ''}${room ? `<small class="why">${why}</small>` : ''}</button>`;
+        return `<button class="cv-card${why ? ' off' : ''}" data-b="${s}"><b>${d.name}</b><small>${d.multi ? `${lvl} of ${cap} built` : `Level ${lvl} of ${cap}`}${d.soon ? ' · effect later' : ''}</small><small>${sub}</small>${why && !room && lvl < cap ?`<small class="why">${why}</small>` : ''}${room ? `<small class="why">${why}</small>` : ''}</button>`;
       }).join('');
-      html = `<div class="cv-grid">${cards}</div><p class="cv-note">Tap a structure to place it on the grid, or to raise a level. Money is paid now; work pauses while troops are taking the place or your bills are unpaid. One build at a time.${i.building ? ` Now building: ${defOf(i.building[0]).name}, ${hm(i.building[1])} left.` : ''}</p>`;
+      const jobs = this.jobs(i), last = (n: number): boolean => !jobs.slice(n + 1).some((j) => j.s === (jobs[n] as { s: number }).s);
+      const qHtml = jobs.length ? `<h4>Build queue (${jobs.length} of ${BUILD_QUEUE_MAX})</h4>` + jobs.map((j, n) => `<div class="cv-row"><div><b>${defOf(j.s).name}${defOf(j.s).multi ? '' : ' ' + j.lvl}</b><small>${j.active ? `Under way, ${hm(j.hrs)} left` : `Waiting, ${hm(j.hrs)} once it starts`}</small>${j.active ? `<div class="cv-bar"><i style="width:${Math.max(4, Math.min(100, 100 - (j.hrs / Math.max(0.1, buildHours(j.s, j.lvl))) * 100))}%"></i></div>` : ''}</div><button data-cb="${n}"${last(n) ? '' : ' disabled'}>Cancel</button></div>`).join('') : '';
+      html = `${qHtml}<h4>Structures</h4><div class="cv-grid">${cards}</div><p class="cv-note">Tap a structure to place it on the grid, or to raise a level. The first level of a structure is cheap and quick; upgrades cost more and take longer. Money is paid when you queue a job (cancel gives half back). Builds run one after another in this queue; the unit lines under Units run at the same time. Work pauses while troops are taking the place or your bills are unpaid.</p>`;
     } else if (sh.kind === 'train') {
       title = sh.s >= 0 ? `Train at ${defOf(sh.s).name.toLowerCase()}` : 'Train units';
       const rows: string[] = [];
@@ -204,13 +217,13 @@ export class CityView {
       html = (rows.length ? rows.join('') : '<p class="cv-note">Nothing can be trained here yet: build a barracks, motor pool or another producing structure first.</p>')
         + (q.length ? `<h4>In production (cancel gives half back)</h4>${q.join('')}` : '') + `<p class="cv-note">Each producing structure has its own line of up to ${QUEUE_MAX}. Finished units appear at the gate; Deploy sends them out.</p>`;
     } else {
-      const d = defOf(sh.s), lvl = i.levels[sh.s] ?? 0, cap = maxLevel(tier, sh.s); title = d.name;
+      const d = defOf(sh.s), lvl = i.levels[sh.s] ?? 0, pl = this.plan(i, sh.s), cap = maxLevel(tier, sh.s); title = d.name;
       let seen = 0, it: Industry['lay'][number] | undefined; for (const l of i.lay) if (l[0] === sh.s) { if (seen === sh.n) { it = l; break; } seen++; }
       const kv = (a: string, b: string): string => `<div class="cv-kv"><span>${a}</span><span>${b}</span></div>`;
-      const up = d.multi ? null : this.why(i, sh.s), canUp = !d.multi && lvl < cap;
+      const up = d.multi ? null : this.why(i, sh.s), canUp = !d.multi && pl < cap;
       html = kv(d.multi ? 'Built' : 'Level', `${d.multi ? lvl : lvl} of ${cap}`) + (it ? kv('Health', `${it[3]} %`) : '') + (it && it[4] ? kv('Stored', `$${it[4]}M`) : '') + kv('Footprint', footOf(sh.s).join('×') + ' tiles')
         + `<p class="cv-note">${d.why}${d.soon ? ' Its main effect arrives in a later update; it is built and counted already.' : ''} ${NEXT_TO[sh.s] ?? ''}</p><div class="cv-acts">`
-        + (canUp ? `<button class="cv-act" data-u="${sh.s}"${up ? ' disabled' : ''}>Upgrade to ${lvl + 1}: $${buildCost(sh.s, lvl + 1)}M, ${hm(buildHours(sh.s, lvl + 1))}</button>` : '')
+        + (canUp ? `<button class="cv-act" data-u="${sh.s}"${up ? ' disabled' : ''}>Upgrade to ${pl + 1}: $${buildCost(sh.s, pl + 1)}M, ${hm(buildHours(sh.s, pl + 1))}</button>` : '')
         + (d.produces ? `<button class="cv-act" data-go="train:${sh.s}">Train units</button>` : '')
         + `<button class="cv-act" data-mv="${sh.s}:${sh.n}">Move ($${MOVE_COST}M)</button>`
         + `<button class="cv-act warn" data-dm="${sh.s}:${sh.n}">${this.armed === `dm:${sh.s}:${sh.n}` ? 'Tap again to demolish' : 'Demolish (half back)'}</button></div>`
@@ -226,6 +239,8 @@ export class CityView {
     if (sqc) { this.host.cmd({ type: 'squad', owner: 0, node: this.node, squad: Number(sqc.dataset['sqc']), to: 0, counter: true }); this.say('The squad charges: it pays men for a stronger stand.'); this.lastSheet = ''; return; }
     const dp = t.closest<HTMLElement>('[data-dp]'), dpre = t.closest<HTMLElement>('[data-dpre]'), dres = t.closest<HTMLElement>('[data-dres]');
     if (dp || dpre || dres) { this.defendClick(dp, dpre, dres); return; }
+    const cb = t.closest<HTMLElement>('[data-cb]');
+    if (cb) { this.host.cmd({ type: 'cancelBuild', owner: 0, node: this.node, index: Number(cb.dataset['cb']) }); this.lastSheet = ''; this.say('Cancelled: half the price is back.'); return; }
     const b = t.closest<HTMLElement>('[data-b]'), tr = t.closest<HTMLElement>('[data-t]'), c = t.closest<HTMLElement>('[data-c]'), u = t.closest<HTMLElement>('[data-u]'), go = t.closest<HTMLElement>('[data-go]'), mv = t.closest<HTMLElement>('[data-mv]'), dm = t.closest<HTMLElement>('[data-dm]');
     if (b) this.pickStructure(Number(b.dataset['b']));
     else if (tr) { this.host.cmd({ type: 'train', owner: 0, node: this.node, kind: Number(tr.dataset['t']) }); this.lastSheet = ''; this.say(`${KINDS[Number(tr.dataset['t'])]?.name} queued.`); }
@@ -241,7 +256,7 @@ export class CityView {
   }
   /** A structure was picked from the catalogue: raise a level at once, or drop a ghost on the grid to place a new one. */
   private pickStructure(s: number): void {
-    const i = this.ind(); if (!i) return; const d = defOf(s), lvl = i.levels[s] ?? 0, why = this.why(i, s);
+    const i = this.ind(); if (!i) return; const d = defOf(s), lvl = this.plan(i, s), why = this.why(i, s);
     if (why) { this.say(why); return; }
     if (!d.multi && lvl > 0) { this.host.cmd({ type: 'build', owner: 0, node: this.node, structure: s }); this.say(`${d.name}: level ${lvl + 1} started.`); this.closeSheet(); return; }
     this.sheet = null; this.lastSheet = ''; this.sheetEl.classList.remove('on'); this.scene.beginGhost(s); this.say(`Drag the ${d.name.toLowerCase()} onto the grid, then press the tick.`); this.refresh();
@@ -253,8 +268,9 @@ export class CityView {
 
   // ---------- radial menu ----------
   private radActions(i: Industry): { id: string; label: string; sub?: string; off?: boolean }[] {
-    if (!this.sel) return []; const s = this.sel.s, d = defOf(s), lvl = i.levels[s] ?? 0, cap = maxLevel(this.host.tier(this.node), s), acts: { id: string; label: string; sub?: string; off?: boolean }[] = [{ id: 'info', label: 'Info' }];
-    if (!d.multi && lvl < cap) acts.push({ id: 'up', label: 'Upgrade', sub: `$${buildCost(s, lvl + 1)}M`, off: !!this.why(i, s) });
+    if (!this.sel) return []; const s = this.sel.s, d = defOf(s), cap = maxLevel(this.host.tier(this.node), s), acts: { id: string; label: string; sub?: string; off?: boolean }[] = [{ id: 'info', label: 'Info' }];
+    const pl = this.plan(i, s);
+    if (!d.multi && pl < cap) acts.push({ id: 'up', label: 'Upgrade', sub: `$${buildCost(s, pl + 1)}M`, off: !!this.why(i, s) });
     const l = i.lay[this.selIndex(i)];
     if (l && l[4] >= 1) acts.push({ id: 'collect', label: 'Collect', sub: `$${Math.floor(l[4])}M` });
     else if (d.produces) acts.push({ id: 'train', label: 'Train' });
