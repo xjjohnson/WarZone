@@ -2,6 +2,7 @@
 // research labs. A finished tech unlocks units or gives a percentage bonus. Tier 1 is the starting kit and needs no research.
 import { placeTier, CORE } from './places.js';
 import type { World } from './world.js';
+import { postFeed, F_RESEARCHED } from './feed.js';
 
 const HOUR = 600;
 export const BRANCHES = ['Ground', 'Air', 'Sea', 'Missiles and air defence', 'Intelligence and economy'] as const;
@@ -103,6 +104,6 @@ export function researchTick(w: World): void {
     if (r.cur < 0 || (w.broke.get(owner) ?? 0) > 0) continue;
     r.got += researchRate(w, owner);
     const t = TECHS[r.cur] as Tech;
-    if (r.got >= t.cost) { r.done.push(r.cur); r.cur = -1; r.got = 0; }
+    if (r.got >= t.cost) { postFeed(w, F_RESEARCHED, owner, -1, r.cur); r.done.push(r.cur); r.cur = -1; r.got = 0; }
   }
 }

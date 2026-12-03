@@ -12,6 +12,7 @@ import { unlockedFor, fxOf, PHASED_ARRAY } from './research.js';
 import type { World } from './world.js';
 import { roomWhy, placeBuilt, adjacent, autoSpot, plannedOf, MULTI, BARRACKS_I, RECRUIT_I, PAIR_TRAIN } from './layout.js';
 import { enqueue } from './world.js';
+import { postFeed, F_BUILT, F_TRAINED } from './feed.js';
 
 const HOUR = 600;
 export const PROD_EVERY = 10;
@@ -227,6 +228,7 @@ export function productionTick(w: World): void {
         if (j === p.bq) delete p.bq; else (p.bqn as unknown[]).splice((p.bqn as unknown[]).indexOf(j), 1);
         const b = (p.b ??= [0, 0, 0, 0, 0, 0, 0]); while (b.length <= j.s) b.push(0);
         b[j.s] = (b[j.s] ?? 0) + 1; placeBuilt(p, j.s, j.x, j.y);
+        postFeed(w, F_BUILT, p.owner, node, j.s, b[j.s] ?? 0);
         if (j.s === DEPOT) enqueue(w, { type: 'depot', owner: p.owner, node });
       }
       fillBuilds(p);
@@ -240,7 +242,7 @@ export function productionTick(w: World): void {
         const going = q.slice(0, slots); for (const j of going) j.left -= PROD_EVERY;
         for (const head of going) {
           if (head.left > 0) continue;
-          q.splice(q.indexOf(head), 1);
+          q.splice(q.indexOf(head), 1); postFeed(w, F_TRAINED, p.owner, node, head.kind);
           if (isShip(head.kind)) enqueue(w, { type: 'spawn', owner: p.owner, kind: head.kind, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number });
           else enqueue(w, { type: 'spawnAt', owner: p.owner, node, kind: head.kind });
         }

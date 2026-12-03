@@ -18,6 +18,7 @@ import { NORMAL, LINK_NOW, sightOf, deployLeft, type Pending } from './comms.js'
 import { repairTick, isOut, MOBILITY } from './systems.js';
 import { modulesTick, startFit, startLoadout, loadoutWhy, has, speedMul, offroadMul, burnMul, BRIDGING } from './modules.js';
 import { nearAirfield } from './transport.js';
+import { feedTick, type FeedItem } from './feed.js';
 import { productionTick, STRUCTURES, buildWhy, trainWhy, startBuild, queueUnit, cancelUnit, cancelBuild, buildSlots, unitSlots } from './production.js';
 import { missionTick, skipMission, measure, type Missions } from './missions.js';
 import { marketTick, tradeWhy, trade, newIndex } from './market.js';
@@ -143,7 +144,7 @@ export interface World {
   nations: Map<number, AiNation>; assessed: Map<number, Map<number, Assessment>>;
   /** Escalation ladder per (nation, target) pair, the news feed, the deterrence ledger, wars (pair key to start tick) and the tick the opening peace ends (design 12.5, 12.7). Saved. */
   treaties: Map<number, { kind: number; since: number }>; proposals: Proposal[]; answers: Answer[]; breakers: Map<number, number>; deals: Map<number, number>; aid: Map<number, number>; parades: Parade[]; alert: Map<number, number>; hollow: Map<number, number>; /** Diplomacy: a nation's trust in another (key a*65536+b, 0 to 100, default 50), and who started each war (war key to the attacker). */ trust: Map<number, number>; warBy: Map<number, number>; /** The tick `a` last asked `b` to join a war (key a*65536+b). */ asked: Map<number, number>; /** 4B.7: nations without a national capital, with the tick it fell. */ shock: Map<number, number>;
-  ladder: Map<number, Pair>; news: NewsItem[]; ledger: LedgerItem[]; wars: Map<number, number>; peaceUntil: number;
+  ladder: Map<number, Pair>; feed: FeedItem[]; news: NewsItem[]; ledger: LedgerItem[]; wars: Map<number, number>; peaceUntil: number;
   /** Formations (design 7.1): companies and battalions, the next id and how many each nation has formed per echelon (key owner * 4 + echelon). Saved. */
   forms: Map<number, Formation>; formNext: number; formOrd: Map<number, number>;
   /** Standing postures per unit (standing.ts). Saved. */
@@ -163,7 +164,7 @@ export interface World {
 
 export function createWorld(seed: number): World {
   return {
-    seed, tick: 0, rng: createRng(seed), count: 0, standing: new Map(), intents: new Map(), steps: new Map(), escort: new Map(), refusals: [], divs: new Map(), divOf: new Map(), divNext: 1, policy: new Map(), unitSet: new Map(), away: false, attacksWhileAway: false, heldFire: 0, scn: null, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), trust: new Map(), warBy: new Map(), asked: new Map(), shock: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
+    seed, tick: 0, rng: createRng(seed), count: 0, standing: new Map(), intents: new Map(), steps: new Map(), escort: new Map(), refusals: [], divs: new Map(), divOf: new Map(), divNext: 1, policy: new Map(), unitSet: new Map(), away: false, attacksWhileAway: false, heldFire: 0, scn: null, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), trust: new Map(), warBy: new Map(), asked: new Map(), shock: new Map(), ladder: new Map(), feed: [], news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
     x: new Float32Array(CAP), y: new Float32Array(CAP), tx: new Float32Array(CAP), ty: new Float32Array(CAP),
     owner: new Int32Array(CAP), queue: [], forms: new Map(), formNext: 1, formOrd: new Map(),
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
@@ -449,6 +450,7 @@ function stepWorld(w: World): void {
   if (w.tick % 600 === 0) compoundTick(w);
   if (w.tick % 10 === 0) { formTick(w); intentTick(w, setStand, (x, y) => nearestNode(w.nav as Nav, x, y)); stepsTick(w); escortTick(w); divTick(w); }
   researchTick(w);
+  feedTick(w);
   if (w.scn && w.tick % 600 === 0) scenarioTick(w);
   marketTick(w);
   missionTick(w);
@@ -598,7 +600,7 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     holders: [...w.held].sort((a, b) => a[0] - b[0]).flatMap(([n, s]) => [...s].sort((a, b) => a - b).map((st) => [st, n] as [number, number])),
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),
     capability: capabilityOf(w, viewer < 0 ? 0 : viewer),
-    ...aiView(w, viewer < 0 ? 0 : viewer), ...diploView(w, viewer < 0 ? 0 : viewer),
+    feed: w.feed.filter((f) => f.owner === (viewer < 0 ? 0 : viewer)).slice(-80).map((f) => ({ ...f })), ...aiView(w, viewer < 0 ? 0 : viewer), ...diploView(w, viewer < 0 ? 0 : viewer),
     contacts, blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),
   };
 }

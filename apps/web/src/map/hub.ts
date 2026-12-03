@@ -1,24 +1,25 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
 import { infoHtml } from './info';
+import { newsRows, NEWS_FILTERS, type NewsRow } from './news';
 import { MARKET_KEEP, DEPOT_RESTOCK_H, BUILD_QUEUE_MAX, isGround, tidyPlan, ECH_NAMES, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, ROE_NAMES, ROE_TIPS, PRIO_NAMES, PRIO_TIPS, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, quote, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
 
-export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org' | 'policy';
-export const HUB_TABS: [HubTab, string][] = [['nations', 'Neighbours'], ['story', 'Story'], ['forces', 'Roster'], ['org', 'Organise'], ['policy', 'Policy'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['intel', 'Contacts'], ['spies', 'Spies']];
+export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org' | 'policy' | 'news';
+export const HUB_TABS: [HubTab, string][] = [['nations', 'Neighbours'], ['story', 'Story'], ['forces', 'Roster'], ['org', 'Organise'], ['policy', 'Policy'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['intel', 'Contacts'], ['spies', 'Spies'], ['news', 'News']];
 /** The four dock screens (Forces, Nations, Economy, Intel) and the sub-tabs each holds, never more than three. */
 export type HubScreen = 'forces' | 'nations' | 'economy' | 'intel';
 export const HUB_SCREENS: { id: HubScreen; name: string; tabs: HubTab[] }[] = [
   { id: 'forces', name: 'Forces', tabs: ['forces', 'org', 'policy'] },
   { id: 'nations', name: 'Nations', tabs: ['nations', 'story'] },
   { id: 'economy', name: 'Economy', tabs: ['money', 'build', 'market'] },
-  { id: 'intel', name: 'Intel', tabs: ['intel', 'spies'] },
+  { id: 'intel', name: 'Intel', tabs: ['intel', 'spies', 'news'] },
 ];
 export const hubScreenOf = (t: HubTab): HubScreen => (HUB_SCREENS.find((s) => s.tabs.includes(t)) as typeof HUB_SCREENS[number]).id;
 export const hubTabName = (t: HubTab): string => (HUB_TABS.find((x) => x[0] === t) as [HubTab, string])[1];
 /** What the Spies and Forces tabs have open: the plant-agent steps and the roster pick. */
-export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number; /** Organise: groups ticked to link into a bigger one. */ linkPick: number[]; /** Extra picked units (Pick several), the last division move for Undo. */ orgMore: number[]; orgMulti: boolean; orgUndo: { unit: number; prev: number; tick: number } | null; /** Market: the trade sheet (resource, amount, selling) or null. */ trade: { res: number; qty: number; sell: boolean } | null; /** Nations: the deal sheet (nation, chosen deal code such as p:3, a:25, u:4, b) or null. */ deal: { nation: number; pick: string; /** Ceasefire terms being built: money (+ you pay, - you ask), treaty, places you give and ask for. */ terms?: { pay: number; treaty: number; give: number[]; take: number[] } } | null }
-export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1, orgMore: [], orgMulti: false, orgUndo: null, linkPick: [], trade: null, deal: null });
-export interface HubCtx { /** Names for the Organise tab. */ unitName?: (i: number) => string; formName?: (f: Snapshot['forms'][number]) => string; s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number; ui?: HubUi }
+export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number; /** Organise: groups ticked to link into a bigger one. */ linkPick: number[]; /** Extra picked units (Pick several), the last division move for Undo. */ orgMore: number[]; orgMulti: boolean; /** News: the filter chip and the tick the player last looked (-1 until the tab opens). */ newsFilter: number; newsMark: number; orgUndo: { unit: number; prev: number; tick: number } | null; /** Market: the trade sheet (resource, amount, selling) or null. */ trade: { res: number; qty: number; sell: boolean } | null; /** Nations: the deal sheet (nation, chosen deal code such as p:3, a:25, u:4, b) or null. */ deal: { nation: number; pick: string; /** Ceasefire terms being built: money (+ you pay, - you ask), treaty, places you give and ask for. */ terms?: { pay: number; treaty: number; give: number[]; take: number[] } } | null }
+export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1, orgMore: [], orgMulti: false, newsFilter: 0, newsMark: -1, orgUndo: null, linkPick: [], trade: null, deal: null });
+export interface HubCtx { /** Names for the Organise tab. */ unitName?: (i: number) => string; formName?: (f: Snapshot['forms'][number]) => string; s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number; ui?: HubUi; /** Where a place is on the map (metres), for Show links in the News tab. */ nodeXY?: (n: number) => [number, number] }
 
 export const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
 const STEP_WHY = ['Nothing is moving against you.', 'Hostile statements. It is weighing its options.', 'It is gathering forces near you, at least 12 hours before any strike.', 'It has demanded money. Pay, refuse, or show strength.', 'Shots have been fired at the border.', 'The war is on.'];
@@ -217,6 +218,23 @@ export function newsText(n: { kind: number; a: number; b: number; x: number }, s
   return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`, `${a} caught ${b} using decoys`, `${a} joined the war against ${b}`][n.kind] ?? '';
 }
 
+// ---------- News: routine events in order (the Inbox bell is only for what needs you) ----------
+export function newsRowsOf(c: HubCtx): NewsRow[] {
+  const nm = (n: number): string => nationName(c.s, n, c.states);
+  return newsRows(c.s.feed, c.s.news.map((n) => ({ tick: n.tick, text: newsText(n, c.s, c.states) })), c.placeName, nm, c.ui?.newsFilter ?? 0);
+}
+export function newsTab(c: HubCtx): string {
+  const u = c.ui ?? hubUi0(), s = c.s, rows = newsRowsOf(c);
+  const chips = `<div class="kchips">${NEWS_FILTERS.map((f, k) => `<button class="kchip${k === u.newsFilter ? ' on' : ''}" data-h="nfilter:${k}">${f.name}</button>`).join('')}</div>`;
+  const list = rows.slice(0, 60).map((r) => {
+    const xy = r.node >= 0 ? c.nodeXY?.(r.node) : r.x !== undefined && r.y !== undefined ? ([r.x, r.y] as [number, number]) : undefined;
+    const fresh = u.newsMark >= 0 && r.tick > u.newsMark;
+    return `<div class="lrow"><span>${ago(s.tick - r.tick, c.hour)}${fresh ? ' · <b>new</b>' : ''}</span><b>${esc(r.text)}</b>${xy ? `<button class="btn ghost sm" data-h="look:${Math.round(xy[0])}:${Math.round(xy[1])}">Show</button>` : ''}</div>`;
+  }).join('');
+  return `<h4>News</h4>${chips}` + (list ? `<div class="list">${list}</div>${rows.length > 60 ? '<p class="muted">Showing the newest 60.</p>' : ''}` : empty('Nothing yet. Structures finished, units trained, research, missions, places gained or lost, fights and world news are written here as they happen, also while the app is closed.'))
+    + why('News', 'The Inbox bell is only for things that need you. Everything routine goes here, in order, so you can catch up when you like. While you are away your standing orders keep running and what they got done is listed here too.');
+}
+
 // ---------- Money ----------
 export function moneyTab(c: HubCtx): string {
   const s = c.s, l = s.ledger, r = s.research, cur = r.cur >= 0 ? TECHS[r.cur] : undefined;
@@ -393,6 +411,7 @@ export function hubHtml(c: HubCtx, tab: HubTab, nation = -1, place = -1): string
     case 'money': return moneyTab(c);
     case 'build': return place >= 0 ? placeView(c, place) : buildTab(c);
     case 'story': return storyTab(c);
+    case 'news': return newsTab(c);
     default: return marketTab(c);
   }
 }

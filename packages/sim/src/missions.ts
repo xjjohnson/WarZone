@@ -2,6 +2,7 @@
 // and a new one is offered an hour later. Rewards are only ever money, never power or units. Choice is deterministic (no RNG).
 import { TECHS } from './research.js';
 import type { World } from './world.js';
+import { postFeed, F_MISSION } from './feed.js';
 
 const HOUR = 600;
 export const MISSION_EVERY = 10, MISSION_MAX = 3, REOFFER_HOURS = 1, SKIP_HOURS = 2;
@@ -39,7 +40,7 @@ export function missionTick(w: World): void {
     w.missions.set(owner, m);
     m.list = m.list.filter((x) => {
       if (measure(w, owner, x.kind) - x.base < x.need) return true;
-      w.funds.set(owner, (w.funds.get(owner) ?? 0) + x.reward); m.done++; m.wait = Math.max(m.wait, REOFFER_HOURS * HOUR); return false;
+      w.funds.set(owner, (w.funds.get(owner) ?? 0) + x.reward); postFeed(w, F_MISSION, owner, -1, Math.round(x.reward)); m.done++; m.wait = Math.max(m.wait, REOFFER_HOURS * HOUR); return false;
     });
     if (m.wait > 0) m.wait = Math.max(0, m.wait - MISSION_EVERY);
     while (m.list.length < MISSION_MAX && m.wait === 0) { const n = m.list.length; offer(w, owner, m); if (m.list.length === n) { m.wait = REOFFER_HOURS * HOUR; break; } }

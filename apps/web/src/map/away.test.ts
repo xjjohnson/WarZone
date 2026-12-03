@@ -37,4 +37,8 @@ describe('briefing', () => {
     expect(h).toContain('12.0 hours'); expect(h).toContain('10 → 8 (2 lost)'); expect(h).toContain('+$40M'); expect(h).toContain('Attacks held back'); expect(h).toContain('under assault: Place4');
     expect(briefingHtml({ ticks: 30, items: [], heldFire: 0, units: [1, 1], funds: [0, 0] }, place, nation, false)).toContain('Nothing needed you');
   });
+  it('adds what got done while away to the briefing', () => {
+    const h = briefingHtml({ ticks: 600, items: [], heldFire: 0, units: [1, 1], funds: [0, 0], summary: [['Built', '2 structure jobs finished'], ['Trained', '3 units']] }, (n) => 'P' + n, (n) => 'N' + n, false);
+    expect(h).toContain('<td>Built</td><td>2 structure jobs finished</td>'); expect(h).toContain('data-opennews');
+  });
 });

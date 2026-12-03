@@ -52,7 +52,7 @@ ctx.onmessage = (e: MessageEvent<ToWorker>): void => {
       }
     } finally { setAway(world, false); }
     last = performance.now(); clock.carry = 0;
-    post({ kind: 'caughtUp', ticks: world.tick - t0, items, heldFire: world.heldFire - h0, units: [u0, live()], funds: [f0, world.funds.get(me) ?? 0], seconds: world.tick * TICK_SECONDS });
+    post({ kind: 'caughtUp', ticks: world.tick - t0, feed: world.feed.filter((f) => f.owner === me && f.tick > t0).slice(-200), items, heldFire: world.heldFire - h0, units: [u0, live()], funds: [f0, world.funds.get(me) ?? 0], seconds: world.tick * TICK_SECONDS });
   }
   else if (m.kind === 'lookahead') { post({ kind: 'alerts', from: world.tick, items: lookahead(world, Math.max(0, viewer), Math.min(Math.max(0, Math.floor(m.ticks)), 72 * 600)) }); }
   else if (m.kind === 'save') { const data = encodeSave(toSave(world)); post({ kind: 'saved', data }, [data.buffer]); }
