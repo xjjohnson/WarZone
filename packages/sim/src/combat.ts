@@ -6,10 +6,11 @@ import { contactsOf } from './sense.js';
 import { placesTick } from './places.js';
 import { ammoAttack, AMMO_PER_SWEEP, PARTS_PER_DAMAGE } from './supply.js';
 import { hit, isOut, WEAPONS } from './systems.js';
-import { formAttack } from './formations.js';
+import { formAttack, topOf } from './formations.js';
 import { airWar, airVuln } from './airwar.js';
 import { indirectFire, groundAA, vsMul } from './arms.js';
 import { shoreFire } from './navy.js';
+import { placeFire } from './placefire.js';
 import { antiMissile, coastalFire } from './missiledef.js';
 import { defMul, atkMul, moraleMul, blastMul } from './modules.js';
 import { mayFire } from './roe.js';
@@ -17,6 +18,8 @@ import { ROUND_TICKS, battleSweep, battleDue, partOf, markContact, disengage, en
 import type { World } from './world.js';
 
 export const ENGAGE_M = 3000;
+/** A formation fights as one (Justin 2026-12-03): members this close to a comrade in contact join the fight with their own fire, and the damage the group takes is shared out among them. A member further off has split away and is on its own. */
+export const GROUP_M = 4000;
 /** Combat runs every ENGAGE_EVERY ticks (30 game seconds) and scales its effects to match, to keep the kernel cheap. */
 export const ENGAGE_EVERY = 5;
 /** Share of full strength lost per tick by an equal unit under fire from one equal enemy. */
@@ -57,6 +60,7 @@ export function engage(w: World): void {
   samFire(w);
   airWar(w);
   indirectFire(w);
+  placeFire(w);
   groundAA(w);
   shoreFire(w);
   antiMissile(w);
@@ -72,7 +76,7 @@ export function engage(w: World): void {
   const loss = new Float32Array(n), mloss = new Float32Array(n), spreadOf = new Float32Array(n);
   // Battles run in rounds (rounds.ts): contact is seen every sweep and holds units in place, but the hits land together once a round.
   const pairs: number[] = [], contact = new Uint8Array(n);
-  const foes: number[] = [], fired = new Uint8Array(n), fl: number[][] = [], fe: number[] = [];
+  const foes: number[] = [], fired = new Uint8Array(n), fl: number[][] = [], fe: number[] = [], joined = new Uint8Array(n);
   for (let e = 0; e < n; e++) {
     const k = w.kind[e] as number;
     if (!fights(k) || !alive(w, e) || (w.carrier[e] as number) >= 0) continue;
@@ -84,6 +88,16 @@ export function engage(w: World): void {
     if (!foes.length) continue;
     contact[e] = 1; markContact(w, e); for (const u of foes) if (u > e) pairs.push(e, u); else pairs.push(u, e);
     fl[e] = foes.slice(); fe.push(e);
+  }
+  // A formation attacks as one: members near a comrade in contact join the same fight, so the group's firepower adds up.
+  for (let k = 0, nc = fe.length; k < nc; k++) {
+    const e = fe[k] as number, f = topOf(w, e); if (!f || f.units.length < 2) continue;
+    for (const m of f.units) {
+      if (contact[m] || !fights(w.kind[m] as number) || !alive(w, m) || (w.carrier[m] as number) >= 0 || isShip(w.kind[m] as number) !== isShip(w.kind[e] as number)) continue;
+      if (Math.hypot((w.x[m] as number) - (w.x[e] as number), (w.y[m] as number) - (w.y[e] as number)) > GROUP_M) continue;
+      contact[m] = 1; joined[m] = 1; markContact(w, m); fl[m] = (fl[e] as number[]).slice(); fe.push(m);
+      for (const u of fl[m] as number[]) { if (u > m) pairs.push(m, u); else pairs.push(u, m); (fl[u] as number[]).push(m); } // the foe now takes this member's fire too
+    }
   }
   // The round's damage is worked out twice, from the strengths at the start and from the strengths the first pass leaves, and averaged (Heun's method),
   // so a unit that is dying during the round does not fire at full strength for all fifteen minutes.
@@ -102,7 +116,7 @@ export function engage(w: World): void {
     const per = dmg / Math.max(1, list.length) * Math.min(list.length, 3); // a crowd adds fire but with diminishing returns
     return [per / ((DEF[k] as number) * dugIn(w, e) * defMul(w, e)), 1 - Math.hypot(vx, vy) / list.length]; // taken per tick, and the spread: 0 all enemies on one side, towards 1 surrounded
   };
-  const fd = fe.filter(due);
+  const fd = fe.filter((u) => due(u) && !joined[u]); // a member that joined only fires: the hits its group takes are the ones its comrades in contact take, shared out below
   if (fd.length) {
     const first = new Float32Array(n), S2 = Float32Array.from(w.str.subarray(0, n));
     for (const e of fd) { const [t] = calc(e, w.str, true); first[e] = t; }
@@ -112,6 +126,7 @@ export function engage(w: World): void {
       const pe = part(e); spreadOf[e] = spread; loss[e] = taken * ROUND_TICKS * pe; mloss[e] = taken * ROUND_TICKS * pe * MORALE_PER_STR * (1 + 1.5 * spread) * moraleMul(w, e);
     }
   }
+  shareDamage(w, loss, mloss, contact);
   placesTick(w, loss, ENGAGE_EVERY);
   for (let i = 0; i < n; i++) { if (fired[i]) w.ammo[i] = Math.max(0, (w.ammo[i] as number) - AMMO_PER_SWEEP * (ROUND_TICKS / ENGAGE_EVERY)); if (loss[i]) w.parts[i] = Math.max(0, (w.parts[i] as number) - (loss[i] as number) * PARTS_PER_DAMAGE); }
   for (let i = 0; i < n; i++) {
@@ -138,6 +153,23 @@ export function engage(w: World): void {
   }
   // the end of a round is when a unit decides to break off: a broken unit flees, and one under its fall-back percent drives back to a depot
   for (let i = 0; i < n; i++) if (contact[i] && due(i) && alive(w, i) && engagedNow(w, i) && (broken(w, i) || ((w.fallback[i] as number) > 0 && (w.str[i] as number) < (w.fallback[i] as number) && losing(w, i)))) disengage(w, i);
+}
+
+/**
+ * Shared damage: the hits a formation takes are spread over all its members in the fight, so it is not picked off one platoon at a time. A member that can take
+ * less than its share (it has little strength left) takes what it has and the rest goes to the others. Morale loss is shared the same way. A formation that
+ * has been split, or a member that has drifted out of contact, is on its own.
+ */
+export function shareDamage(w: World, loss: Float32Array, mloss: Float32Array, contact: Uint8Array): void {
+  const seen = new Set<number>();
+  for (let i = 0; i < w.count; i++) {
+    if (!loss[i] || !contact[i]) continue;
+    const f = topOf(w, i); if (!f || seen.has(f.id)) continue; seen.add(f.id);
+    const mem = f.units.filter((m) => m < w.count && contact[m] && alive(w, m)).sort((a, b) => (w.str[a] as number) - (w.str[b] as number) || a - b);
+    if (mem.length < 2) continue;
+    let l = 0, ml = 0; for (const m of mem) { l += loss[m] as number; ml += mloss[m] as number; }
+    for (let k = 0; k < mem.length; k++) { const m = mem[k] as number, take = Math.min(w.str[m] as number, l / (mem.length - k)); loss[m] = take; l -= take; mloss[m] = ml / mem.length; }
+  }
 }
 
 /** A SAM battery engages aircraft within this range that its radar holds a fresh contact on (terrain masks apply through the contact). */

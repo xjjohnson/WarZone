@@ -47,8 +47,13 @@ describe('intentions (6.6)', () => {
     // a small town needs one platoon-equivalent (25 points): one full-strength unit is enough
     const r = stays(LEAVE_REQUIRED); expect(r).toBeGreaterThanOrEqual(1); expect(r).toBeLessThan(4);
   });
-  it('Attack ends when the unit arrives', () => {
+  it('Attack on a place goes on while the place is an enemy\'s and ends when it changes hands', () => {
     const w = line(), u = spawn(w, 0); claim(w, 1, 3); declareWar(w, 0, 1);
+    give(w, [u], ATTACK, 3); expect(w.intents.get(u)?.k).toBe(ATTACK); run(w, 600); expect(w.intents.has(u)).toBe(true);
+    w.places.get(3)!.owner = 0; run(w, 20); expect(w.intents.has(u)).toBe(false);
+  });
+  it('Attack on open ground ends when the unit arrives', () => {
+    const w = line(), u = spawn(w, 0);
     give(w, [u], ATTACK, 3); expect(w.intents.get(u)?.k).toBe(ATTACK); run(w, 600); expect(w.intents.has(u)).toBe(false);
   });
   it('Garrison needs a place you hold, and Half sends half the units', () => {

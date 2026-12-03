@@ -68,7 +68,8 @@ describe('battles in rounds', () => {
     enqueue(w, { type: 'intent', owner: 0, units: [a], intent: ATTACK, node: 5 }); run(w, 800);
     expect(engagedNow(w, a)).toBe(true); expect(w.intents.get(a)?.k).toBe(ATTACK); expect(w.node[a]).toBeLessThan(5);
     w.str[e] = 0; run(w, 900);
-    expect(w.node[a]).toBe(5); expect(w.intents.has(a)).toBe(false);
+    expect(w.x[a]).toBeGreaterThan(40 * KM); expect(w.intents.get(a)?.k).toBe(ATTACK); // it stops in reach of the place and goes on shooting it
+    w.places.get(5)!.owner = 0; run(w, 20); expect(w.intents.has(a)).toBe(false);
   });
   it('Attack on a contact you can see works on your own ground, follows it, and holds the fight', () => {
     const w = line(), a = spawn(w, 0, 0), e = spawn(w, 6, 1); for (const n of [3, 6]) enqueue(w, { type: 'claim', owner: 0, node: n }); step(w); declareWar(w, 0, 1);
