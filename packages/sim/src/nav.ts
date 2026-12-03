@@ -29,6 +29,21 @@ export interface Nav {
 }
 
 /**
+ * Ship ranges in one table (Justin 2026-12-03: starting guesses, to be felt out and tuned in testing). `sight`: what the ship's own
+ * eyes and radar see (an AWACS sees 300 km, so a fleet still wants air or radar cover to see far); `sea`: reach of its guns and
+ * missiles against other ships; `shore`: reach of its guns against land targets and places. All in metres.
+ */
+export const SHIP_RANGES: Record<number, { sight: number; sea: number; shore: number }> = {
+  10: { sight: 25000, sea: 40000, shore: 4000 }, // patrol boat
+  11: { sight: 40000, sea: 70000, shore: 20000 }, // destroyer
+  12: { sight: 10000, sea: 20000, shore: 0 }, // submarine: torpedoes, short and quiet
+  37: { sight: 30000, sea: 50000, shore: 12000 }, // corvette
+  38: { sight: 40000, sea: 70000, shore: 25000 }, // frigate
+  39: { sight: 60000, sea: 100000, shore: 40000 }, // cruiser
+};
+const shipSight = (k: number): number => (SHIP_RANGES[k] as { sight: number }).sight;
+
+/**
  * Unit kinds: cruise speed cap in km/h on roads, own sight radius in metres and fuel range in km on a full tank (design sections 4 and 6.2).
  * `cat` is what an observer learns at Classified level; `decoy` units look like their `cat` until a close recon pass exposes them.
  */
@@ -43,9 +58,9 @@ export const KINDS = [
   { name: 'Fighter jet', kmh: 900, sight: 20000, cat: 'air', decoy: false, rangeKm: 1500 },
   { name: 'Bomber', kmh: 800, sight: 8000, cat: 'air', decoy: false, rangeKm: 3000 },
   { name: 'SAM battery', kmh: 0, sight: 60000, cat: 'defence', decoy: false, rangeKm: 0 },
-  { name: 'Patrol boat', kmh: 55, sight: 8000, cat: 'naval', decoy: false, rangeKm: 800 },
-  { name: 'Destroyer', kmh: 60, sight: 15000, cat: 'naval', decoy: false, rangeKm: 6000 },
-  { name: 'Submarine', kmh: 35, sight: 6000, cat: 'naval', decoy: false, rangeKm: 12000 },
+  { name: 'Patrol boat', kmh: 55, sight: shipSight(10), cat: 'naval', decoy: false, rangeKm: 800 },
+  { name: 'Destroyer', kmh: 60, sight: shipSight(11), cat: 'naval', decoy: false, rangeKm: 6000 },
+  { name: 'Submarine', kmh: 35, sight: shipSight(12), cat: 'naval', decoy: false, rangeKm: 12000 },
   { name: 'Cruise missile', kmh: 850, sight: 0, cat: 'missile', decoy: false, rangeKm: 1500 },
   { name: 'Ground radar', kmh: 0, sight: 80000, cat: 'defence', decoy: false, rangeKm: 0 },
   { name: 'AWACS', kmh: 750, sight: 300000, cat: 'air', decoy: false, rangeKm: 6000 },
@@ -70,9 +85,9 @@ export const KINDS = [
   { name: 'Heavy tank', kmh: 40, sight: 3000, cat: 'armour', decoy: false, rangeKm: 250 },
   { name: 'Self-propelled howitzer', kmh: 40, sight: 3000, cat: 'armour', decoy: false, rangeKm: 300 },
   { name: 'Rocket artillery', kmh: 45, sight: 3000, cat: 'armour', decoy: false, rangeKm: 300 },
-  { name: 'Corvette', kmh: 55, sight: 10000, cat: 'naval', decoy: false, rangeKm: 1500 },
-  { name: 'Frigate', kmh: 55, sight: 12000, cat: 'naval', decoy: false, rangeKm: 4000 },
-  { name: 'Cruiser', kmh: 50, sight: 16000, cat: 'naval', decoy: false, rangeKm: 6000 },
+  { name: 'Corvette', kmh: 55, sight: shipSight(37), cat: 'naval', decoy: false, rangeKm: 1500 },
+  { name: 'Frigate', kmh: 55, sight: shipSight(38), cat: 'naval', decoy: false, rangeKm: 4000 },
+  { name: 'Cruiser', kmh: 50, sight: shipSight(39), cat: 'naval', decoy: false, rangeKm: 6000 },
   { name: 'Anti-missile battery', kmh: 40, sight: 12000, cat: 'defence', decoy: false, rangeKm: 300 },
   { name: 'Coastal missiles', kmh: 35, sight: 6000, cat: 'defence', decoy: false, rangeKm: 300 },
 ] as const;

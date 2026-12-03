@@ -108,7 +108,7 @@ export function sense(w: World): void {
       const gmti = movers && !isAir(w.kind[t] as number); if (gmti && ((!w.routes[t] && (w.dest[t] as number) < 0 && w.tx[t] === w.x[t] && w.ty[t] === w.y[t]) || (SIZE[w.kind[t] as number] ?? 0) < AWACS_MIN_SIZE)) continue;
       const tn0 = w.node[t] as number, hide = !w.routes[t] && tn0 >= 0 && w.nav?.rugged ? 1 - CANYON_HIDE * w.nav.rugged(tn0) : 1;
       // a stealth unit is found only by a detector close by (design 6.1a), whatever the observer's sight
-      const stealth = STEALTH.has(w.kind[t] as number), sig = (w.routes[t] || isAir(w.kind[t] as number) ? 1 : STILL_SIGNATURE) * hide * signatureOf(w, t);
+      const stealth = STEALTH.has(w.kind[t] as number), sig = (w.routes[t] || isAir(w.kind[t] as number) || w.x[t] !== w.tx[t] || w.y[t] !== w.ty[t] ? 1 : STILL_SIGNATURE) * hide * signatureOf(w, t);
       const range = stealth ? Math.min(stealthReach(w.kind[o] as number, w.kind[t] as number) * sonarMul(w, o, t), sight * lift) : sight * sig * lift * (gmti ? AWACS_MOVER_SHARE : surface && !isAir(w.kind[t] as number) ? (w.kind[o] === MOBILE_RADAR ? SURFACE_SHARE_MOBILE : SURFACE_SHARE_UNIT) : 1), d = Math.hypot((w.x[t] as number) - ox, (w.y[t] as number) - oy);
       if (d > range) continue;
       // a sensor standing on a site with a horizon table cannot see over a ridge (design 6.3)

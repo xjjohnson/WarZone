@@ -45,12 +45,14 @@ export const BROKE_MORALE_FLOOR = 30, BROKE_MORALE_PER_HOUR = 1;
  */
 export const DISBAND_AFTER_HOURS = 168, DISBAND_EVERY_HOURS = 24;
 
+/** Taxes of a port under enemy blockade (harbour.ts; kept here to avoid an import cycle). */
+export const BLOCKADE_TAX = 0.5;
 /** What a place pays in taxes per game day at tax rate 1: size, scaled by Integrity and the locals' view of its holder. */
 export function placeTax(w: World, node: number): number {
   const nav = w.nav, p = w.places.get(node); if (!nav || !p || p.occ > 0) return 0;
   const tier = placeTier(nav, node);
   const base = tier === CORE || tier === MID || tier === SMALL ? (nav.nodePop?.[node] ?? 0) / 1000 * TAX_PER_1000 : (SITE_TAX[tier] ?? 0);
-  return (p.un !== undefined ? UNSETTLED_TAX : 1) * base * financeMul(p) * (p.integrity / 100) * (0.6 + 0.4 * (placeRep(w, node, p.owner) / 100));
+  return (p.un !== undefined ? UNSETTLED_TAX : 1) * ((p.blk ?? -1) > w.tick ? BLOCKADE_TAX : 1) * base * financeMul(p) * (p.integrity / 100) * (0.6 + 0.4 * (placeRep(w, node, p.owner) / 100));
 }
 
 export interface Ledger {

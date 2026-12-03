@@ -18,6 +18,8 @@ import { NORMAL, LINK_NOW, sightOf, deployLeft, type Pending } from './comms.js'
 import { repairTick, isOut, MOBILITY } from './systems.js';
 import { modulesTick, startFit, startLoadout, loadoutWhy, has, speedMul, offroadMul, burnMul, BRIDGING } from './modules.js';
 import { nearAirfield } from './transport.js';
+import { airTick, sortieOrder, sortieWhy, bandAlt, bingoOf, capacityOf, basedAt, runwayOf, M_MOVE, type Sortie, type SortieReport } from './sortie.js';
+import { harbourTick, navalOrder, navalWhy, sailTo, shipBurn, dockedAt, harbourLevel, blockaded, BERTHS_PER_LEVEL, N_BLOCKADE, type NavalOrder } from './harbour.js';
 import { productionTick, STRUCTURES, buildWhy, trainWhy, startBuild, queueUnit, cancelUnit, cancelBuild, buildSlots, unitSlots } from './production.js';
 import { missionTick, skipMission, measure, type Missions } from './missions.js';
 import { marketTick, tradeWhy, trade, newIndex } from './market.js';
@@ -159,11 +161,13 @@ export interface World {
   /** The scenario chosen at the start (mode, chapter, milestones, Chronicle); null for a sandbox started by hand. Saved. */
   scn: Scn | null;
   queue: Command[];
+  /** Aircraft at bases (sortie.ts): home base, sortie state and mission per based aircraft; the sortie reports; naval orders (harbour.ts). */
+  air: Map<number, Sortie>; sortieLog: SortieReport[]; naval: Map<number, NavalOrder>;
 }
 
 export function createWorld(seed: number): World {
   return {
-    seed, tick: 0, rng: createRng(seed), count: 0, standing: new Map(), intents: new Map(), steps: new Map(), escort: new Map(), refusals: [], divs: new Map(), divOf: new Map(), divNext: 1, policy: new Map(), unitSet: new Map(), away: false, attacksWhileAway: false, heldFire: 0, scn: null, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), trust: new Map(), warBy: new Map(), asked: new Map(), shock: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
+    seed, tick: 0, rng: createRng(seed), count: 0, air: new Map(), sortieLog: [], naval: new Map(), standing: new Map(), intents: new Map(), steps: new Map(), escort: new Map(), refusals: [], divs: new Map(), divOf: new Map(), divNext: 1, policy: new Map(), unitSet: new Map(), away: false, attacksWhileAway: false, heldFire: 0, scn: null, nations: new Map(), assessed: new Map(), treaties: new Map(), proposals: [], answers: [], breakers: new Map(), deals: new Map(), aid: new Map(), parades: [], alert: new Map(), hollow: new Map(), trust: new Map(), warBy: new Map(), asked: new Map(), shock: new Map(), ladder: new Map(), news: [], ledger: [], wars: new Map(), peaceUntil: OPENING_PEACE,
     x: new Float32Array(CAP), y: new Float32Array(CAP), tx: new Float32Array(CAP), ty: new Float32Array(CAP),
     owner: new Int32Array(CAP), queue: [], forms: new Map(), formNext: 1, formOrd: new Map(),
     kind: new Uint8Array(CAP), node: new Int32Array(CAP).fill(-1), dest: new Int32Array(CAP).fill(-1), leg: new Int32Array(CAP), along: new Float32Array(CAP),
@@ -260,6 +264,7 @@ export function refuse(w: World, owner: number, text: string): void {
   w.refusals.push([w.tick, owner, text]); if (w.refusals.length > 8) w.refusals.shift();
 }
 
+const bandAltOf = (w: World, u: number): number => bandAlt(w, w.kind[u] as number, (w.air.get(u) as Sortie).band, w.x[u] as number, w.y[u] as number);
 export function applyCommands(w: World): void {
   for (const c of expandOrders(w, intentExpand(w, w.queue, (o, t) => refuse(w, o, t)))) {
     // a unit aboard a transport takes no orders of its own until it is unloaded
@@ -273,6 +278,9 @@ export function applyCommands(w: World): void {
     if (c.type === 'orderMark') { if (c.unit >= 0 && c.unit < w.count) { const m: Mark = { k: c.k, node: c.node, t: w.tick }; if (c.keep !== undefined) m.keep = c.keep; if (c.hunt !== undefined) m.hunt = c.hunt; w.intents.set(c.unit, m); } continue; }
     if (c.type === 'stand') { w.intents.delete(c.unit); const why = standWhy(w, c.owner, c.unit, c.mode, c.node ?? -1, c.points ?? []); if (why) { if (c.mode !== 0) refuse(w, c.owner, why); } else setStand(w, c.unit, c.mode, c.node ?? -1, c.radius, c.points ?? []); continue; }
     if (c.type === 'scenario') { startScenario(w, c, (o, st) => { const s = w.held.get(o) ?? new Set<number>(); s.add(st); claimState(w, o, st); designate(w); w.held.set(o, s); }); continue; }
+    if (c.type === 'sortie') { if (c.unit >= 0 && c.unit < w.count && w.owner[c.unit] === c.owner) { const t = { x: c.x, y: c.y, unit: c.target, node: c.node }; const why = sortieWhy(w, c.unit, c.mission, t); if (why) refuse(w, c.owner, why); else sortieOrder(w, c.unit, c.mission, { ...t, r: c.r, band: c.band }); } continue; }
+    if (c.type === 'band') { const s = w.air.get(c.unit); if (s && w.owner[c.unit] === c.owner && c.band >= 0 && c.band <= 2) { s.band = c.band; if ((w.alt[c.unit] as number) > 0) w.alt[c.unit] = bandAltOf(w, c.unit); } continue; }
+    if (c.type === 'naval') { const why = navalWhy(w, c.owner, c.unit, c.mission, c.node); if (why) refuse(w, c.owner, why); else if (!navalOrder(w, c.unit, c.mission, c.node)) refuse(w, c.owner, 'No water route there.'); else { w.fellBack[c.unit] = 0; w.steps.delete(c.unit); } continue; }
     if (c.type === 'awayRule') { w.attacksWhileAway = !!c.attacks; continue; }
     if (c.type === 'group') { const why = groupWhy(w, c.owner, c.units, c.ech); if (why) refuse(w, c.owner, why); else group(w, c.owner, c.units, c.ech, c.name ?? ''); continue; }
     if (c.type === 'rename') { rename(w, c.owner, c.form, c.name); continue; }
@@ -353,18 +361,16 @@ export function applyCommands(w: World): void {
     } else if (c.type === 'counterintel') {
       w.counterintel.set(c.nation, Math.max(0, Math.min(100, c.value)));
     } else if (c.type === 'sail' && c.unit >= 0 && c.unit < w.count && isShip(w.kind[c.unit] as number)) {
-      const u = c.unit, sea = w.nav?.sea;
-      if (!sea) { w.tx[u] = c.x; w.ty[u] = c.y; w.seaPath.delete(u); }
-      else {
-        const goal = sea.isWater(c.x, c.y) ? ([c.x, c.y] as [number, number]) : sea.nearest(c.x, c.y, PORT_REACH_M);
-        const path = goal ? sea.route(w.x[u] as number, w.y[u] as number, goal[0], goal[1]) : null;
-        if (path && goal) { w.tx[u] = goal[0]; w.ty[u] = goal[1]; w.seaPath.set(u, path.slice(1)); }
-      }
+      const u = c.unit; w.naval.delete(u); w.fellBack[u] = 0;
+      sailTo(w, u, c.x, c.y, PORT_REACH_M);
+    } else if (c.type === 'fly' && c.unit >= 0 && c.unit < w.count && w.air.has(c.unit)) {
+      // a based aircraft flies a sortie: take off, fly there and circle until its fuel says go home (or land, if it is a base of yours)
+      const why = sortieWhy(w, c.unit, M_MOVE, { x: c.x, y: c.y }); if (!why) sortieOrder(w, c.unit, M_MOVE, { x: c.x, y: c.y });
     } else if (c.type === 'fly' && c.unit >= 0 && c.unit < w.count && isAir(w.kind[c.unit] as number)) {
       const a = AIR[w.kind[c.unit] as number] as { ceilingM: number; hoverM: number };
       const u = c.unit, hover = a.hoverM < Infinity;
       // a helicopter cannot lift off from, or land on, ground above its hover ceiling
-      if (c.alt <= a.ceilingM && !(hover && w.nav && (groundNear(w.nav, w.x[u] as number, w.y[u] as number) > a.hoverM || groundNear(w.nav, c.x, c.y) > a.hoverM))) { w.tx[u] = c.x; w.ty[u] = c.y; w.alt[u] = c.alt; }
+      if (c.alt <= a.ceilingM && !(hover && w.nav && (groundNear(w.nav, w.x[u] as number, w.y[u] as number) > a.hoverM || groundNear(w.nav, c.x, c.y) > a.hoverM))) { w.tx[u] = c.x; w.ty[u] = c.y; w.alt[u] = c.alt; w.node[u] = -1; w.routes[u] = null; }
     } else if (c.type === 'maneuver' && c.unit >= 0 && c.unit < w.count && canManeuver(w.kind[c.unit] as number)) {
       // leave the road where the unit stands and head straight for the point across country
       const u = c.unit;
@@ -440,6 +446,7 @@ function stepWorld(w: World): void {
     }
     else { w.x[i] = (w.x[i] as number) + (dx / len) * d; w.y[i] = (w.y[i] as number) + (dy / len) * d; }
   }
+  airTick(w);
   seasonUpdate(w);
   workTick(w);
   if (w.tick % SUPPLY_EVERY === 0) { supplyTick(w); repairTick(w, SUPPLY_EVERY); }
@@ -456,7 +463,7 @@ function stepWorld(w: World): void {
   worksTick(w);
   spiesTick(w);
   if (w.tick % STAND_EVERY === 0) standTick(w);
-  if (w.tick % ENGAGE_EVERY === 0) engage(w);
+  if (w.tick % ENGAGE_EVERY === 0) { harbourTick(w); engage(w); }
   transportTick(w, nearestNode);
   if (w.tick % (w.away ? SENSE_EVERY * AWAY_SLOW : SENSE_EVERY) === 0) sense(w);
   w.tick++;
@@ -472,12 +479,16 @@ function sail(w: World, i: number): void {
     if (!r) { w.tx[i] = w.x[i] as number; w.ty[i] = w.y[i] as number; return; }
     path = r.slice(1); w.seaPath.set(i, path);
   }
-  let left = ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS;
+  // at sea a ship burns fuel by distance; a dry ship drifts to a stop until a tanker or a harbour reaches it
+  const burn = shipBurn(w.kind[i] as number) * burnMul(w, i); if (burn > 0 && (w.fuel[i] as number) <= 0) return;
+  let left = Math.min(((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS, burn > 0 ? (w.fuel[i] as number) / burn : Infinity);
+  const go = left;
   while (left > 0 && path.length) {
     const [px, py] = path[0] as [number, number], dx = px - (w.x[i] as number), dy = py - (w.y[i] as number), len = Math.hypot(dx, dy);
     if (len <= left) { w.x[i] = px; w.y[i] = py; left -= len; path.shift(); }
     else { w.x[i] = (w.x[i] as number) + (dx / len) * left; w.y[i] = (w.y[i] as number) + (dy / len) * left; left = 0; }
   }
+  if (burn > 0) w.fuel[i] = Math.max(0, (w.fuel[i] as number) - burn * (go - left));
   if (!path.length) w.seaPath.delete(i);
 }
 
@@ -517,6 +528,7 @@ export function hashWorld(w: World): string {
   if (w.standing.size || w.attacksWhileAway || w.heldFire) { const a: number[] = [-8, w.attacksWhileAway ? 1 : 0, w.heldFire]; for (const [u, s] of [...w.standing].sort((x, y) => x[0] - y[0])) a.push(u, s.mode, s.node, s.r, s.i, s.out, ...s.pts); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.intents.size) { const a: number[] = [-7]; for (const [u, m] of [...w.intents].sort((x, y) => x[0] - y[0])) a.push(u, m.k, m.node, m.keep ?? -1, m.hunt ?? -1); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.steps.size) { const a: number[] = [-9]; for (const [u, l] of [...w.steps].sort((x, y) => x[0] - y[0])) { a.push(u, l.length); for (const s of l) a.push(s.intent, s.node, s.share ?? -1); } h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
+  if (w.air.size || w.naval.size) { const a: number[] = [-12]; for (const [u, q] of [...w.air].sort((x, y) => x[0] - y[0])) a.push(u, q.home, q.st, q.t, q.m, q.band, Math.round(q.x), Math.round(q.y), q.r, q.tgt, q.node, q.passes, q.next); for (const [u, o] of [...w.naval].sort((x, y) => x[0] - y[0])) a.push(-13, u, o.m, o.node); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   if (w.escort.size) { const a: number[] = [-10]; for (const [u, t] of [...w.escort].sort((x, y) => x[0] - y[0])) a.push(u, t); h = fnv1a(new Uint8Array(Int32Array.from(a).buffer), h); }
   return hex(h);
 }
@@ -592,15 +604,33 @@ export function snapshot(w: World, viewer = 0): Snapshot {
     places: placesView(w, viewer < 0 ? 0 : viewer), unrest: unrestView(w, viewer < 0 ? 0 : viewer), funds: w.funds.get(viewer < 0 ? 0 : viewer) ?? 0,
     market: [...w.market],
     missions: (w.missions.get(viewer < 0 ? 0 : viewer)?.list ?? []).map((x) => ({ kind: x.kind, have: Math.max(0, measure(w, viewer < 0 ? 0 : viewer, x.kind) - x.base), need: x.need, reward: x.reward })),
-    spies: spyView(w, viewer < 0 ? 0 : viewer), assaults: assaultsView(w, viewer < 0 ? 0 : viewer), capLost: w.shock.get(viewer < 0 ? 0 : viewer) ?? -1, industry: industryView(w, viewer < 0 ? 0 : viewer), scouted: scoutView(w, viewer < 0 ? 0 : viewer), eyes: eyesOf(w).filter((e) => e.owner === (viewer < 0 ? 0 : viewer)).flatMap((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.bubble), Math.round(e.radar), e.work ? -1 : e.node, e.work ? 0 : e.radar === 0 && w.places.get(e.node)?.owner !== e.owner ? 1 : 0, Math.round(e.f * 100)]), heard: viewer < 0 ? [] : heardPosts(w, viewer), counties: countyView(w, viewer < 0 ? 0 : viewer), forms: [...w.forms.values()].filter((f) => f.owner === (viewer < 0 ? 0 : viewer)).sort((a, b) => a.id - b.id).map((f) => ({ id: f.id, ech: f.ech, ord: f.ord, at: f.at, name: f.name, units: [...f.units], subs: [...f.subs], parent: f.parent, left: Math.max(0, f.ready - w.tick), mixed: f.mixed, pend: f.pend?.length ? 1 : 0 })), works: worksView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
+    spies: spyView(w, viewer < 0 ? 0 : viewer), assaults: assaultsView(w, viewer < 0 ? 0 : viewer), capLost: w.shock.get(viewer < 0 ? 0 : viewer) ?? -1, industry: industryView(w, viewer < 0 ? 0 : viewer), scouted: scoutView(w, viewer < 0 ? 0 : viewer), eyes: eyesOf(w).filter((e) => e.owner === (viewer < 0 ? 0 : viewer)).flatMap((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.bubble), Math.round(e.radar), e.work ? -1 : e.node, e.work ? 0 : e.radar === 0 && w.places.get(e.node)?.owner !== e.owner ? 1 : 0, Math.round(e.f * 100)]), heard: viewer < 0 ? [] : heardPosts(w, viewer), counties: countyView(w, viewer < 0 ? 0 : viewer), forms: [...w.forms.values()].filter((f) => f.owner === (viewer < 0 ? 0 : viewer)).sort((a, b) => a.id - b.id).map((f) => ({ id: f.id, ech: f.ech, ord: f.ord, at: f.at, name: f.name, units: [...f.units], subs: [...f.subs], parent: f.parent, left: Math.max(0, f.ready - w.tick), mixed: f.mixed, pend: f.pend?.length ? 1 : 0, dom: f.dom ?? 0 })), works: worksView(w, viewer < 0 ? 0 : viewer), research: { done: [...(w.research.get(viewer < 0 ? 0 : viewer)?.done ?? [])], cur: w.research.get(viewer < 0 ? 0 : viewer)?.cur ?? -1, got: w.research.get(viewer < 0 ? 0 : viewer)?.got ?? 0, rate: researchRate(w, viewer < 0 ? 0 : viewer) },
     deploy: Float32Array.from(ids, (i) => { const d = deployLeft(w, i); return d < 0 ? -1 : (d * TICK_SECONDS) / 60; }),
     ready: Uint8Array.from(ids, (i) => w.ready[i] as number), wake: Float32Array.from(ids, (i) => ((w.wake[i] as number) * TICK_SECONDS) / 3600), ledger: ledgerOf(w, viewer < 0 ? 0 : viewer), taxRate: w.taxRate.get(viewer < 0 ? 0 : viewer) ?? 1, broke: w.broke.get(viewer < 0 ? 0 : viewer) ?? 0,
     holders: [...w.held].sort((a, b) => a[0] - b[0]).flatMap(([n, s]) => [...s].sort((a, b) => a - b).map((st) => [st, n] as [number, number])),
     held: viewer < 0 ? [] : [...(w.held.get(viewer) ?? [])].sort((a, b) => a - b), rep: viewer < 0 ? [] : [...(w.rep.get(viewer) ?? [])].sort((a, b) => a[0] - b[0]),
     capability: capabilityOf(w, viewer < 0 ? 0 : viewer),
+    ...airSeaView(w, viewer < 0 ? 0 : viewer, ids),
     ...aiView(w, viewer < 0 ? 0 : viewer), ...diploView(w, viewer < 0 ? 0 : viewer),
     contacts, blown: [...w.blown].sort((a, b) => a - b), hash: hashWorld(w),
   };
+}
+
+/** Bases, harbours, sortie states and naval orders of the viewer (air and naval plan). */
+function airSeaView(w: World, me: number, ids: number[]): Pick<Snapshot, 'air' | 'sortieLog' | 'bases'> {
+  const air = {
+    st: Uint8Array.from(ids, (i) => w.air.get(i)?.st ?? 255), home: Int32Array.from(ids, (i) => w.air.get(i)?.home ?? -1), m: Uint8Array.from(ids, (i) => w.air.get(i)?.m ?? 0),
+    band: Uint8Array.from(ids, (i) => w.air.get(i)?.band ?? 1), passes: Uint8Array.from(ids, (i) => w.air.get(i)?.passes ?? 0), bingo: Float32Array.from(ids, (i) => (w.air.has(i) ? bingoOf(w, i) : 0)),
+    naval: Uint8Array.from(ids, (i) => w.naval.get(i)?.m ?? 0), navalNode: Int32Array.from(ids, (i) => w.naval.get(i)?.node ?? -1), docked: Int32Array.from(ids, (i) => (isShip(w.kind[i] as number) ? dockedAt(w, i) : -1)),
+  };
+  const bases: number[] = [];
+  const dockN = new Map<number, number>(); for (const h of air.docked) if (h >= 0) dockN.set(h, (dockN.get(h) ?? 0) + 1);
+  for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) {
+    const mine = p.owner === me, cap = mine ? capacityOf(w, n, 7) : 0, hl = mine ? harbourLevel(w, n) : 0, blk = blockaded(w, n) ? 1 : 0;
+    if (!cap && !hl && !(blk && p.owner !== me && [...w.naval].some(([u, o]) => o.node === n && o.m === N_BLOCKADE && w.owner[u] === me))) continue;
+    bases.push(n, cap, cap ? basedAt(w, n).filter((u) => w.owner[u] === me).length : 0, cap ? runwayOf(w, n, 7) : 0, hl, hl * BERTHS_PER_LEVEL, dockN.get(n) ?? 0, blk);
+  }
+  return { air, sortieLog: w.sortieLog.filter((r) => r.owner === me).slice(-30).map((r) => ({ tick: r.tick, unit: r.unit, kind: r.kind, m: r.m, text: r.text, dmg: r.dmg, lost: r.lost })), bases };
 }
 
 /** What the viewer may see of the AI's ladder, news and deterrence ledger (design 12.5 to 12.7). */

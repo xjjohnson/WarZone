@@ -2,7 +2,7 @@
 // units that its side holds a fresh classified contact on, and wears down enemy places a friendly unit can spot.
 import { RATE, ENGAGE_EVERY, DEF, dugIn, alive } from './combat.js';
 import { contactsOf, CLASSIFIED } from './sense.js';
-import { isAir, isShip, PATROL_BOAT, DESTROYER, CORVETTE, FRIGATE, CRUISER } from './nav.js';
+import { isAir, isShip, PATROL_BOAT, DESTROYER, CORVETTE, FRIGATE, CRUISER, SHIP_RANGES } from './nav.js';
 import { ammoAttack, AMMO_PER_SWEEP } from './supply.js';
 import { defMul, atkMul } from './modules.js';
 import { lose, targetClass } from './airwar.js';
@@ -10,13 +10,14 @@ import { ready, siegeFire, HARD_SHARE } from './arms.js';
 import { mayBombard } from './roe.js';
 import type { World } from './world.js';
 
-/** Shore bombardment by ship kind: reach in metres, attack points against ground units, integrity taken off a spotted place per sweep. */
+/** Shore bombardment by ship kind: reach in metres (from the one ship range table, SHIP_RANGES in nav.ts), attack points against ground units, integrity taken off a spotted place per sweep. */
+const shore = (k: number): number => (SHIP_RANGES[k] as { shore: number }).shore;
 export const SHORE: Record<number, { range: number; atk: number; siege: number }> = {
-  [PATROL_BOAT]: { range: 4000, atk: 0.4, siege: 0.1 },
-  [DESTROYER]: { range: 20000, atk: 0.8, siege: 0.3 },
-  [CORVETTE]: { range: 12000, atk: 0.6, siege: 0.2 },
-  [FRIGATE]: { range: 25000, atk: 1, siege: 0.4 },
-  [CRUISER]: { range: 40000, atk: 1.6, siege: 0.8 },
+  [PATROL_BOAT]: { range: shore(PATROL_BOAT), atk: 0.4, siege: 0.1 },
+  [DESTROYER]: { range: shore(DESTROYER), atk: 0.8, siege: 0.3 },
+  [CORVETTE]: { range: shore(CORVETTE), atk: 0.6, siege: 0.2 },
+  [FRIGATE]: { range: shore(FRIGATE), atk: 1, siege: 0.4 },
+  [CRUISER]: { range: shore(CRUISER), atk: 1.6, siege: 0.8 },
 };
 
 export function shoreFire(w: World): void {

@@ -1,7 +1,8 @@
 // Engagement and morale (design 3.1). Units within ENGAGE_M of an enemy exchange fire every tick. Damage falls on
 // strength; losses, being outnumbered and being flanked wear down morale; a unit whose morale is gone is broken
 // and no longer fights. Entrenching (standing still) multiplies defence up to ENTRENCH_MAX.
-import { isAir, isShip, SAM, MISSILE, SPECIAL_FORCES, SENSOR_TEAM } from './nav.js';
+import { isAir, isShip, SAM, MISSILE, SPECIAL_FORCES, SENSOR_TEAM, SHIP_RANGES } from './nav.js';
+import { isLow, SAM_LOW_M } from './sortie.js';
 import { contactsOf } from './sense.js';
 import { placesTick } from './places.js';
 import { ammoAttack, AMMO_PER_SWEEP, PARTS_PER_DAMAGE } from './supply.js';
@@ -34,7 +35,18 @@ export const ATK = [0.2, 1.6, 1, 0.4, 0, 0.2, 0, 0, 0, 0, 1.0, 2.2, 2.6, 0, 0, 0
 export const DEF = [0.5, 1.4, 1, 0.6, 0.5, 0.5, 1, 1, 1, 1, 0.7, 1.5, 0.8, 1, 1, 1, 1, 0.9, 0.5, 0.6, 0.4, 0.5, 0.5, 0.4, 0.4, 0.5, 0.8, 0.5, 0.4, 0.8, 1, 1, 1, 1, 1.8, 0.7, 0.5, 0.9, 1.2, 1.9, 0.6, 0.5];
 /** Ships fight ships within this range (design 3.3); ground units fight ground units within ENGAGE_M. */
 export const NAVAL_ENGAGE_M = 12000;
-const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAGE_M);
+/** Ships reach other ships as far as their guns and missiles go (nav.ts SHIP_RANGES), but past NAVAL_ENGAGE_M only at what their side sees: a fresh contact. */
+const NAVAL_CELL = Math.max(NAVAL_ENGAGE_M, ...Object.values(SHIP_RANGES).map((r) => r.sea));
+const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_CELL : ENGAGE_M);
+/** Contacts this fresh count as seen for a ship's long shot. */
+export const SHIP_SEEN_TICKS = 30;
+/** Can ship u fire on ship e: in its reach and either close or held as a fresh contact by u's side? */
+export function shipHits(w: World, u: number, e: number): boolean {
+  const d = Math.hypot((w.x[u] as number) - (w.x[e] as number), (w.y[u] as number) - (w.y[e] as number));
+  if (d > Math.max(NAVAL_ENGAGE_M, SHIP_RANGES[w.kind[u] as number]?.sea ?? 0)) return false;
+  if (d <= NAVAL_ENGAGE_M) return true;
+  const c = contactsOf(w, w.owner[u] as number).get(e); return !!c && w.tick - c.t <= SHIP_SEEN_TICKS;
+}
 
 /** What the battle report shows (design 3.1 and the combat mockups): why a unit left the fight and what it cost. */
 export interface BattleEvent {
@@ -83,7 +95,8 @@ export function engage(w: World): void {
     const ex = w.x[e] as number, ey = w.y[e] as number, CELL = rangeOf(k), ship = isShip(k) ? 1 : 0, cx = Math.floor(ex / CELL), cy = Math.floor(ey / CELL);
     foes.length = 0;
     for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const u of grid.get(key(cx + gx, cy + gy) * 2 + ship) ?? []) {
-      if (w.owner[u] !== w.owner[e] && Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) <= CELL) foes.push(u);
+      if (w.owner[u] === w.owner[e]) continue;
+      if (ship ? shipHits(w, u, e) || shipHits(w, e, u) : Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) <= CELL) foes.push(u);
     }
     if (!foes.length) continue;
     contact[e] = 1; markContact(w, e); for (const u of foes) if (u > e) pairs.push(e, u); else pairs.push(u, e);
@@ -108,7 +121,7 @@ export function engage(w: World): void {
     // each enemy's fire is shared among the units it can reach; here e takes its share from every foe (equal split by distance-free rule)
     let dmg = 0, vx = 0, vy = 0;
     for (const u of list) {
-      if (broken(w, u) || isOut(w, u, WEAPONS) || !mayFire(w, u, e)) continue;
+      if (broken(w, u) || isOut(w, u, WEAPONS) || !mayFire(w, u, e) || (isShip(k) && !shipHits(w, u, e))) continue;
       dmg += RATE * (ATK[w.kind[u] as number] as number) * ((S[u] as number) / 100) * part(u) * formAttack(w, u) * atkMul(w, u) * vsMul(w.kind[u] as number, k) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
       if (mark && (ATK[w.kind[u] as number] as number) > 0) fired[u] = 1;
       const d = Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) || 1; vx += ((w.x[u] as number) - ex) / d; vy += ((w.y[u] as number) - ey) / d;
@@ -181,8 +194,8 @@ export function samFire(w: World): void {
     if (w.kind[s] !== SAM || !alive(w, s) || isOut(w, s, WEAPONS)) continue;
     for (const c of contactsOf(w, w.owner[s] as number).values()) {
       const u = c.unit;
-      if (!alive(w, u) || !isAir(w.kind[u] as number) || w.tick - c.t > ENGAGE_EVERY + 1) continue;
-      if (Math.hypot((w.x[u] as number) - (w.x[s] as number), (w.y[u] as number) - (w.y[s] as number)) <= SAM_RANGE_M) w.str[u] = Math.max(0, (w.str[u] as number) - SAM_DAMAGE * airVuln(w.kind[u] as number));
+      if (!alive(w, u) || !isAir(w.kind[u] as number) || (w.alt[u] as number) <= 0 || w.tick - c.t > ENGAGE_EVERY + 1) continue;
+      if (Math.hypot((w.x[u] as number) - (w.x[s] as number), (w.y[u] as number) - (w.y[s] as number)) <= (isLow(w, u) ? SAM_LOW_M : SAM_RANGE_M)) w.str[u] = Math.max(0, (w.str[u] as number) - SAM_DAMAGE * airVuln(w.kind[u] as number));
     }
   }
 }

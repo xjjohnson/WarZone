@@ -68,18 +68,18 @@ function antiRadar(w: World, a: number, ax: number, ay: number, owner: number): 
   w.ammo[a] = Math.max(0, (w.ammo[a] as number) - AMMO_PER_SWEEP * 2);
 }
 
-/** Run once per combat sweep. */
+/** Run once per combat sweep. Aircraft based at an airfield (sortie.ts) fight in passes on their sorties instead. */
 export function airWar(w: World): void {
   for (let a = 0; a < w.count; a++) {
     const ak = w.kind[a] as number;
-    if (!armed(ak) || !alive(w, a) || (w.alt[a] as number) <= 0 || (w.carrier[a] as number) >= 0 || isOut(w, a, WEAPONS)) continue;
+    if (!armed(ak) || w.air.has(a) || !alive(w, a) || (w.alt[a] as number) <= 0 || (w.carrier[a] as number) >= 0 || isOut(w, a, WEAPONS)) continue;
     const lo = loadoutOf(w, a); if (!lo || (w.fitLeft[a] as number) > 0) continue;
     const ax = w.x[a] as number, ay = w.y[a] as number, owner = w.owner[a] as number;
     if (lo.name === 'Anti-radar') { antiRadar(w, a, ax, ay, owner); continue; }
     let best = -1, bestDmg = 0;
     for (const c of contactsOf(w, owner).values()) {
       const u = c.unit;
-      if (!alive(w, u) || w.owner[u] === owner || w.tick - c.t > ENGAGE_EVERY + 1 || (w.carrier[u] as number) >= 0) continue;
+      if (!alive(w, u) || w.owner[u] === owner || w.tick - c.t > ENGAGE_EVERY + 1 || (w.carrier[u] as number) >= 0 || (isAir(w.kind[u] as number) && (w.alt[u] as number) <= 0)) continue;
       const k = w.kind[u] as number, cls = targetClass(k), atk = lo.atk[cls] as number; if (atk <= 0) continue;
       const d = Math.hypot((w.x[u] as number) - ax, (w.y[u] as number) - ay);
       if (d > (cls === 2 ? AIR_REACH_M : STRIKE_M)) continue;
