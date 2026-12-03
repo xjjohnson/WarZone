@@ -13,7 +13,8 @@ describe('air and naval parts of the map screen', () => {
   it('a parked fighter shows its base, sortie state and the order buttons', () => {
     const s = snap(7, {});
     expect(airSeaRows(s, 0, name)).toContain('Place 3'); expect(airSeaRows(s, 0, name)).toContain('Parked');
-    const a = airSeaActs(s, 0, null); expect(a).toContain('data-air="patrol"'); expect(a).toContain('data-air="strike"'); expect(a).not.toContain('data-air="rtb"');
+    const a = airSeaActs(s, 0, null); expect(a).toContain('data-air="patrol"'); expect(a).not.toContain('data-air="strike"'); // its air-to-air load has nothing for the ground
+    expect(airSeaActs(snap(8, {}), 0, null)).toContain('data-air="strike"'); expect(a).not.toContain('data-air="rtb"');
     expect(a).toContain('data-air="band:0"');
   });
   it('an aircraft out on a mission shows fuel against its Bingo line and a Return button', () => {
@@ -30,6 +31,13 @@ describe('air and naval parts of the map screen', () => {
   it('a place card shows the air base and harbour lines', () => {
     const s = snap(7, {}, { bases: [9, 4, 6, 0.5, 2, 8, 1, 0] });
     const r = baseRows(s, 9); expect(r).toContain('6 aircraft based'); expect(r).toContain('crowded'); expect(r).toContain('twice as long'); expect(r).toContain('Level 2, 1 of 8'); expect(baseRows(s, 1)).toBe('');
+  });
+  it('buttons follow the loadout: a fighter on air-to-air gets Intercept and Escort, a CAS jet gets Close support; Strike shows the Aim at chips', () => {
+    const f = airSeaActs(snap(7, {}, { load: Uint8Array.of(0) } as Partial<Snapshot>), 0, null);
+    expect(f).toContain('data-air="intercept"'); expect(f).toContain('data-air="escort"'); expect(f).not.toContain('data-air="cas"'); expect(f).not.toContain('data-air="strike"');
+    const j = airSeaActs(snap(32, {}, { load: Uint8Array.of(0) } as Partial<Snapshot>), 0, 'strike', 2);
+    expect(j).toContain('data-air="cas"'); expect(j).toContain('data-air="aim:1"'); expect(j).toMatch(/class="blow on" data-air="aim:2"/);
+    expect(airSeaActs(snap(32, {}, { load: Uint8Array.of(0) } as Partial<Snapshot>), 0, null)).not.toContain('aim:');
   });
   it('a sortie report reads as one Inbox line', () => { expect(sortieNote({ tick: 1, unit: 0, kind: 8, m: 2, text: 'Bombing run on a place.', dmg: 5, lost: false })).toBe('Bomber: Bombing run on a place.'); });
 });
