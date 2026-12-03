@@ -453,6 +453,9 @@ $('card').addEventListener('click', (e) => {
     if (gr && snap) { const ech = Number(gr.dataset['group']), units = [...groupPick]; groupPick.clear(); post({ kind: 'command', command: { type: 'group', owner: 0, units, ech } }); toast(`Grouping ${units.length} units as a ${ECH_NAMES[ech]?.toLowerCase()}. If it is refused (different places, too few or too many), the card stays as it was.`); return; }
     const fb = el.closest<HTMLElement>('[data-formbat]');
     if (fb) { post({ kind: 'command', command: { type: 'formBattalion', owner: 0, node: Number(fb.dataset['formbat']) } }); toast('Forming a battalion from the idle units of one kind here, if there are 3 or more.'); return; }
+    { const lk = el.closest<HTMLElement>('[data-linkto]'); if (lk) { linkSel.clear(); linkCard(Number(lk.dataset['linkto'])); return; } }
+    { const lp = el.closest<HTMLElement>('[data-linkpick2]'); if (lp && snap) { const fid = Number(lp.dataset['linkpick2']); if (linkSel.has(fid)) linkSel.delete(fid); else linkSel.add(fid); linkCard(selUnit); return; } }
+    { const lg = el.closest<HTMLElement>('[data-linkgo]'); if (lg && snap) { const mine = topFormOf(snap, Number(lg.dataset['linkgo'])); if (mine) { const fs = [mine, ...[...linkSel].map((x) => snap!.forms.find((f) => f.id === x)).filter((f): f is Form => !!f)], up = Number(lg.dataset['up']); post({ kind: 'command', command: { type: 'group', owner: 0, units: fs.flatMap((f) => f.units), ech: up } }); linkSel.clear(); toast(`Linking ${fs.length} groups into a ${(ECH_NAMES[up] ?? '').toLowerCase()}. If it is refused, the reason shows in the orders list.`); const q = snap.id.indexOf(selUnit); if (q >= 0) unitCard(q); } return; } }
     const at = el.closest<HTMLElement>('[data-addto]'); if (at) { addToCard(Number(at.dataset['addto'])); return; }
     const af = el.closest<HTMLElement>('[data-addtof]'); if (af) { joinCompany(Number(af.dataset['addfrom']), Number(af.dataset['addtof'])); return; }
     if (el.closest('[data-addx]')) { const q = snap ? snap.id.indexOf(selUnit) : -1; if (q >= 0) unitCard(q); return; }
@@ -1537,9 +1540,11 @@ function standNow(ids: number[]): string {
   const idx = ids.map((id) => s.id.indexOf(id)).filter((i) => i >= 0);
   return summary(idx.map((i) => s.stand[i] as number), idx.map((i) => s.standNode[i] as number), picker.radius, placeName);
 }
+/** The standing order in plain words: what the unit does when you give it nothing else (and while you are away). */
+const standWord = (n: string): string => (n === 'Free' ? 'none' : n);
 function standBtn(s: Snapshot, i: number): string {
   if (!isGround(s.kind[i] as number) || immobile(s.kind[i] as number)) return '';
-  return ` <button class="blow" data-stand="open" title="Hold, Defend sector or Patrol: keeps running while you are away">Orders: ${(STAND_NAMES[s.stand[i] as number] ?? 'Free')}</button>`;
+  return ` <button class="blow" data-stand="open" title="Standing order: what this unit does when you give it nothing else, and while you are away. None means it just waits where it stands. Hold stays put, Defend guards a sector, Patrol walks a loop.">Standing: ${standWord(STAND_NAMES[s.stand[i] as number] ?? 'Free')}</button>`;
 }
 /** Selected units' posts: a ring for a Hold post, a dashed sector for Defend; and the loop being picked for a Patrol. */
 function drawStanding(): void {
@@ -1712,6 +1717,34 @@ function joinTick(s: Snapshot): void {
     else if (s.tick - j.t > 6000) joins.splice(k, 1);
   }
 }
+
+/** Link with another group: companies make a battalion, battalions make a brigade (the same rules as Organise's Link). */
+const linkSel = new Set<number>();
+function linkBtn(s: Snapshot, i: number): string {
+  if (s.owner[i] !== 0 || !isGround(s.kind[i] as number)) return '';
+  const f = topFormOf(s, s.id[i] as number); if (!f || f.ech >= 3) return '';
+  return ` <button class="blow" data-linkto="${s.id[i]}" title="Join this group with another of the same rank into the next rank up">Link with another group…</button>`;
+}
+function linkCard(id: number): void {
+  const s = snap; if (!s) return; const i = s.id.indexOf(id); if (i < 0) return;
+  const mine = topFormOf(s, id), back = '<button class="blow" data-addx="1">Back</button>';
+  if (!mine) { showCard(`<h3>Link with another group</h3><span class="k">This unit is not in a company yet. Make a company first (More, then Add to a company), then link companies into a battalion and battalions into a brigade.</span>`, -1, back); return; }
+  const up = mine.ech + 1, upName = (ECH_NAMES[up] ?? '').toLowerCase(), cap = (CAPS[up] as [number, number])[1];
+  const own = formName(mine);
+  const why = mine.ech >= 3 ? 'A brigade is the highest rank for now.' : mine.left > 0 ? `${own} is still regrouping (${hm((mine.left * TICK_SECONDS) / 3600)} left). Link when it is done.` : '';
+  const q = s.id.indexOf(mine.units[0] as number);
+  const cand = s.forms.filter((f) => f.ech === mine.ech && f.id !== mine.id && !f.parent && s.owner[s.id.indexOf(f.units[0] as number)] === 0).map((f) => {
+    const j = s.id.indexOf(f.units[0] as number), km = j >= 0 && q >= 0 ? Math.hypot((s.pos[j * 2] as number) - (s.pos[q * 2] as number), (s.pos[j * 2 + 1] as number) - (s.pos[q * 2 + 1] as number)) / 1000 : 1e9;
+    const reason = f.left > 0 ? 'still regrouping' : mine.ech === 1 && f.at !== mine.at ? 'elsewhere: bring one to the other first' : '';
+    return { f, km, reason };
+  }).sort((a, b) => a.km - b.km).slice(0, 8);
+  for (const x of [...linkSel]) if (!cand.some((c) => c.f.id === x && !c.reason)) linkSel.delete(x);
+  const rows = cand.map((c) => `<button class="blow${linkSel.has(c.f.id) ? ' on' : ''}" data-linkpick2="${c.f.id}"${c.reason ? ' disabled' : ''}>${linkSel.has(c.f.id) ? '✓ ' : ''}${formName(c.f)} · ${c.f.units.length} units · ${c.km < 0.1 ? 'here' : `${c.km.toFixed(1)} km`}${c.reason ? ` (${c.reason})` : ''}</button>`).join(' ');
+  const n = linkSel.size + 1, ready = !why && linkSel.size >= 1 && n <= cap;
+  const hint = why || (!cand.length ? `No other ${(ECH_NAMES[mine.ech] ?? '').toLowerCase()} to link with. Make another first.` : mine.ech === 1 ? `Pick the companies to join ${own}. They must stand still at one place; the battalion regroups for 90 minutes.` : `Pick the battalions to join ${own}. They can be anywhere: the brigade links at once and marches at the pace of the slowest.`);
+  const go = `<button class="msel" data-linkgo="${id}" data-up="${up}"${ready ? '' : ' disabled'}>Link ${n} as ${upName}</button> ${back}`;
+  showCard(`<h3>Link with another group</h3><span class="k">${hint} A ${upName} takes 2 to ${cap}.</span><div>${why ? '' : rows}</div>`, -1, go);
+}
 function addToCard(id: number): void {
   const s = snap; if (!s) return; const i = s.id.indexOf(id); if (i < 0) return;
   const t = addTargets(s, i);
@@ -1725,7 +1758,7 @@ function groupBits0(s: Snapshot, i: number): { lead?: string; rows: string; why:
     const regroup = f.left > 0 ? `Regrouping: ${hm((f.left * TICK_SECONDS) / 3600)} left.${f.pend ? ' The move you gave it leaves when that is over.' : ' An order you give now is kept and leaves when that is over.'} ` : '';
     const mix = f.mixed ? 'Mixed arms: it marches 10 % slower and fights 10 % weaker than a plain one. ' : f.ech === 3 ? 'A brigade is a command link: its battalions can be anywhere, an order goes to all of them and they keep pace with the slowest. ' : f.ech === 2 ? 'A plain battalion fights 5 % better. ' : '';
     const parts = f.ech === 3 ? `${f.subs.length} battalions (${f.units.length} units)` : f.ech === 2 ? `${f.subs.length} ${f.subs.length === 1 ? 'company' : 'companies'}${f.units.length - f.subs.reduce((a, c) => a + (s.forms.find((x) => x.id === c)?.units.length ?? 0), 0) ? ' and loose units' : ''}` : `${f.units.length} units`;
-    return { lead: f.left > 0 ? (f.pend ? `Leaves in ${hm((f.left * TICK_SECONDS) / 3600)}` : `Regrouping, ${hm((f.left * TICK_SECONDS) / 3600)} left`) : '', rows: row(ECH_NAMES[f.ech] as string, formName(f)) + row('Made of', f.ech === 2 ? `${parts} (${f.units.length} units)` : parts), why: `${regroup}${mix}An order to one goes to all, at the pace of the slowest. `, acts: `<button class="blow" data-members="${f.id}">${openForm === f.id ? 'Fold' : 'Members'}</button> <button class="blow" data-rename="${f.id}">Rename</button> <button class="blow" data-split="${f.id}"${f.left > 0 ? ' disabled' : ''}>${f.ech === 3 ? 'Split into battalions' : f.ech === 2 ? 'Split into companies' : 'Split up'}</button>` + (small && small.id !== f.id ? ` <button class="blow" data-split="${small.id}"${small.left > 0 ? ' disabled' : ''}>Split ${ECH_NAMES[small.ech]?.toLowerCase()} up</button>` : '') };
+    return { lead: f.left > 0 ? (f.pend ? `Leaves in ${hm((f.left * TICK_SECONDS) / 3600)}` : `Regrouping, ${hm((f.left * TICK_SECONDS) / 3600)} left`) : '', rows: row(ECH_NAMES[f.ech] as string, formName(f)) + row('Made of', f.ech === 2 ? `${parts} (${f.units.length} units)` : parts), why: `${regroup}${mix}An order to one goes to all, at the pace of the slowest. ${f.ech < 3 ? `To make a bigger group, tap Link with another group.` : ''} `, acts: `<button class="blow" data-members="${f.id}">${openForm === f.id ? 'Fold' : 'Members'}</button> <button class="blow" data-rename="${f.id}">Rename</button> <button class="blow" data-split="${f.id}"${f.left > 0 ? ' disabled' : ''}>${f.ech === 3 ? 'Split into battalions' : f.ech === 2 ? 'Split into companies' : 'Split up'}</button>` + (small && small.id !== f.id ? ` <button class="blow" data-split="${small.id}"${small.left > 0 ? ' disabled' : ''}>Split ${ECH_NAMES[small.ech]?.toLowerCase()} up</button>` : '') };
   }
   const near = mates(s, i); if (near.length < 2) return { rows: '', why: 'To merge: hold on empty ground and drag a box around units, then tap Merge; they gather and join. ', acts: '' };
   if (!groupPick.size) groupPick.add(id);
@@ -1937,17 +1970,17 @@ function unitCard(i: number): void {
   if (selSet.size) { multiCard(); return; }
   if (equipFor === snap.id[i]) { equipCard(i); return; }
   const k = snap.kind[i] as number, str = snap.str[i] as number, mor = snap.mor[i] as number, dug = snap.dug[i] as number;
-  const status = snap.eng[i] === 1 ? 'In a battle: it holds its ground and trades fire every 15 game minutes until one side is gone or breaks off. Tap Withdraw to break off.' : mor <= BROKEN ? 'Broken: it no longer fights and needs rest.' : snap.state[i] === 2 ? 'No open road to the destination (a blown bridge, a pass closed by snow, or an island).' : snap.state[i] === 1 ? 'On the move.' : dug > 1.02 ? `Holding and digging in: defence x${dug.toFixed(2)} (up to x1.8 after 2 hours still).` : 'Waiting for orders.';
+  const status = snap.eng[i] === 1 ? 'In a battle: it holds its ground and trades fire every 15 game minutes until one side is gone or breaks off. Tap Withdraw to break off.' : mor <= BROKEN ? 'Broken: it no longer fights and needs rest.' : snap.state[i] === 2 ? 'No open road to the destination (a blown bridge, a pass closed by snow, or an island).' : snap.state[i] === 1 ? 'On the move.' : dug > 1.02 ? `Holding and digging in: defence x${dug.toFixed(2)} (up to x1.8 after 2 hours still).` : (groupBits(snap, i).lead ? '' : 'Waiting for orders.');
   const env = snap.env[i] as number, lift = snap.lift[i] as number, xcK = (k === 2 ? XC_FOOT : XC_VEHICLE)[env] ?? 1;
   const ground = !isAir(k) && !isShip(k);
   const envRow = ground && env ? row('Terrain', `${ENV_NAMES[env]}${lift > 1.02 ? `, high ground: sight +${Math.round((lift - 1) * 100)} %` : ''}`) + (canManeuver(k) ? row('Off road', `${Math.round(OFFROAD_K * xcK * 100)} % of road speed${xcK > 1 ? ' (open plains bonus)' : xcK < 1 ? ' (rough ground)' : ''}`) : '') : '';
   const wkBtns = k === 5 ? WORK_KINDS.map((d, q) => `<button class="blow${workKind === q ? ' on' : ''}" data-wk="${q}" title="${d.why}">${workKind === q ? 'Tap a spot on your land' : d.name}: $${d.cost + DISPATCH_FEE}M, ${d.hours ? d.hours + ' h' : 'by damage'}</button> `).join('') : '';
   const xcBtn = wkBtns + (canManeuver(k) ? `<button class="blow" data-xc="1">${xcMode ? 'Off road: tap the map' : 'Move off road'}</button>` : '');
   const tb = transportBits(snap, i), gb = groupBits(snap, i);
-  const lead = snap.owner[i] === 0 && gb.lead ? `<span class="k"><b>${gb.lead}</b></span>` : '';
+  const lead = snap.owner[i] === 0 && gb.lead ? `<div class="k"><b>${gb.lead}</b></div>` : '';
   const eng = snap.eng[i] === 1, hpl = `<div class="hpl"><span class="hp"><i style="width:${Math.max(0, Math.min(100, str))}%;background:${hpColor(str)}"></i></span> <b>${Math.round(str)} %</b> ${hpWord(str)}${eng ? ' <span class="eng">In battle</span>' : ''}</div>`;
   const more = tb.acts + gb.acts + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i);
-  showCard(`<h3>${(() => { const fg = foldedGroup(snap, i); return fg ? formName(fg) : unitLabel(snap, i); })()}</h3>${hpl}<table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span>${ordersBlock(snap, i)}<details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : (snap.eng[i] === 1 ? `<button class="msel wd" data-withdraw="1">Withdraw</button> ` : '') + `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + addBtn(snap, i) + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
+  showCard(`<h3>${(() => { const fg = foldedGroup(snap, i); return fg ? formName(fg) : unitLabel(snap, i); })()}</h3>${hpl}<table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span>${ordersBlock(snap, i)}<details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : (snap.eng[i] === 1 ? `<button class="msel wd" data-withdraw="1">Withdraw</button> ` : '') + `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + linkBtn(snap, i) + (more || addBtn(snap, i) || xcBtn || standBtn(snap, i) ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${standBtn(snap, i)}${addBtn(snap, i)}${xcBtn}${more}</details>` : ''));
 }
 /** Attack with the units picked before the contact was tapped: they drive to where it was seen, follow it, and fight when they meet it. */
 function attackContact(cid: number): void {
