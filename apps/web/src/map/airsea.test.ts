@@ -39,5 +39,10 @@ describe('air and naval parts of the map screen', () => {
     expect(j).toContain('data-air="cas"'); expect(j).toContain('data-air="aim:1"'); expect(j).toMatch(/class="blow on" data-air="aim:2"/);
     expect(airSeaActs(snap(32, {}, { load: Uint8Array.of(0) } as Partial<Snapshot>), 0, null)).not.toContain('aim:');
   });
+  it('a transport shows its fuel reach, where it refuels and a Return to base button', () => {
+    const s = snap(16, { st: Uint8Array.of(255) });
+    expect(airSeaRows(s, 0, name)).toContain('reaches about 4800 km'); expect(airSeaRows(s, 0, name)).toContain('airfield');
+    expect(airSeaActs(s, 0, null)).toContain('data-air="rtb"'); expect(airSeaActs(s, 0, null)).not.toContain('patrol');
+  });
   it('a sortie report reads as one Inbox line', () => { expect(sortieNote({ tick: 1, unit: 0, kind: 8, m: 2, text: 'Bombing run on a place.', dmg: 5, lost: false })).toBe('Bomber: Bombing run on a place.'); });
 });

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createWorld, enqueue, step, attachNav, toSave, fromSave, encodeSave, decodeSave, hashWorld, type World,
-  FIGHTER, BOMBER, AWACS, CAS_JET, M_STRIKE, M_PATROL, M_CAS, M_INTERCEPT, M_ESCORT, AIM_RUNWAY, AIM_AIRDEF, HIGH, OUT, TAKEOFF_TICKS, ESCORT_CUT,
+  FIGHTER, BOMBER, AWACS, CAS_JET, TRANSPORT_AIR, TRANSPORT_HELI, M_STRIKE, M_PATROL, M_CAS, M_INTERCEPT, M_ESCORT, AIM_RUNWAY, AIM_AIRDEF, HIGH, OUT, TAKEOFF_TICKS, ESCORT_CUT,
 } from './index.js';
 import { makeGraph, buildAdjacency, findRoute, makeSea, setWater, isWater, nearestWater, seaRoute } from '@frontline/data';
 import { declareWar } from './nations.js';
@@ -109,6 +109,24 @@ describe('aim at', () => {
     enqueue(v, { type: 'sortie', owner: 0, unit: bb, mission: M_STRIKE, node: 2, aim: AIM_AIRDEF });
     for (let i = 0; i < 900 && !v.sortieLog.some((r) => r.unit === bb && r.text.startsWith('Bombing')); i++) step(v);
     expect(v.places.get(2)!.b![11]).toBe(1);
+  });
+});
+
+describe('transports and bases', () => {
+  it('a transport burns fuel in flight, refuses a flight its tank cannot cover, and refuels at a base of yours', () => {
+    const w = gulf(), t = at(w, 0, 0, TRANSPORT_AIR);
+    expect(w.air.has(t)).toBe(false); // airlift rules stay: no sorties for transports
+    enqueue(w, { type: 'fly', unit: t, x: 40 * KM, y: 120 * KM, alt: 6000 }); run(w, 30);
+    expect(w.fuel[t]).toBeLessThan(100); run(w, 50); expect(w.x[t]).toBe(40 * KM); expect(w.y[t]).toBe(120 * KM);
+    w.fuel[t] = 0.5; enqueue(w, { type: 'fly', unit: t, x: 230 * KM, y: 50 * KM, alt: 6000 }); run(w, 2);
+    expect(w.x[t]).toBe(40 * KM); expect(w.refusals.some((r) => r[2].startsWith('Not enough fuel'))).toBe(true);
+    run(w, 60); expect(w.fuel[t]).toBeGreaterThan(50); // node 4 is an airfield of ours
+  });
+  it('Return to base sends a transport helicopter to the nearest place you hold', () => {
+    const w = gulf(), h = put(w, 0, 70 * KM, 80 * KM, TRANSPORT_HELI); w.fuel[h] = 40;
+    enqueue(w, { type: 'sortie', owner: 0, unit: h, mission: 3 }); run(w, 110);
+    expect(w.x[h]).toBe(97 * KM); expect(w.y[h]).toBe(50 * KM); // the port is the nearest place of ours
+    run(w, 60); expect(w.fuel[h]).toBeGreaterThan(40);
   });
 });
 

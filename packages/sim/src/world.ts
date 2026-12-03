@@ -19,7 +19,8 @@ import { NORMAL, LINK_NOW, sightOf, deployLeft, type Pending } from './comms.js'
 import { repairTick, isOut, MOBILITY } from './systems.js';
 import { modulesTick, startFit, startLoadout, loadoutWhy, has, speedMul, offroadMul, burnMul, BRIDGING } from './modules.js';
 import { nearAirfield } from './transport.js';
-import { airTick, sortieOrder, sortieWhy, bandAlt, bingoOf, capacityOf, basedAt, runwayOf, M_MOVE, type Sortie, type SortieReport } from './sortie.js';
+import { airTick, sortieOrder, sortieWhy, bandAlt, bingoOf, capacityOf, basedAt, runwayOf, M_MOVE, M_RTB, type Sortie, type SortieReport } from './sortie.js';
+import { lifts, liftBurn, liftWhy, liftHome, liftTick } from './airlift.js';
 import { harbourTick, navalOrder, navalWhy, sailTo, shipBurn, dockedAt, harbourLevel, blockaded, BERTHS_PER_LEVEL, N_BLOCKADE, type NavalOrder } from './harbour.js';
 import { feedTick, type FeedItem } from './feed.js';
 import { productionTick, STRUCTURES, buildWhy, trainWhy, startBuild, queueUnit, cancelUnit, cancelBuild, buildSlots, unitSlots } from './production.js';
@@ -281,6 +282,7 @@ export function applyCommands(w: World): void {
     if (c.type === 'fireAt') { for (const u of [...c.units].sort((a, b) => a - b)) { if (c.target < 0) { const m = w.intents.get(u); if (m?.aim && w.owner[u] === c.owner) w.intents.delete(u); continue; } const why = fireAtWhy(w, c.owner, u, c.target); if (why) { refuse(w, c.owner, why); break; } w.intents.set(u, { k: ATTACK_I, node: w.node[u] as number, t: w.tick, hunt: c.target, aim: 1 }); } continue; }
     if (c.type === 'stand') { w.intents.delete(c.unit); const why = standWhy(w, c.owner, c.unit, c.mode, c.node ?? -1, c.points ?? []); if (why) { if (c.mode !== 0) refuse(w, c.owner, why); } else setStand(w, c.unit, c.mode, c.node ?? -1, c.radius, c.points ?? []); continue; }
     if (c.type === 'scenario') { startScenario(w, c, (o, st) => { const s = w.held.get(o) ?? new Set<number>(); s.add(st); claimState(w, o, st); designate(w); w.held.set(o, s); }); continue; }
+    if (c.type === 'sortie' && c.mission === M_RTB && c.unit >= 0 && c.unit < w.count && w.owner[c.unit] === c.owner && lifts(w.kind[c.unit] as number)) { const why = liftHome(w, c.unit); if (why) refuse(w, c.owner, why); continue; }
     if (c.type === 'sortie') { if (c.unit >= 0 && c.unit < w.count && w.owner[c.unit] === c.owner) { const t = { x: c.x, y: c.y, unit: c.target, node: c.node, aim: c.aim }; const why = sortieWhy(w, c.unit, c.mission, t); if (why) refuse(w, c.owner, why); else sortieOrder(w, c.unit, c.mission, { ...t, r: c.r, band: c.band }); } continue; }
     if (c.type === 'band') { const s = w.air.get(c.unit); if (s && w.owner[c.unit] === c.owner && c.band >= 0 && c.band <= 2) { s.band = c.band; if ((w.alt[c.unit] as number) > 0) w.alt[c.unit] = bandAltOf(w, c.unit); } continue; }
     if (c.type === 'naval') { const why = navalWhy(w, c.owner, c.unit, c.mission, c.node); if (why) refuse(w, c.owner, why); else if (!navalOrder(w, c.unit, c.mission, c.node)) refuse(w, c.owner, 'No water route there.'); else { w.fellBack[c.unit] = 0; w.steps.delete(c.unit); } continue; }
@@ -373,6 +375,7 @@ export function applyCommands(w: World): void {
     } else if (c.type === 'fly' && c.unit >= 0 && c.unit < w.count && isAir(w.kind[c.unit] as number)) {
       const a = AIR[w.kind[c.unit] as number] as { ceilingM: number; hoverM: number };
       const u = c.unit, hover = a.hoverM < Infinity;
+      const dry = liftWhy(w, u, c.x, c.y); if (dry) { refuse(w, w.owner[u] as number, dry); continue; }
       // a helicopter cannot lift off from, or land on, ground above its hover ceiling
       if (c.alt <= a.ceilingM && !(hover && w.nav && (groundNear(w.nav, w.x[u] as number, w.y[u] as number) > a.hoverM || groundNear(w.nav, c.x, c.y) > a.hoverM))) { w.tx[u] = c.x; w.ty[u] = c.y; w.alt[u] = c.alt; w.node[u] = -1; w.routes[u] = null; }
     } else if (c.type === 'maneuver' && c.unit >= 0 && c.unit < w.count && canManeuver(w.kind[c.unit] as number)) {
@@ -439,10 +442,12 @@ function stepWorld(w: World): void {
     }
     if (isShip(w.kind[i] as number) && w.nav?.sea) { sail(w, i); continue; }
     const dx = (w.tx[i] as number) - (w.x[i] as number), dy = (w.ty[i] as number) - (w.y[i] as number);
-    const len = Math.hypot(dx, dy);
+    const len = Math.hypot(dx, dy), lift = lifts(w.kind[i] as number);
+    if (lift && len > 0 && (w.fuel[i] as number) <= 0) { w.tx[i] = w.x[i] as number; w.ty[i] = w.y[i] as number; continue; } // a dry transport has come down
     // aircraft, and ships on a map without a water mask, move straight at their own speed
     const d = isAir(w.kind[i] as number) || isShip(w.kind[i] as number) ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * TICK_SECONDS
       : w.xc[i] ? ((KINDS[w.kind[i] as number] as { kmh: number }).kmh / 3.6) * OFFROAD_K * envAt(w, i).speed * partsSpeed(w.parts[i] as number) * speedMul(w, i) * offroadMul(w, i) * TICK_SECONDS : d0;
+    if (lift) liftBurn(w, i, Math.min(len, d));
     if (len <= d) {
       w.x[i] = w.tx[i] as number; w.y[i] = w.ty[i] as number;
       // back on the road network: continue to the destination by road
@@ -451,6 +456,7 @@ function stepWorld(w: World): void {
     else { w.x[i] = (w.x[i] as number) + (dx / len) * d; w.y[i] = (w.y[i] as number) + (dy / len) * d; }
   }
   airTick(w);
+  liftTick(w);
   seasonUpdate(w);
   workTick(w);
   if (w.tick % SUPPLY_EVERY === 0) { supplyTick(w); repairTick(w, SUPPLY_EVERY); }
