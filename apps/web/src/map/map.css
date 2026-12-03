@@ -312,3 +312,11 @@
 #card .ttsum { margin-bottom: 4px; } #card .ttabs { margin: 6px 0 0; }
 #card #ttq { width: 100%; box-sizing: border-box; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: inherit; font: inherit; padding: 0 12px; margin: 2px 0 6px; }
 #ttchip { border-color: var(--accent) !important; color: var(--accent) !important; font-weight: 700; letter-spacing: .08em; }
+/* group card (thread: fix group card layout): body gets the room, actions stay clear of the bottom-left corner (Android chat bubble) */
+#card[data-stop="half"], #card:not([data-stop]) { max-height: 52dvh; }
+#card:not([data-stop="peek"]) > .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; padding-bottom: 10px; }
+#card:not([data-stop="peek"]) > .acts > .msel[data-order] { flex: 1 1 auto; }
+#card .acts details.moreacts { flex: 0 1 auto; margin-left: auto; }
+#card .acts details.moreacts[open] { flex: 1 1 100%; }
+#card .acts details.moreacts[open] > :not(summary) { margin-left: 0; }
+#card .k > b, #card div.k { display: block; }
