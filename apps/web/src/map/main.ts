@@ -457,7 +457,9 @@ $('card').addEventListener('click', (e) => {
     if (rn && snap) { const f = snap.forms.find((x) => x.id === Number(rn.dataset['rename'])); const nm = f ? window.prompt('Name this formation (empty for the automatic name)', f.name || formName(f)) : null; if (f && nm !== null) post({ kind: 'command', command: { type: 'rename', owner: 0, form: f.id, name: nm === formName(f) ? '' : nm } }); return; } }
   { const cr = (e.target as HTMLElement).closest<HTMLElement>('[data-crecon]'); if (cr && snap) { const [uid, cid] = (cr.dataset['crecon'] as string).split(':').map(Number) as [number, number], c = snap.contacts.find((x) => x.unit === cid), i = snap.id.indexOf(uid); if (c && i >= 0 && canManeuver(snap.kind[i] as number)) { post({ kind: 'command', command: { type: 'maneuver', unit: uid, x: c.x, y: c.y } }); toast(`${KINDS[snap.kind[i] as number]?.name ?? 'Your recon unit'} is heading for the contact. It sees about ${Math.round((KINDS[snap.kind[i] as number]?.sight ?? 0) / 1000)} km, so it has to get close to tell what it is.`); } else toast('That unit cannot leave the road.'); return; } }
   const eq = (e.target as HTMLElement).closest<HTMLElement>('[data-equip]');
-  if (eq && snap) { equipFor = eq.dataset['equip'] === 'back' ? -1 : selUnit; const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
+  if (eq && snap) { equipFor = eq.dataset['equip'] === 'back' ? -1 : selUnit; equipSlot = -1; equipPick = 0; loadPick = -1; if (equipFor >= 0) applyStop('full'); const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; }
+  { const t = e.target as HTMLElement, sl = t.closest<HTMLElement>('[data-slot]'), pk = t.closest<HTMLElement>('[data-pick]'), lp = t.closest<HTMLElement>('[data-lpick]');
+    if ((sl || pk || lp) && snap && equipFor >= 0) { if (sl) { equipSlot = Number(sl.dataset['slot']); equipPick = 0; } else if (pk) equipPick = Number(pk.dataset['pick']); else if (lp) loadPick = Number(lp.dataset['lpick']); const i = snap.id.indexOf(selUnit); if (i >= 0) unitCard(i); return; } }
   { const t = e.target as HTMLElement;
     if (t.closest('[data-order]')) { orderPicker(); return; }
     if (t.closest('[data-orderx]')) { orderDone(); return; }
@@ -476,7 +478,7 @@ $('card').addEventListener('click', (e) => {
   const gt = (e.target as HTMLElement).closest<HTMLElement>('[data-goto]');
   if (gt && snap) { const n = Number(gt.dataset['goto']); post({ kind: 'command', command: { type: 'moveTo', unit: selUnit, node: n } }); toast(`Heading for ${placeName(n) || 'the place'}. Open Equipment again when it arrives.`); return; }
   const ft = (e.target as HTMLElement).closest<HTMLElement>('[data-fit]');
-  if (ft && snap) { const [slot, mod] = (ft.dataset['fit'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'fit', unit: selUnit, slot: slot as number, module: mod as number } }); toast(mod ? `Fitting ${MODULES[mod as number]?.name.toLowerCase()}: ${MODULES[mod as number]?.hours} h. It stays put until done.` : `Removing it: ${REMOVE_HOURS} h, half the price back.`); equipFor = -1; return; }
+  if (ft && snap) { const [slot, mod] = (ft.dataset['fit'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'fit', unit: selUnit, slot: slot as number, module: mod as number } }); toast(mod ? `Fitting ${MODULES[mod as number]?.name.toLowerCase()}: ${MODULES[mod as number]?.hours} h. It stays put until done.` : `Removing it: ${REMOVE_HOURS} h, half the price back.`); equipFor = -1; equipSlot = -1; return; }
   const ld = (e.target as HTMLElement).closest<HTMLElement>('[data-load]');
   if (ld && snap) { const p = Number(ld.dataset['load']), i = snap.id.indexOf(selUnit), k = i >= 0 ? (snap.kind[i] as number) : 0; post({ kind: 'command', command: { type: 'loadout', unit: selUnit, preset: p } }); toast(`Rearming with ${LOADOUTS[k]?.[p]?.name ?? 'the new loadout'}: ${REARM_HOURS[k] ?? 1} h on the ground.`); equipFor = -1; return; }
   const aw = (e.target as HTMLElement).closest<HTMLElement>('[data-away]');
@@ -1416,33 +1418,66 @@ function atAirfield(s: Snapshot, i: number): boolean {
   for (let n = 0; n < g.nodeKind.length; n++) if (g.nodeKind[n] === NODE_KIND.airfield && Math.abs((g.nodeX[n] as number) - x) <= AIRFIELD_M && Math.hypot((g.nodeX[n] as number) - x, (g.nodeY[n] as number) - y) <= AIRFIELD_M) return true;
   return false;
 }
+/** Equipment screen state: which slot the picker is open for (-1 is the Gear page), the module tapped in it, the loadout tapped. */
+let equipSlot = -1, equipPick = 0, loadPick = -1;
+const kdl = (pct: number, up: boolean): string => { const r = Math.round(pct); if (!r) return ''; const good = up ? r > 0 : r < 0; return `<em class="kdl ${good ? 'up' : 'dn'}">${r > 0 ? '+' : '−'}${Math.abs(r)} %</em>`; };
+const FXN: Record<string, string> = { atk: 'Firepower', def: 'Toughness', speed: 'Speed', sight: 'Sight', sig: 'Signature', range: 'Fuel range' };
+const fxChips = (m: { fx?: Record<string, number> }): string => Object.entries(m.fx ?? {}).map(([key, v]) => { const pct = Math.round((v - 1) * 100); return `<em class="kdl ${(pct > 0) === (key !== 'sig') ? 'up' : 'dn'}">${FXN[key] ?? key} ${pct > 0 ? '+' : '−'}${Math.abs(pct)} %</em>`; }).join('');
+const nf = (v: number): string => (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString();
+/** One stat as a bar with a base marker, the base number, the new number and a change chip. */
+function statBar(r: { name: string; base: number; fitted: number; unit: string; up: boolean }): string {
+  const sig = r.name === 'Signature', b = sig ? r.base * 100 : r.base, f = sig ? r.fitted * 100 : r.fitted, top = Math.max(b, f, 1e-9) * 1.25, pct = b ? ((f - b) / b) * 100 : 0, changed = Math.abs(f - b) > b * 0.001;
+  const fill = changed ? ((r.up ? pct > 0 : pct < 0) ? 'good' : 'bad') : '';
+  return `<div class="kstat"><span class="nm">${r.name}</span><div class="kbar"><i class="${fill}" style="width:${(f / top) * 100}%"></i><u style="left:${(b / top) * 100}%"></u></div><div class="v">${changed ? `<s>${nf(b)}</s>` : ''}<b>${nf(f)}${sig ? '' : r.unit}</b>${changed ? kdl(pct, r.up) : ''}</div></div>`;
+}
 function equipCard(i: number): void {
   if (!snap) return;
   const s = snap, k = s.kind[i] as number, name = KINDS[k]?.name ?? 'Unit', busy = (s.fitHours[i] as number) > 0;
+  const head = `<h3>${name}</h3><div class="ktabs"><span>Status</span><span class="on">${hasLoadouts(k) ? 'Loadout' : 'Gear'}</span></div>`;
   if (hasLoadouts(k)) {
-    const air = atAirfield(s, i), cur = s.load[i] as number, list = LOADOUTS[k] ?? [];
-    const why = busy ? 'Already rearming.' : air ? `Rearming takes ${REARM_HOURS[k] ?? 1} h on the ground at this airfield.` : 'Land at an airfield to change the loadout.';
-    showCard(`<h3>${name}: loadout</h3><h4>Stats</h4><table>${unitSheet(k, 0, 0).filter((r) => r.name !== 'Signature' && r.name !== 'Equipment upkeep').map((r) => row(r.name, `${Math.round(r.base * 100) / 100}${r.unit}`)).join('')}</table><h4>Loadouts</h4><table>${list.map((l, p) => row(`${l.name}${p === cur ? ' (now)' : ''}`, l.atk.map((v, q) => `${(ATK_NAMES[q] as string)[0]}${v}`).join(' '))).join('')}</table><span class="k">${list.map((l) => `<b>${l.name}</b>: ${l.why}`).join(' ')} Attack is shown against Soft, Hard, Air and Naval targets, for the air war. ${why}</span>`, s.id[i] as number,
-      list.map((l, p) => (p === cur ? '' : ` <button class="blow" data-load="${p}"${busy || !air ? ' disabled' : ''}>${l.name}</button>`)).join('') + ' <button class="blow" data-equip="back">Back</button>');
+    const air = atAirfield(s, i), cur = s.load[i] as number, list = LOADOUTS[k] ?? [], pick = loadPick >= 0 && loadPick < list.length ? loadPick : cur, sel = list[pick], now = list[cur];
+    const can = !busy && air, hrs = REARM_HOURS[k] ?? 1;
+    const note = busy ? `<div class="knote w"><div><b>Rearming</b>It cannot fly until the new load is on.</div></div>` : air ? `<div class="knote ok"><div><b>Rearm here</b>Takes ${hrs} h on the ground at this airfield.</div></div>` : `<div class="knote w"><div><b>Land to change the loadout</b>Loadouts are changed on the ground at an airfield.</div></div>`;
+    const bars = ATK_NAMES.map((n, q) => { const v = sel?.atk[q] ?? 0, o = now?.atk[q] ?? 0; return `<div class="kbk"><span>${n}</span><div class="kbar"><i class="${v > o ? 'good' : v < o ? 'bad' : ''}" style="width:${Math.min(100, v * 3.2)}%"></i></div><b>${v}${v !== o ? ` <small class="${v > o ? 'up' : 'dn'}">${v > o ? '▲' : '▼'}</small>` : ''}</b></div>`; }).join('');
+    const reach = sel && now ? [kdl((sel.range / now.range - 1) * 100, true) && `Range ${kdl((sel.range / now.range - 1) * 100, true)}`, sel.sight !== now.sight ? `Sight ${kdl((sel.sight / now.sight - 1) * 100, true)}` : ''].filter(Boolean).join(' ') : '';
+    showCard(`${head}<div class="kchips">${list.map((l, p) => `<button class="kchip${p === pick ? ' on' : ''}" data-lpick="${p}">${l.name}${p === cur ? ' · now' : ''}</button>`).join('')}</div><div class="kprev plain"><span>${sel?.why ?? ''}</span></div><h5>Attack against (${sel && sel !== now ? 'now → ' + sel.name : 'now'})</h5>${bars}${reach ? `<div class="kfx">${reach}</div>` : ''}${note}`, s.id[i] as number,
+      `<div class="kpin"><button class="kghost" data-equip="back">Back</button><button class="kprim" data-load="${pick}"${can && pick !== cur ? '' : ' disabled'}>${pick === cur ? 'Already loaded' : `Rearm with ${sel?.name ?? ''} · ${hrs} h`}</button></div>`);
     return;
   }
   const site = fitSite(s, i), funds = s.funds, n = slotsOf(k);
-  const where = busy ? 'A refit is under way.' : site >= 0 ? `At ${placeName(site)}: you can fit equipment here. The unit stays put while it refits.` : `Equipment is fitted within ${FIT_M / 1000} km of a ${isShip(k) ? 'port' : 'city or military base'} you hold.`;
   const fitted = [...Array(n).keys()].map((q) => s.mods[i * 2 + q] as number);
   const free = fitted.findIndex((id) => !id);
-  const avail = MODULES.map((m, id) => ({ m, id })).filter(({ id }) => id && fits(k, id) && !fitted.includes(id));
-  const can = !busy && site >= 0;
-  const near = !busy && site < 0 ? nearestFitSite(s, i) : -1;
-  const lead = busy ? '' : site < 0 ? `<b>Cannot fit here.</b> ${isShip(k) ? 'Ships' : 'Units'} must be within ${FIT_M / 1000} km of a ${isShip(k) ? 'port' : 'city or military base'} you hold.${near >= 0 ? ` The nearest is ${placeName(near) || 'a place of yours'}, ${(Math.hypot((g.nodeX[near] as number) - (s.pos[i * 2] as number), (g.nodeY[near] as number) - (s.pos[i * 2 + 1] as number)) / 1000).toFixed(0)} km away.` : ' You hold none yet.'} ` : '';
+  const can = !busy && site >= 0, near = !busy && site < 0 ? nearestFitSite(s, i) : -1;
+  const place = (m: number): string => placeName(m) || 'a place of yours';
+  const away = (m: number): string => (Math.hypot((g.nodeX[m] as number) - (s.pos[i * 2] as number), (g.nodeY[m] as number) - (s.pos[i * 2 + 1] as number)) / 1000).toFixed(0);
+  const site0 = isShip(k) ? 'port' : 'city or military base';
+  const notice = busy ? `<div class="knote w"><div><b>A refit is under way</b>The unit stays put while it refits: ${hm(s.fitHours[i] as number)} left.</div></div>`
+    : site < 0 ? `<div class="knote w"><div><b>Cannot fit here</b>${isShip(k) ? 'Ships' : 'Units'} must be within ${FIT_M / 1000} km of a ${site0} you hold. ${near >= 0 ? `The nearest is ${place(near)}, ${away(near)} km away.` : 'You hold none yet.'}</div></div>` : '';
+  const lock = can ? '' : ' disabled';
+  // ----- the picker for one slot -----
+  if (equipSlot >= 0 && equipSlot < n) {
+    const q = equipSlot, others = fitted.filter((_, z) => z !== q);
+    const avail = MODULES.map((m, id) => ({ m, id })).filter(({ id }) => id && fits(k, id) && !others.includes(id) && id !== fitted[q]);
+    const pick = avail.some((x) => x.id === equipPick) ? equipPick : 0, mp = MODULES[pick];
+    const trial = fitted.slice(); trial[q] = pick;
+    const base0 = unitSheet(k, fitted[0] ?? 0, fitted[1] ?? 0), prev = unitSheet(k, trial[0] ?? 0, trial[1] ?? 0);
+    const diff = prev.map((r) => ({ r, o: base0.find((x) => x.name === r.name) ?? { ...r, fitted: 0 } })).filter(({ r, o }) => Math.abs(r.fitted - o.fitted) > 1e-6);
+    const sg = (r: { name: string; fitted: number }): number => (r.name === 'Signature' ? r.fitted * 100 : r.fitted);
+    const prevHtml = pick ? `<div class="kprev"><b>Preview with ${mp?.name}</b>${diff.map(({ r, o }) => r.name === 'Equipment upkeep' ? `<div><span>Upkeep</span><span>$${nf(o.fitted)}M → <b>$${nf(r.fitted)}M</b> a day</span></div>` : `<div><span>${r.name}</span><span>${nf(sg(o))} → <b>${nf(sg(r))}</b> ${kdl(((r.fitted - o.fitted) / (o.fitted || 1)) * 100, r.up)}</span></div>`).join('') || '<div><span class="k">No change to the numbers.</span></div>'}</div>` : '<div class="kprev plain"><span>Tap a module to see what it changes before you pay.</span></div>';
+    const rows = avail.map(({ m, id }) => { const fx = (m as { fx?: Record<string, number> }).fx; return `<div class="kmod${id === pick ? ' sel' : ''}" data-pick="${id}"><div class="mh"><b>${m.name}</b><span>$${m.cost}M · ${m.hours} h</span></div><div class="fx">${fxChips({ fx }) || `<span class="k">${m.why}</span>`}</div>${id === pick ? `<p>${fx ? m.why + ' ' : ''}Upkeep $${m.upkeep}M a day.</p>` : ''}</div>`; }).join('');
+    const afford = mp ? funds >= mp.cost : false;
+    showCard(`<h3><button class="kback" data-slot="-1" aria-label="Back">‹</button> Slot ${q + 1}: choose a module <span class="k">$${Math.round(funds).toLocaleString()}M</span></h3>${notice}${prevHtml}${rows || '<span class="k">Nothing else fits this unit.</span>'}`, s.id[i] as number,
+      `<div class="kpin"><button class="kghost" data-slot="-1">Cancel</button><button class="kprim" data-fit="${q}:${pick}"${can && pick && afford ? '' : ' disabled'}>${!pick ? 'Pick a module' : !can ? 'Cannot fit here' : !afford ? 'Too costly' : `Fit ${mp?.name} · $${mp?.cost}M · ${mp?.hours} h`}</button></div>`);
+    return;
+  }
+  // ----- the Gear page: base stats, gear as the change, slot tiles -----
   const sheet = unitSheet(k, fitted[0] ?? 0, fitted[1] ?? 0);
-  const nf = (v: number): string => (v >= 100 ? Math.round(v) : Math.round(v * 100) / 100).toString();
-  const stat = sheet.map((r) => { const d = r.fitted - r.base, good = r.up ? d > 0.001 : d < -0.001, bad = r.up ? d < -0.001 : d > 0.001; return r.name === 'Equipment upkeep' ? `<tr><td class="k">${r.name}</td><td>$${nf(r.fitted)}M a day</td></tr>` : `<tr><td class="k">${r.name}</td><td>${nf(r.base)}${r.unit}${Math.abs(d) > 0.001 ? ` <b class="${good ? 'up' : bad ? 'dn' : ''}">&rarr; ${nf(r.fitted)}${r.unit}</b>` : ''}</td></tr>`; }).join('');
-  const FXN: Record<string, string> = { atk: 'Firepower', def: 'Toughness', speed: 'Speed', sight: 'Sight', sig: 'Signature', range: 'Fuel range' };
-  const fxText = (m: { fx?: Record<string, number> }): string => Object.entries(m.fx ?? {}).map(([key, v]) => { const pct = Math.round((v - 1) * 100); return `<i class="${(pct > 0) === (key !== 'sig') ? 'up' : 'dn'}">${FXN[key] ?? key} ${pct > 0 ? '+' : ''}${pct} %</i>`; }).join('');
-  const slotRows = fitted.map((id, q) => `<div class="mod"><b>Slot ${q + 1}: ${id ? MODULES[id]?.name : 'empty'}</b>${id ? ` ${fxText(MODULES[id] as { fx?: Record<string, number> })}<span class="k"> ${MODULES[id]?.why}</span><br><button class="blow" data-fit="${q}:0"${can ? '' : ' disabled'}>Remove (+$${(MODULES[id]?.cost ?? 0) * REMOVE_REFUND}M back, ${REMOVE_HOURS} h)</button>` : ''}</div>`).join('');
-  const availRows = avail.map(({ m, id }) => `<div class="mod"><b>${m.name}</b> ${fxText(m as { fx?: Record<string, number> })}<span class="k"> ${m.why}</span><br><span class="k">$${m.cost}M, ${m.hours} h to fit, $${m.upkeep}M a day</span> <button class="blow" data-fit="${free}:${id}"${can && free >= 0 && funds >= m.cost ? '' : ' disabled'}>${free < 0 ? 'Slots full' : funds < m.cost ? 'Too costly' : 'Fit'}</button></div>`).join('');
-  const acts = (near >= 0 && isGround(k) ? `<button class="blow" data-goto="${near}">Send to ${placeName(near) || 'the nearest place'} to fit</button> ` : '') + '<button class="blow" data-equip="back">Back</button>';
-  showCard(`<h3>${name}: equipment</h3><span class="k">${lead}${n} slot${n > 1 ? 's' : ''}. ${where} Treasury $${Math.round(funds).toLocaleString()}M.</span><h4>Stats (default &rarr; with equipment)</h4><table>${stat}</table><h4>Fitted</h4>${slotRows}${avail.length ? `<h4>Available</h4>${availRows}` : ''}`, s.id[i] as number, acts);
+  const stat = sheet.filter((r) => r.name !== 'Equipment upkeep').map(statBar).join('');
+  const upkeep = sheet.find((r) => r.name === 'Equipment upkeep')?.fitted ?? 0;
+  const slotTiles = fitted.map((id, q) => id ? `<div class="kslot"><div class="sh"><div class="t"><b>${MODULES[id]?.name}</b><span>Slot ${q + 1} · fitted</span></div></div><div class="fx">${fxChips(MODULES[id] as { fx?: Record<string, number> }) || `<span class="k">${MODULES[id]?.why}</span>`}</div><div class="sa"><button data-slot="${q}"${lock}>Change</button><button data-fit="${q}:0"${lock}>Remove · $${Math.round((MODULES[id]?.cost ?? 0) * REMOVE_REFUND)}M back</button></div></div>`
+    : `<div class="kslot empty"${can ? ` data-slot="${q}"` : ''}><div class="sh"><div class="t"><b>Slot ${q + 1} · empty</b><span>${can ? `Tap to see what fits a ${name.toLowerCase()}` : 'Available at a place you hold'}</span></div><span class="chev">${can ? '›' : ''}</span></div></div>`).join('');
+  const acts = `<div class="kpin"><button class="kghost" data-equip="back">Back</button>${near >= 0 && isGround(k) && !busy ? `<button class="kprim" data-goto="${near}">Send to ${place(near)} · ${away(near)} km</button>` : free >= 0 ? `<button class="kprim" data-slot="${free}"${lock}>Fit a module in slot ${free + 1}</button>` : ''}</div>`;
+  showCard(`${head}${notice}<div class="kcol"><span>Stat</span><span>Base → with gear</span></div>${stat}<h5>Slots · ${fitted.filter(Boolean).length} of ${n}</h5>${slotTiles}<table>${row('Gear upkeep', `$${nf(upkeep)}M a day`)}${row('Treasury', `$${Math.round(funds).toLocaleString()}M`)}</table>`, s.id[i] as number, acts);
 }
 
 // ---------- disabled systems (design 9.1) ----------
