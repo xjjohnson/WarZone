@@ -253,7 +253,7 @@ function plantFlow(c: HubCtx, u: HubUi): string {
   }
   h += `<p class="muted">${esc(c.placeName(u.spyNode))}. Pick what the agent does. Higher risk means a higher chance to be caught each hour.</p><div class="list">${MODE_NAME.map((nm, i) => `<button class="crow${u.spyMode === i ? ' on' : ''}" data-h="spymodepick:${i}" aria-pressed="${u.spyMode === i}"><span class="nh"><b>${nm}</b><span class="chip">${RISK_TXT(i)}</span></span><span class="muted">${MODE_WHY[i]}</span></button>`).join('')}</div>`;
   const p = pct(u.spyMode, AGENT_COVER, ci);
-  h += `<div class="lrow"><span>Catch chance per hour: <b>${p} %</b></span><span class="muted">0.5 + (Counterintel ${ci} − Cover ${AGENT_COVER}) / 100, scaled by risk. If caught and traced to you, it is a diplomatic incident.</span></div><div class="row"><button class="btn ghost" data-h="spycancel">Cancel</button><button class="btn" data-h="spygo"${s.funds < RECRUIT_COST_M ? ' disabled' : ''}>Assign ($${RECRUIT_COST_M}M)</button></div>`;
+  h += `<div class="lrow"><span>Catch chance per hour: <b>${p} %</b></span><span class="muted">0.5 + (Counterintel ${ci} − Cover ${AGENT_COVER}) / 100, scaled by risk. If caught and traced to you, it is a diplomatic incident.</span></div><div class="kpin"><button class="kghost" data-h="spycancel">Cancel</button><button class="kprim" data-h="spygo"${s.funds < RECRUIT_COST_M ? ' disabled' : ''}>Assign ($${RECRUIT_COST_M}M)</button></div>`;
   return h;
 }
 const nationPick = (c: HubCtx): string => {
