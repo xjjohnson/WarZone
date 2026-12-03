@@ -3,8 +3,8 @@
 import { AGGRESSION, CAUTION, HONOR, PRIDE, GREED } from './personality.js';
 
 export const NAP = 1, TRADE = 2, ALLIANCE = 3, PEACE = 4;
-export const HELP = 5;
-export const TREATY_NAMES = ['None', 'Non-aggression pact', 'Trade pact', 'Alliance', 'Ceasefire', 'Call for help'] as const;
+export const HELP = 5, SELL = 6;
+export const TREATY_NAMES = ['None', 'Non-aggression pact', 'Trade pact', 'Alliance', 'Ceasefire', 'Call for help', 'Supply offer'] as const;
 
 /** What a nation may know about treaties and wars (they are public) and remembers about the others. */
 export interface Diplo {

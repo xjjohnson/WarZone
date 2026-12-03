@@ -9,11 +9,12 @@ import { perceiveAs, ratio, type Perceived } from './ai/perception.js';
 import { evaluate } from './ai/utility.js';
 import { advance, newPair, intentOf, STEP_METER, COLD, MOBILIZATION, ULTIMATUM, INCIDENT, WAR, U_NONE, U_WAIT, U_PAID, U_REFUSED, ULTIMATUM_TICKS, CALM_AFTER_TRIBUTE, type Pair, type LadderEvent } from './ai/ladder.js';
 import { setReadiness as setUnitReadiness, readinessWhy } from './economy.js';
-import { opinion, evalProposal, treatyOf, atWarWith, alliesOf, PEACE, NAP, TRADE, ALLIANCE, DAY, CEASEFIRE_AFTER, WEARY_AFTER, TRUST_START, HELP, HELP_COOLDOWN, helpAnswer, R_ASKED, R_FUNDS, R_NOALLY, R_TERMS, peaceAnswer, noTerms, PAY_STEPS, MAX_TOWNS, TOWN_M, type PeaceTerms } from './ai/diplomacy.js';
+import { opinion, evalProposal, treatyOf, atWarWith, alliesOf, PEACE, NAP, TRADE, ALLIANCE, DAY, CEASEFIRE_AFTER, WEARY_AFTER, TRUST_START, HELP, SELL, HELP_COOLDOWN, helpAnswer, R_ASKED, R_FUNDS, R_NOALLY, R_TERMS, peaceAnswer, noTerms, PAY_STEPS, MAX_TOWNS, TOWN_M, type PeaceTerms } from './ai/diplomacy.js';
 import { pairKey, warKey } from './pairs.js';
 import { PARADE_TICKS, PARADE_COST } from './parade.js';
 import { placeTier, CORE, MID, cede } from './places.js';
 import { KINDS } from './nav.js';
+import { quote } from './market.js';
 import { influenceOf, UNION_AT, AID_CAP, AID_PER_M, AID_STEPS } from './influence.js';
 import { provokedNow } from './scenario.js';
 import type { World } from './world.js';
@@ -31,7 +32,7 @@ export const OPENING_PEACE = 7 * 14400;
 export interface Assessment extends Perceived { ratio: number }
 
 /** News and ledger kinds. News is what the feed shows: a, b are nations, x a number (the demand in millions). */
-export const N_TENSION = 0, N_MOBILIZE = 1, N_ULTIMATUM = 2, N_INCIDENT = 3, N_WAR = 4, N_STANDDOWN = 5, N_PAID = 6, N_REFUSED = 7, N_TREATY = 8, N_PEACE = 9, N_BREAK = 10, N_UNION = 11, N_HOLLOW = 12, N_JOIN = 13;
+export const N_TENSION = 0, N_MOBILIZE = 1, N_ULTIMATUM = 2, N_INCIDENT = 3, N_WAR = 4, N_STANDDOWN = 5, N_PAID = 6, N_REFUSED = 7, N_TREATY = 8, N_PEACE = 9, N_BREAK = 10, N_UNION = 11, N_HOLLOW = 12, N_JOIN = 13, N_SNEAK = 14;
 export interface NewsItem { tick: number; kind: number; a: number; b: number; x: number }
 /** A call-off that deterred: `by` considered attacking `target` and held back for `blocker` (utility.ts), after reaching ladder step `step`. */
 export interface LedgerItem { tick: number; by: number; target: number; blocker: number; step: number }
@@ -149,19 +150,32 @@ const heldPairs = new WeakMap<World, Set<number>>();
 /** The host is catching up time the app was closed (Away mode) or is done with it. */
 export function setAway(w: World, on: boolean): void { w.away = on; if (on) heldPairs.delete(w); }
 
+/** The war starts: the nation attacks, unless Away mode holds its fire against a human nation. */
+function strike(w: World, a: number, t: number, p: Pair): void {
+  p.step = INCIDENT;
+  // Away mode: a computer nation keeps climbing but holds its fire against a human nation until that player is back, unless the setting allows attacks
+  if (w.away && !w.attacksWhileAway && !w.nations.has(t)) { const held = heldPairs.get(w) ?? new Set<number>(); heldPairs.set(w, held); if (!held.has(a * 65536 + t)) { held.add(a * 65536 + t); w.heldFire++; } } else declareWar(w, a, t);
+}
+/** Chance that a nation skips the ultimatum and strikes without warning (surprises are allowed sometimes): bold nations that keep their word least. Never in the Guided or provoked-only modes, never against a treaty partner. */
+export const SNEAK_MAX = 0.3;
+export const sneakChance = (t: readonly number[]): number => Math.min(SNEAK_MAX, 0.5 * (t[0] as number) * (1 - (t[3] as number)));
+export function sneaks(w: World, a: number, t: number): boolean {
+  const n = w.nations.get(a), sc = w.scn; if (!n) return false;
+  if (sc && (sc.provoked || sc.coach === a)) return false;
+  if (treatyOf(plainDiplo(w), a, t)) return false;
+  return ((Math.imul(w.tick + 1, 2654435761) ^ w.seed ^ Math.imul(a * 65536 + t + 1, 40503)) >>> 0) / 4294967296 < sneakChance(n.t);
+}
+
 function apply(w: World, a: number, t: number, ev: LadderEvent, prize: number): void {
   const p = pairOf(w, a, t);
   if (ev.kind === 'nearmiss') { w.ledger.push({ tick: w.tick, by: a, target: t, blocker: ev.blocker, step: 0 }); }
   else if (ev.kind === 'up') {
     if (ev.to === 1) post(w, N_TENSION, a, t);
     else if (ev.to === MOBILIZATION) post(w, N_MOBILIZE, a, t);
+    else if (ev.to === ULTIMATUM && sneaks(w, a, t)) { post(w, N_SNEAK, a, t); strike(w, a, t, p); }
     else if (ev.to === ULTIMATUM) { p.ult = U_WAIT; p.demand = Math.max(5, Math.round(0.25 * prize)); p.deadline = w.tick + ULTIMATUM_TICKS; post(w, N_ULTIMATUM, a, t, p.demand); }
     else if (ev.to === INCIDENT) { post(w, N_INCIDENT, a, t); const q = pairOf(w, t, a); q.grudge = Math.min(2, q.grudge + 0.25); }
-    else if (ev.to === WAR) {
-      p.step = INCIDENT;
-      // Away mode: a computer nation keeps climbing but holds its fire against a human nation until that player is back, unless the setting allows attacks
-      if (w.away && !w.attacksWhileAway && !w.nations.has(t)) { const held = heldPairs.get(w) ?? new Set<number>(); heldPairs.set(w, held); if (!held.has(a * 65536 + t)) { held.add(a * 65536 + t); w.heldFire++; } } else declareWar(w, a, t);
-    }
+    else if (ev.to === WAR) strike(w, a, t, p);
   } else if (ev.from >= MOBILIZATION && ev.to < MOBILIZATION) {
     w.ledger.push({ tick: w.tick, by: a, target: t, blocker: ev.blocker, step: ev.from }); post(w, N_STANDDOWN, a, t);
   }
@@ -200,7 +214,7 @@ export function think(w: World, a: number): void {
 }
 
 // ---------- treaties, proposals and peace (design 13) ----------
-export interface Proposal { from: number; to: number; kind: number; tick: number; /** Ceasefire terms (only on a ceasefire). */ terms?: PeaceTerms }
+export interface Proposal { from: number; to: number; kind: number; tick: number; /** Ceasefire terms (only on a ceasefire). */ terms?: PeaceTerms; /** A call for help: the nation it wants you to fight. */ target?: number; /** A supply offer: stock of resource `res` (0 Fuel, 1 Ammo, 2 Parts, 3 Rations) for `price` $M. */ goods?: { res: number; qty: number; price: number } }
 export interface Answer { tick: number; by: number; with: number; kind: number; ok: boolean; reason: number }
 export const PROPOSAL_TICKS = 7200, ANSWERS_MAX = 40;
 
@@ -327,11 +341,30 @@ function noticeDecoys(w: World, a: number): void {
 export function replyTo(w: World, owner: number, from: number, kind: number, accept: boolean): void {
   const i = w.proposals.findIndex((p) => p.from === from && p.to === owner && p.kind === kind);
   if (i < 0) return;
-  const terms = w.proposals[i]?.terms;
+  const prop = w.proposals[i] as Proposal, terms = prop.terms;
   w.proposals.splice(i, 1);
+  if (kind === HELP) { answerCall(w, owner, from, prop.target ?? -1, accept); return; }
+  if (kind === SELL) { if (accept && prop.goods) buyGoods(w, owner, from, prop.goods); return; }
   if (accept && (kind === PEACE ? atWar(w, owner, from) : !atWarWith(plainWars(w), owner, from))) {
     if (kind === PEACE) { if (!terms || termsWhy(w, from, owner, terms) < 0) signPeace(w, from, owner, terms); } else sign(w, from, owner, kind);
   }
+}
+/** You answer a computer ally's call to join its war: joining earns its trust, refusing costs a little of it (it may well understand). */
+function answerCall(w: World, owner: number, from: number, target: number, accept: boolean): void {
+  if (!atWar(w, from, target) || atWar(w, owner, target) || target === owner) return;
+  if (accept) { declareWar(w, owner, target, true); setTrust(w, from, owner, trustOf(w, from, owner) + 10); post(w, N_JOIN, owner, target, from); }
+  else setTrust(w, from, owner, trustOf(w, from, owner) - 6);
+}
+/** Stock a trading nation sells you lands in your fullest-roomed depot; the money goes to it. Refused when you cannot pay or hold it. */
+export const SUPPLY_LOT = 300;
+function buyGoods(w: World, owner: number, from: number, g: { res: number; qty: number; price: number }): void {
+  const have = w.funds.get(owner) ?? 0; if (have < g.price) return;
+  let best = -1, room = 0;
+  for (const [i, d] of w.depots.entries()) if (d[0] === owner) { const r = 5000 - ((w.depotStock[i] as number[])[g.res] as number); if (r > room) { room = r; best = i; } }
+  if (best < 0 || room < g.qty) return;
+  (w.depotStock[best] as number[])[g.res] = ((w.depotStock[best] as number[])[g.res] as number) + g.qty;
+  w.funds.set(owner, have - g.price); w.funds.set(from, (w.funds.get(from) ?? 0) + g.price);
+  w.deals.set(warKey(owner, from), w.tick); setTrust(w, from, owner, trustOf(w, from, owner) + 2);
 }
 function plainWars(w: World): import('./ai/diplomacy.js').Diplo {
   return { treaties: [], wars: [...w.wars].map(([k, v]) => [Math.floor(k / 65536), k % 65536, v] as [number, number, number]), grudge: new Map(), breakers: new Map(), step: new Map(), lastDeal: new Map(), gap: new Map(), ratio: new Map(), tick: w.tick };
@@ -358,8 +391,20 @@ function diplomacy(w: World, a: number): void {
         proposeTo(w, a, t, PEACE, tt);
       }
       // a nation that is not winning calls its computer allies, once a day at most (they may refuse)
-      if (!wantsOut && age >= DAY / 2) for (const ally of alliesOf(d, a)) if (w.nations.has(ally) && !atWar(w, ally, t)) askAlly(w, a, ally, t, 0, 0);
+      if (!wantsOut && age >= DAY / 2) for (const ally of alliesOf(d, a)) {
+        if (w.nations.has(ally)) { if (!atWar(w, ally, t)) askAlly(w, a, ally, t, 0, 0); continue; }
+        // a human ally is asked too, by a call it can answer: joining or refusing both have a price in trust
+        const key = pairKey(a, ally), last = w.asked.get(key);
+        if (atWar(w, ally, t) || w.proposals.some((q) => q.from === a && q.to === ally && q.kind === HELP) || (last !== undefined && w.tick - last < HELP_COOLDOWN)) continue;
+        w.asked.set(key, w.tick); w.proposals.push({ from: a, to: ally, kind: HELP, tick: w.tick, target: t });
+      }
       continue;
+    }
+    // a trading nation (greedy, not warlike) sells stock to a human customer now and then, a tenth under the market
+    if (!w.nations.has(t) && (n.t[2] as number) > 0.6 && (n.t[0] as number) < 0.4 && (d.step.get(t) ?? 0) < 1 && !w.proposals.some((q) => q.from === a && q.to === t && q.kind === SELL) && w.depots.some((x) => x[0] === t)
+      && ((Math.imul(w.tick / THINK_TICKS + 3, 2246822519) + a * 40503 + t * 9973 >>> 0) % 96) === 0) {
+      const res = (Math.floor(w.tick / DAY) + a) % 4, price = Math.max(1, Math.round(quote(w.market[res] as number, res, SUPPLY_LOT) * 0.9 * 10) / 10);
+      if (price <= (w.funds.get(t) ?? 0)) w.proposals.push({ from: a, to: t, kind: SELL, tick: w.tick, goods: { res, qty: SUPPLY_LOT, price } });
     }
     // an offer now and then, more often from nations that keep their word
     const rate = (n.t[3] as number) > 0.6 ? 8 : 20;
@@ -427,7 +472,7 @@ export const ULT_CODES = { none: U_NONE, wait: U_WAIT, paid: U_PAID, refused: U_
 /** What the viewer may see of diplomacy: its treaties, proposals waiting for it, answers to its proposals, and what nations it has intelligence on think of it. */
 export function diploView(w: World, me: number): { treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][]; influence: number[][]; parade: number[]; alert: number; trust: number[][]; alliances: number[][] } {
   const treaties = [...w.treaties].filter(([k]) => Math.floor(k / 65536) === me || k % 65536 === me).sort((x, y) => x[0] - y[0]).map(([k, v]) => [Math.floor(k / 65536) === me ? k % 65536 : Math.floor(k / 65536), v.kind, v.since]);
-  const proposals = w.proposals.filter((p) => p.to === me).map((p) => [p.from, p.kind, Math.max(0, PROPOSAL_TICKS - (w.tick - p.tick)), p.terms?.pay ?? 0, p.terms?.treaty ?? 0, p.terms?.give.length ?? 0, p.terms?.take.length ?? 0, ...(p.terms?.give ?? []), ...(p.terms?.take ?? [])]);
+  const proposals = w.proposals.filter((p) => p.to === me).map((p) => [p.from, p.kind, Math.max(0, PROPOSAL_TICKS - (w.tick - p.tick)), p.goods ? -p.goods.price : p.terms?.pay ?? 0, p.goods ? p.goods.res : p.kind === HELP ? p.target ?? 0 : p.terms?.treaty ?? 0, p.terms?.give.length ?? 0, p.terms?.take.length ?? 0, ...(p.terms?.give ?? []), ...(p.terms?.take ?? []), ...(p.goods ? [p.goods.qty] : [])]);
   const answers = w.answers.filter((x) => x.by === me).slice(-10).map((x) => [x.tick, x.with, x.kind, x.ok ? 1 : 0, x.reason]);
   const opinions: number[][] = [];
   const seen = new Set<number>(); for (const c of w.contacts.get(me)?.values() ?? []) if (c.owner >= 0) seen.add(c.owner);
