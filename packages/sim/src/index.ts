@@ -21,7 +21,7 @@ export { SUPPLY_KM, SUPPLY_EVERY, PASS_CLOSE_M, WORK_TICKS, ENGINEER, dayOfYear,
 export type { BattleEvent } from './combat.js';
 export { ROUND_TICKS, DISENGAGE_TICKS, engagedNow, disengage } from './rounds.js';
 export type { Battle, BattleEnd, BattleView, Side } from './rounds.js';
-export { BLAST_M, BLAST_DAMAGE, MISSILE_STRENGTH, detonate, NAVAL_ENGAGE_M, SAM_RANGE_M, SAM_DAMAGE, samFire, engage, ENGAGE_M, RATE, BROKEN, ENTRENCH_TICKS, ENTRENCH_MAX, alive, broken, dugIn } from './combat.js';
+export { ATK, DEF, BLAST_M, BLAST_DAMAGE, MISSILE_STRENGTH, detonate, NAVAL_ENGAGE_M, SAM_RANGE_M, SAM_DAMAGE, samFire, engage, ENGAGE_M, RATE, BROKEN, ENTRENCH_TICKS, ENTRENCH_MAX, alive, broken, dugIn } from './combat.js';
 export { placeAt, START_COMPOUNDS, START_BASES, PROMOTE_COST, promoteWhy, compoundsOf, capitalOf, grantCompound, compoundTick, CAPTURE_TICKS, REVOLT_TICKS, NEAR_M, TIER_NAMES, CORE, MID, SMALL, AIRFIELD, PORT, BASE, CORE_POP, MID_POP, BUY_REP, HOLDER_REP, LOCAL_M, SITE_PRICE, tierOf, placeTier, priceOf, saleWhy, placeRep, placePrice, buyWhy } from './places.js';
 export type { Place } from './places.js';
 export { FOOT, MULTI, sizeOf, gateOf, instances, fitsAt, autoSpot, roomWhy, adjacent, hitArea, stored, OIL_PER_H, OIL_STORE, EXPLODE_R, EXPLODE_DMG, PAIR_TRAIN, PAIR_REBUILD } from './layout.js';

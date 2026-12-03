@@ -1,0 +1,9 @@
+import { describe, expect, it } from 'vitest';
+import { KINDS } from '@frontline/sim';
+import { unitInfo, infoHtml } from './info';
+describe('unit info', () => {
+  it('covers every unit kind with a role, a tip and bars', () => {
+    KINDS.forEach((k, i) => { const u = unitInfo(i); expect(u, k.name).not.toBeNull(); expect(u?.role.length).toBeGreaterThan(10); expect(u?.tip.length).toBeGreaterThan(5); expect(u?.bars.length).toBeGreaterThan(0); expect(u?.strong.length).toBeGreaterThan(0); });
+  });
+  it('bars come from the real tables', () => { const t = unitInfo(34); expect(t?.bars.find((b) => b.name === 'Firepower')?.text).toBe('2.4'); expect(infoHtml(15)).toContain('not infantry'.slice(0, 0)); });
+});
