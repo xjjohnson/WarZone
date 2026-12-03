@@ -8,6 +8,8 @@ export const BASE = process.env.PT_BASE ?? 'http://127.0.0.1:4173';
 export async function open({ dark = false, w = 390, h = 844, path = '/map.html?sandbox' } = {}) {
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, deviceScaleFactor: 1, colorScheme: dark ? 'dark' : 'light' });
+  // PT_PROTO=1: no OSM pack served here (a preview without one answers every path with the page), so use the prototype pack
+  if (process.env.PT_PROTO) await ctx.route('**/packs/pilot-osm/**', (r) => r.fulfill({ status: 404, body: '' }));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));

@@ -10,7 +10,7 @@ import { Saves } from '../saves';
 import { MODES, AGENT_COVER, type Mode, chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
 import { unitInfo, infoHtml, groupInfoHtml, attackReach } from './info';
 import { chainOf, chainLine, groupCol } from './chain';
-import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM, drawBattle, drawFallen, FALLEN_TICKS, hpColor, hpWord } from './present';
+import { marchPoints, etaText, placeLevel, placeCardHtml, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM, drawBattle, drawFallen, FALLEN_TICKS, hpColor, hpWord } from './present';
 import { ARMS, COUNTS, PRESETS, SKIP, DEPOT_KIND, armOf, skipChunks, placeSummary, undoable, unitName, unitsFor, expand, type Placed, type Preset, type Spec } from './testtool';
 import { drawStructs, drawSeen, seenLine, modeAt, type Seen } from './structs';
 import { CATS, M_PATROL, M_STRIKE, M_RTB, M_CAS, M_INTERCEPT, M_ESCORT, AIM_NAMES, N_BOMBARD, N_BLOCKADE, N_PORT, BUILD_QUEUE_MAX, unitSheet, ROE_NAMES, PRIO_NAMES, corpsKey, domainOf, KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, ENGAGE_M, MOVE, ATTACK, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES, INDIRECT } from '@frontline/sim';
@@ -467,6 +467,7 @@ $('card').addEventListener('click', (e) => {
     if (el.closest('[data-addx]')) { const q = snap ? snap.id.indexOf(selUnit) : -1; if (q >= 0) unitCard(q); return; }
     const sp = el.closest<HTMLElement>('[data-split]');
     if (sp) { post({ kind: 'command', command: { type: 'split', owner: 0, form: Number(sp.dataset['split']) } }); toast('Split up: the units are free to move on their own again.'); return; }
+    { const pt = el.closest<HTMLElement>('[data-ptab]'); if (pt && cardFor >= PLACE_CARD) { placeTab = pt.dataset['ptab'] === 'status' ? 'status' : 'info'; placeCard(cardFor - PLACE_CARD); return; } }
     { const ct = el.closest<HTMLElement>('[data-ctab]'); if (ct && snap) { cardTab = ct.dataset['ctab'] === 'state' ? 'state' : 'info'; const q = snap.id.indexOf(selUnit); if (q >= 0) unitCard(q); return; } }
     { const ch = el.closest<HTMLElement>('[data-chain]'); if (ch && snap) { const f = snap.forms.find((x) => x.id === Number(ch.dataset['chain'])); const lead = f ? snap.id.indexOf(f.units[0] as number) : -1; if (f && lead >= 0) { selSet.clear(); addMode = false; selUnit = snap.id.indexOf(selUnit) >= 0 && f.units.includes(selUnit) ? selUnit : (f.units[0] as number); selForm = f.id; unitCard(snap.id.indexOf(selUnit)); const at = markerLayout(snap); const mx = at[lead * 2] as number, my = at[lead * 2 + 1] as number; if (mx < 0 || my < 0 || mx > W || my > H) { cam.cx = snap.pos[lead * 2] as number; cam.cy = snap.pos[lead * 2 + 1] as number; clampCam(); } dirty = true; } return; } }
     const mb = el.closest<HTMLElement>('[data-members]');
@@ -1318,29 +1319,32 @@ const TIER_WHY = [
   'Can be bought like a city. A base is where an army trains and stages.',
 ];
 /** Structures, build and train buttons and queues of a place you hold (design 8.6, 11.4). */
-function industryHtml(n: number, tier: number): { rows: string; acts: string; note: string } {
+function industryHtml(n: number, tier: number): { sight: string; rows: string; build: string; train: string; cancel: string; note: string } {
   const s = snap as Snapshot, ind = s.industry.find((x) => x.node === n), levels = ind?.levels ?? [], cap = MAX_LEVEL[tier] ?? 1;
-  let rows = '', acts = '', note = '';
+  let rows = '', sight = '', build = '', train = '', cancel = '', note = '', built = 0;
   const eye = (() => { for (let k = 0; k + 6 < s.eyes.length; k += 7) if (s.eyes[k + 4] === n && !s.eyes[k + 5]) return { b: s.eyes[k + 2] as number, r: s.eyes[k + 3] as number, f: s.eyes[k + 6] as number }; return null; })();
-  if (eye) rows += row('Sight', `${Math.round(eye.b / 1000)} km around it${eye.r ? `, radar ${Math.round(eye.r / 1000)} km for aircraft and ${Math.round((eye.r * SURFACE_SHARE) / 1000)} km on the ground` : ''}`) + row('Why', eye.f >= 100 ? 'Whole and welcome: full range. Damage or ill will among the locals shrinks it; a lost place fades over 3 hours.' : `${eye.f} % of full range kept: damage and the locals’ mood shrink it.`);
+  if (eye) sight += row('Sight', `${Math.round(eye.b / 1000)} km around it${eye.r ? `, radar ${Math.round(eye.r / 1000)} km for aircraft and ${Math.round((eye.r * SURFACE_SHARE) / 1000)} km on the ground` : ''}`) + row('Why', eye.f >= 100 ? 'Whole and welcome: full range. Damage or ill will among the locals shrinks it; a lost place fades over 3 hours.' : `${eye.f} % of full range kept: damage and the locals’ mood shrink it.`);
   for (const k of hosts(tier)) {
     const def = STRUCTURES[k] as { national?: boolean; multi?: boolean; soon?: boolean };
     if (def.national && !ind?.cap) continue;
     const cap = maxLevel(tier, k), lvl = (levels[k] ?? 0) + (ind?.building?.[0] === k ? 1 : 0) + (ind?.waiting.filter((j) => j[0] === k).length ?? 0), next = lvl + 1;
     const building = ind?.building && ind.building[0] === k ? `, level ${(levels[k] ?? 0) + 1} in ${ind.building[1].toFixed(1)} h` : '';
-    rows += row((STRUCTURES[k] as { name: string }).name + (def.soon ? ' (effect later)' : ''), (def.multi ? `${levels[k] ?? 0} of ${cap}` : `level ${levels[k] ?? 0} of ${cap}`) + building + (lvl > (levels[k] ?? 0) + (building ? 1 : 0) ? `, ${lvl - (levels[k] ?? 0) - (building ? 1 : 0)} more queued` : ""));
-    if (lvl < cap && (ind?.building ? 1 : 0) + (ind?.waiting.length ?? 0) < BUILD_QUEUE_MAX) acts += `<button class="blow" data-struct="${n}:${k}"${s.funds < buildCost(k, next) ? ' disabled' : ''} title="${(STRUCTURES[k] as { why: string }).why}">${(STRUCTURES[k] as { name: string }).name} ${next}: $${buildCost(k, next)}M, ${buildHours(k, next).toFixed(1)} h</button> `;
+    if (lvl > 0) built++;
+    if (lvl > 0) rows += row((STRUCTURES[k] as { name: string }).name + (def.soon ? ' (effect later)' : ''), (def.multi ? `${levels[k] ?? 0} of ${cap}` : `level ${levels[k] ?? 0} of ${cap}`) + building + (lvl > (levels[k] ?? 0) + (building ? 1 : 0) ? `, ${lvl - (levels[k] ?? 0) - (building ? 1 : 0)} more queued` : ""));
+    if (lvl < cap && (ind?.building ? 1 : 0) + (ind?.waiting.length ?? 0) < BUILD_QUEUE_MAX) build += `<button class="blow" data-struct="${n}:${k}"${s.funds < buildCost(k, next) ? ' disabled' : ''} title="${(STRUCTURES[k] as { why: string }).why}">${(STRUCTURES[k] as { name: string }).name} ${next}: $${buildCost(k, next)}M, ${buildHours(k, next).toFixed(1)} h</button> `;
   }
+  if (!built) rows += row('Structures', 'None yet: pick one under Build below');
   for (let kind = 0; kind < NEEDS.length; kind++) {
     const [st, need] = NEEDS[kind] as [number, number];
     if ((levels[st] ?? 0) < need || !kindUnlocked(s.research.done, kind)) continue;
     const full = (ind?.queues.find((q) => q[0] === st)?.[1].length ?? 0) >= QUEUE_MAX;
-    acts += `<button class="blow" data-train="${n}:${kind}"${full || s.funds < unitCost(kind) ? ' disabled' : ''}>Train ${KINDS[kind]?.name}: $${unitCost(kind)}M</button> <button class="blow i" data-uinfo="${n}:${kind}" aria-label="About ${KINDS[kind]?.name}" title="What is it for?">i</button> `;
+    train += `<span class="tpair"><button class="blow" data-train="${n}:${kind}"${full || s.funds < unitCost(kind) ? ' disabled' : ''}>Train ${KINDS[kind]?.name}: $${unitCost(kind)}M</button><button class="blow i" data-uinfo="${n}:${kind}" aria-label="About ${KINDS[kind]?.name}" title="What is it for?">i</button></span> `;
   }
-  for (const [st, jobs] of ind?.queues ?? []) jobs.forEach(([kind, hrs, fresh], i) => { rows += row(`${(STRUCTURES[st] as { name: string }).name} queue`, `${KINDS[kind]?.name}, ${i < (ind?.slots[1] ?? 3) ? hrs.toFixed(1) + ' h' : 'waiting'}`) ; acts += `<button class="blow" data-untrain="${n}:${st}:${i}">Cancel ${KINDS[kind]?.name} (${fresh ? 'all back' : 'half back'})</button> `; });
+  for (const [st, jobs] of ind?.queues ?? []) jobs.forEach(([kind, hrs, fresh], i) => { rows += row(`${(STRUCTURES[st] as { name: string }).name} queue`, `${KINDS[kind]?.name}, ${i < (ind?.slots[1] ?? 3) ? hrs.toFixed(1) + ' h' : 'waiting'}`) ; cancel += `<button class="blow" data-untrain="${n}:${st}:${i}">Cancel ${KINDS[kind]?.name} (${fresh ? 'all back' : 'half back'})</button> `; });
   note = `A place builds ${ind?.slots[0] ?? 1} structure${(ind?.slots[0] ?? 1) > 1 ? 's' : ''} at a time (a bigger command post allows up to 3) and trains ${ind?.slots[1] ?? 3} units at a time on each producing structure, with a queue behind. Money is paid now; cancel before work starts and all of it comes back, after that half. Work pauses while troops are taking the place or while your bills are unpaid. Level ${cap} is the most a ${TIER_NAMES[tier]?.toLowerCase()} takes.`;
-  return { rows, acts, note };
+  return { sight, rows, build, train, cancel, note };
 }
+let placeTab: 'info' | 'status' = 'info';
 function placeCard(n: number): void {
   if (!snap) return;
   const t = placeTierOf(n), p = placeInfo(snap, n), st = g.nodeState[n] as number, pop = g.nodePop[n] as number;
@@ -1348,25 +1352,39 @@ function placeCard(n: number): void {
   const price = priceOf(t, pop, p ? p.integrity : 100, myRep);
   const why = saleWhy({ tier: t, owner, buyer: 0, buyerRep: myRep, holderRep: p ? p.holderRep : 100, funds: snap.funds, price, occ: p ? p.occ : 0 });
   const sh = snap.holders.find((h) => h[0] === st), outpost = owner === 0 && sh !== undefined && sh[1] !== 0;
-  const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? (outpost ? `You (an outpost: the rest of ${g.header.states[st] as string} is held by the enemy)` : 'You') : 'The enemy';
+  const stName = st !== NO_STATE ? (g.header.states[st] as string) : '?', tierName = TIER_NAMES[t] ?? 'Place';
+  const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? (outpost ? `You (an outpost: the rest of ${stName} is held by the enemy)` : 'You') : 'The enemy';
+  const holderText = owner < 0 ? `Unclaimed ${tierName.toLowerCase()} in ${stName}` : owner === 0 ? `Yours${outpost ? ', an outpost' : ''} · ${tierName} in ${stName}` : `Enemy ${tierName.toLowerCase()} in ${stName}`;
   const sn = owner > 0 ? seenPlaces.get(n) : undefined;
-  const rows = baseRows(snap, n) + row('Kind', TIER_NAMES[t] ?? 'Place') + countyRows(n) + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
-    + (sn ? row('Built here', seenLine(sn, snap.seconds, nowSeen.has(n))) : owner > 0 ? row('Built here', 'Unknown. Move a unit close (a recon unit or drone sees most), or plant an agent there.') : '') + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '') + unrestRows(snap, n)
-    + row('Locals’ view of you', `${myRep} / 100`) + (p && owner !== 0 ? row('Their view of the holder', `${p.holderRep} / 100`) : '')
-    + (owner !== 0 && t !== CORE ? row('Price', `$${price}M`) : '') + row('Your treasury', `$${Math.round(snap.funds).toLocaleString()}M`);
+  const ind = owner === 0 && hosts(t).length ? industryHtml(n, t) : null;
   const note = owner === 0
     ? (t === CORE ? 'One of your core cities.' : `Yours. If its locals turn on you (below ${HOLDER_REP}) and like the enemy (${BUY_REP} or more), the enemy can buy it away. Handing an unhappy place over can cost less than holding it down.`)
     : owner < 0 ? 'Nobody holds it, so there is no one to buy it from.' : why ? `Not for sale to you: ${why}` : `For sale: $${price}M${myRep > BUY_REP ? ', with a discount because the locals like you' : ''}. Buying is lawful: it does not revolt back to the seller.`;
+  // Info: what the place is (bars, facts and the rules for buying it)
+  const integ = p ? p.integrity : 100;
+  const bars: [string, number, string][] = [['Integrity', integ, `${integ} %`], ['Locals’ view', myRep, `${myRep} / 100`]];
+  if (p && owner > 0) bars.push(['Holder’s view', p.holderRep, `${p.holderRep} / 100`]);
+  const infoRows = row('Kind', tierName) + countyRows(n) + row('State', stName) + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who) + (ind ? ind.sight : '')
+    + (owner !== 0 && t !== CORE ? row('Price', `$${price}M`) : '');
+  const infoNote = `Integrity is how whole it is: fighting wears it down and it rebuilds slowly once the fighting stops. The locals’ view of you decides whether you can buy it and how much they tell you about what moves nearby.${owner === 0 ? '' : ' ' + (TIER_WHY[t] ?? '')} ${note}`;
+  // Status: what is happening there now, and the build and train buttons of a place you hold
+  const statusRows = baseRows(snap, n) + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '') + unrestRows(snap, n)
+    + (sn ? row('Built here', seenLine(sn, snap.seconds, nowSeen.has(n))) : owner > 0 ? row('Built here', 'Unknown. Move a unit close (a recon unit or drone sees most), or plant an agent there.') : '')
+    + (ind ? ind.rows : '') + row('Your treasury', `$${Math.round(snap.funds).toLocaleString()}M`);
+  const groups: [string, string][] = ind ? [['Build', ind.build], ['Train (i: what the unit is for)', ind.train], ['Cancel training', ind.cancel]] : [];
+  const statusNote = ind ? ind.note : owner > 0 ? 'Only what your units, sensors and agents have seen is shown.' : '';
   const acts = (owner > 0 && t !== CORE ? `<button class="blow" data-place="buy:${n}:0"${why ? ' disabled' : ''}>Buy for $${price}M</button> ` : '')
     + (owner === 0 && t !== CORE ? `<button class="blow" data-place="cede:${n}:0">Hand to enemy</button> <button class="blow" data-place="buy:${n}:1">Enemy offers to buy</button> ` : '')
     + (p ? `<br><span class="k">Demo:</span> <button class="blow" data-place="down:${n}:0">You -10</button> <button class="blow" data-place="up:${n}:0">You +10</button>` + (owner !== 0 ? ` <button class="blow" data-place="down:${n}:${owner}">Holder -10</button> <button class="blow" data-place="up:${n}:${owner}">Holder +10</button>` : ` <button class="blow" data-place="down:${n}:1">Enemy -10</button> <button class="blow" data-place="up:${n}:1">Enemy +10</button>`) : '');
-  const ind = owner === 0 && hosts(t).length ? industryHtml(n, t) : null;
   const reloc = owner === 0 && snap.capLost >= 0 && t === CORE && snap.industry.some((x) => x.node === n && x.cmp === 1) ? `<button class="blow" data-reloc="${n}"${snap.funds < RELOCATE_COST ? ' disabled' : ''}>Move the national capital here: $${RELOCATE_COST}M</button> ` : '';
   const promo = owner === 0 && PROMOTE_COST[t] !== undefined && !snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-promote="${n}"${snap.funds < (PROMOTE_COST[t] as number) ? ' disabled' : ''} title="A walled compound you can enter, build in and defend as a last stand. No cap on how many.">Promote to compound: $${PROMOTE_COST[t]}M</button> ` : '';
   const enter = reloc + promo + (owner === 0 && snap.industry.some((x) => x.node === n && x.size > 0) ? `<button class="blow" data-enter="${n}">Enter compound</button> ` : '');
+  const role = (TIER_ROLE[t] ?? 'A place on the map.') + (ind ? ' Build and train under Status.' : '');
   // the way into the compound sits right under the name, so a long card never pushes it off the screen
-  showCard(placeCardBody(name, enter, rows + (ind ? ind.rows : ''), `${owner === 0 ? '' : TIER_WHY[t] ?? ''} ${note}${ind ? ' ' + ind.note : ''}`), PLACE_CARD + n, (ind ? ind.acts : '') + acts);
+  showCard(placeCardHtml({ name, enter, integrity: integ, taking: !!p?.occ, holder: owner === 0 ? 'you' : owner > 0 ? 'enemy' : 'none', holderText, role, tab: placeTab, bars, infoRows, infoNote, statusRows, groups, statusNote }), PLACE_CARD + n, acts);
 }
+/** One line on what each kind of place is for, under the name on its card. */
+const TIER_ROLE = ['Core city: a main city of its state, never for sale.', 'City: taxes, structures, and a walled compound once promoted.', 'Town: cheap to hold; its locals tell you what moves nearby.', 'Airfield: where aircraft are based, refuel and rearm.', 'Port: where ships launch, refuel and rearm.', 'Military base: where an army trains and stages.'];
 
 // ---------- comms and emission posture (design 6.2, 6.5) ----------
 const POSTURE_TIP = [
