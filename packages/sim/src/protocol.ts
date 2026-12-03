@@ -102,6 +102,8 @@ export type Command =
   | { type: 'escort'; owner: number; unit: number; target: number }
   | { type: 'thenEdit'; owner: number; unit: number; index: number; op: number }
   | { type: 'orderMark'; unit: number; k: number; node: number; keep?: number; hunt?: number }
+  /** Target order for artillery: the guns fire at this contact (by unit id) whenever a spotter holds it in reach, from where they stand. target -1 clears it (back to picking targets themselves). */
+  | { type: 'fireAt'; owner: number; units: number[]; target: number }
   | { type: 'stand'; owner: number; unit: number; mode: number; node?: number; radius?: number; points?: number[] }
   /** Whether computer nations may start a war on you while the app is closed (Away mode); off holds their fire until you return. */
   | { type: 'awayRule'; attacks: boolean }
@@ -257,7 +259,7 @@ export interface Snapshot {
   /** Units that follow another unit: [escort, charge]. */
   escort: [number, number][];
   steps: { unit: number; list: [number, number][] }[];
-  orderK: Uint8Array; orderNode: Int32Array; refused: [number, string][];
+  orderK: Uint8Array; orderNode: Int32Array; /** The contact an Attack or Target order is aimed at (-1 none), and 1 where it is a Target order (fire from here). */ orderHunt: Int32Array; orderAim: Uint8Array; refused: [number, string][];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */
   fuel: Float32Array; sup: Float32Array; work: Int32Array;
   /** Altitude in metres above sea level per unit (0 on the ground). */
