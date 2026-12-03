@@ -9,18 +9,51 @@ import { KINDS, AIR, isAir, isShip, groundNear, TRANSPORT_HELI, TRANSPORT_AIR, A
 import { placeTier, AIRFIELD, BASE, NEAR_M } from './places.js';
 import { burnPerM, REFUEL_PER_MIN, REPAIR_PER_MIN, ammoAttack } from './supply.js';
 import { loadoutOf, burnMul, atkMul, REARM_HOURS } from './modules.js';
-import { contactsOf, CLASSIFIED } from './sense.js';
+import { contactsOf, CLASSIFIED, IDENTIFIED, type Contact } from './sense.js';
+import { scoutView } from './scout.js';
+import { engagedNow, battleDue, ROUND_TICKS } from './rounds.js';
 import { DEF, dugIn, alive } from './combat.js';
 import { lose, targetClass, airVuln, AIR_K, AIR_REACH_M, STRIKE_M, BLIND_SHARE } from './airwar.js';
 import { atWar } from './nations.js';
-import { hitArea, sizeOf } from './layout.js';
+import { hitArea, sizeOf, FOOT } from './layout.js';
 import { ALERT } from './economy.js';
 
 export const PARKED = 0, TAKEOFF = 1, OUT = 2, RETURN = 3, LANDING = 4;
 export const SORTIE_STATES = ['Parked', 'Taking off', 'On mission', 'Returning', 'Landing'] as const;
-/** Missions: fly to a point and circle (Move), Patrol a circle, Strike a contact or a place, Return to base, Rebase to another base. */
-export const M_MOVE = 0, M_PATROL = 1, M_STRIKE = 2, M_RTB = 3, M_REBASE = 4;
-export const MISSION_NAMES = ['Fly', 'Patrol', 'Strike', 'Return to base', 'Rebase'] as const;
+/**
+ * Missions: fly to a point and circle (Move), Patrol a circle, Strike a contact or a place, Return to base, Rebase to another base,
+ * Close air support over a friendly unit (its attack joins that unit's battle rounds), Intercept one enemy aircraft (one pass), Escort a
+ * friendly aircraft (follows it and fights the enemy aircraft that come at it).
+ */
+export const M_MOVE = 0, M_PATROL = 1, M_STRIKE = 2, M_RTB = 3, M_REBASE = 4, M_CAS = 5, M_INTERCEPT = 6, M_ESCORT = 7;
+export const MISSION_NAMES = ['Fly', 'Patrol', 'Strike', 'Return to base', 'Rebase', 'Close air support', 'Intercept', 'Escort'] as const;
+/** Close air support: the aircraft is on station within this distance of the unit it covers. */
+export const CAS_M = 6000;
+/** An aircraft with an escort beside it takes this share of the damage enemy aircraft deal it. */
+export const ESCORT_CUT = 0.7;
+/** An intercept loses its target when its side has not seen it for this long (fast movers: 6 game minutes). */
+export const INTERCEPT_TRACK = 60;
+/**
+ * Aim at, for a strike on a place: the whole place (an even spread), air defence first (anti-air sites, the radar post and SAM and radar
+ * units there, at 70 % power), the runway and hangars (Air base structure, aircraft parked there) or the harbour (Shipyard, docked ships).
+ * Aiming needs the place identified by a scout, a drone, a radar post or an agent at the moment you give the order.
+ */
+export const AIM_WHOLE = 0, AIM_AIRDEF = 1, AIM_RUNWAY = 2, AIM_HARBOUR = 3;
+export const AIM_NAMES = ['Whole place', 'Air defence first', 'Runway and hangars', 'Harbour'] as const;
+export const AIM_TIPS = [
+  'An even spread over the place: Integrity falls, structures near the middle and units there are hit.',
+  'Goes for anti-air sites, the radar post and SAM and radar units first, at 70 % power. Opens the way for the next raid.',
+  'Goes for the Air base structure and aircraft parked on the runway (Integrity takes the full hit: the runway shuts sooner).',
+  'Goes for the Shipyard and ships docked in the harbour.',
+] as const;
+/** Structures each aim goes for (production.ts indices: 2 Air base, 3 Shipyard, 11 Anti-air site, 12 Radar post). */
+export const AIM_STRUCT: Record<number, number[]> = { [AIM_AIRDEF]: [11, 12], [AIM_RUNWAY]: [2], [AIM_HARBOUR]: [3] };
+/** Kinds an air-defence strike goes for among the units in the place: SAM battery, ground radar, mobile radar, mobile AA gun. */
+const AIRDEF_KINDS = new Set([9, 14, 27, 26]);
+/** Power of an aimed strike on its structures (air defence fights back: 70 %), the extra on the units it aims at, and the share left for the rest. */
+export const AIM_POWER = [1, 0.7, 1, 1], AIM_UNIT = 2, AIM_REST = 0.5;
+/** A place without a walled compound loses a level of the aimed structure when one pass deals this much structure damage. */
+export const AIM_LEVEL_HP = 25;
 export const LOW = 0, MEDIUM = 1, HIGH = 2;
 export const BAND_NAMES = ['Low', 'Medium', 'High'] as const;
 export const BAND_TIPS = [
@@ -72,6 +105,10 @@ export interface Sortie {
   tgt: number; node: number;
   /** Passes left on this sortie; the tick the next pass may come; last position (for fuel burn). */
   passes: number; next: number; lx: number; ly: number;
+  /** Aim at for a strike on a place (AIM_*; older saves have none: the whole place). */
+  aim?: number;
+  /** Close air support: the tick it came on station (-1 while away). Escort: the tick it last saw its charge in the air (-1 not yet). */
+  on?: number;
 }
 export interface SortieReport { tick: number; unit: number; owner: number; kind: number; m: number; text: string; dmg: number; lost: boolean }
 
@@ -151,7 +188,7 @@ function park(w: World, u: number, s: Sortie): void {
 }
 
 /** Why the order cannot be given now, or null. */
-export function sortieWhy(w: World, u: number, m: number, target: { x?: number; y?: number; unit?: number; node?: number }): string | null {
+export function sortieWhy(w: World, u: number, m: number, target: { x?: number; y?: number; unit?: number; node?: number; aim?: number }): string | null {
   const s = w.air.get(u); if (!s) return 'This aircraft has no home base yet: land it at an airfield of yours first.';
   const k = w.kind[u] as number, owner = w.owner[u] as number;
   if (!alive(w, u)) return 'It is lost.';
@@ -166,7 +203,27 @@ export function sortieWhy(w: World, u: number, m: number, target: { x?: number; 
       const p = w.places.get(target.node); if (!p || p.owner < 0) return 'Nobody holds that place.';
       if (p.owner === owner) return 'That place is yours.';
       if (!atWar(w, owner, p.owner)) return 'You are not at war with its holder.';
+      const aim = target.aim ?? AIM_WHOLE;
+      if (aim !== AIM_WHOLE && (scoutView(w, owner).find((q) => q.node === target.node)?.level ?? 0) < IDENTIFIED) return 'To aim at part of a place, a scout, drone, radar post or agent must have it identified now. Strike the whole place, or scout it first.';
     } else return 'Pick a target you can see, or an enemy place.';
+  }
+  if (m === M_CAS) {
+    const lo = loadoutOf(w, u); if (!lo || lo.atk[0] + lo.atk[1] <= 0) return 'Its loadout carries nothing for ground targets: change the loadout.';
+    const f = target.unit ?? -1;
+    if (f < 0 || f >= w.count || !alive(w, f) || w.owner[f] !== owner) return 'Close air support covers a unit of yours: pick one.';
+    const fk = w.kind[f] as number; if (isAir(fk) || isShip(fk)) return 'Close air support covers ground units.';
+  }
+  if (m === M_INTERCEPT || m === M_ESCORT) { const lo = loadoutOf(w, u); if (!lo || lo.atk[2] <= 0) return 'Its loadout has no air-to-air weapons: change the loadout.'; }
+  if (m === M_INTERCEPT) {
+    const t = target.unit ?? -1, c = t >= 0 ? contactsOf(w, owner).get(t) : undefined;
+    if (!c || !alive(w, t)) return 'Pick an enemy aircraft you can see.';
+    if (!isAir(w.kind[t] as number) || (w.alt[t] as number) <= 0) return 'Intercept needs an enemy aircraft in the air.';
+    if (c.owner >= 0 && !atWar(w, owner, c.owner)) return 'You are not at war with that nation.';
+  }
+  if (m === M_ESCORT) {
+    const t = target.unit ?? -1;
+    if (t === u) return 'It cannot escort itself.';
+    if (t < 0 || t >= w.count || !alive(w, t) || w.owner[t] !== owner || !isAir(w.kind[t] as number)) return 'Escort needs an aircraft of yours to follow.';
   }
   if (m === M_PATROL) { const lo = loadoutOf(w, u); if (lo && lo.atk[2] <= 0) return 'Its loadout has no air-to-air weapons: it can fly there, but not fight.'; }
   if (m === M_REBASE && (target.node === undefined || !baseOk(w, owner, target.node, k))) return 'Rebase needs an airfield, base or Air base of yours.';
@@ -174,11 +231,13 @@ export function sortieWhy(w: World, u: number, m: number, target: { x?: number; 
 }
 
 /** Give a based aircraft its mission. Parked aircraft take off first (scramble faster on Alert); airborne ones turn at once. */
-export function sortieOrder(w: World, u: number, m: number, o: { x?: number; y?: number; r?: number; unit?: number; node?: number; band?: number }): void {
+export function sortieOrder(w: World, u: number, m: number, o: { x?: number; y?: number; r?: number; unit?: number; node?: number; band?: number; aim?: number }): void {
   const s = w.air.get(u) as Sortie, k = w.kind[u] as number;
   if (o.band !== undefined && o.band >= LOW && o.band <= HIGH) s.band = o.band;
-  s.m = m; s.tgt = o.unit ?? -1; s.node = o.node ?? -1; s.r = o.r ?? PATROL_R;
-  if (s.node >= 0 && w.nav) { s.x = px(w, s.node); s.y = py(w, s.node); } else if (s.tgt >= 0) { const c = contactsOf(w, w.owner[u] as number).get(s.tgt); s.x = c?.x ?? (w.x[u] as number); s.y = c?.y ?? (w.y[u] as number); } else { s.x = o.x ?? (w.x[u] as number); s.y = o.y ?? (w.y[u] as number); }
+  s.m = m; s.tgt = o.unit ?? -1; s.node = o.node ?? -1; s.r = o.r ?? PATROL_R; s.on = -1;
+  s.aim = m === M_STRIKE && s.node >= 0 && o.aim !== undefined && o.aim >= AIM_WHOLE && o.aim <= AIM_HARBOUR ? o.aim : AIM_WHOLE;
+  if ((m === M_CAS || m === M_ESCORT) && s.tgt >= 0) { s.x = w.x[s.tgt] as number; s.y = w.y[s.tgt] as number; }
+  else if (s.node >= 0 && w.nav) { s.x = px(w, s.node); s.y = py(w, s.node); } else if (s.tgt >= 0) { const c = contactsOf(w, w.owner[u] as number).get(s.tgt); s.x = c?.x ?? (w.x[u] as number); s.y = c?.y ?? (w.y[u] as number); } else { s.x = o.x ?? (w.x[u] as number); s.y = o.y ?? (w.y[u] as number); }
   // a plain flight that ends on a base of yours lands there: it is a rebase
   if (m === M_MOVE && w.nav) { const b = nearestBase(w, w.owner[u] as number, k, s.x, s.y, false); if (b >= 0 && b !== s.home && Math.hypot(px(w, b) - s.x, py(w, b) - s.y) <= 3000) { s.m = M_REBASE; s.node = b; } }
   if (s.st === PARKED || s.st === LANDING) {
@@ -202,20 +261,73 @@ function goHome(w: World, u: number, s: Sortie): void {
   if ((w.alt[u] as number) <= 0) w.alt[u] = bandAlt(w, k, s.band, w.x[u] as number, w.y[u] as number);
 }
 
-const fresh = (w: World, owner: number, u: number, ticks: number): { x: number; y: number; level: number } | null => {
-  const c = contactsOf(w, owner).get(u); return c && w.tick - c.t <= ticks && alive(w, u) ? c : null;
+/**
+ * What an aircraft knows of contact u: its side's report, or its own sighting when it is out of comms reach and holding what it sees
+ * (comms.ts `hold`): a pilot fights what his own radar shows even when he cannot pass it on. The fresher of the two.
+ */
+function seenBy(w: World, a: number, u: number): Contact | undefined {
+  const c = contactsOf(w, w.owner[a] as number).get(u), o = w.outbox.get(a)?.get(u);
+  return !o ? c : !c || o.t > c.t ? o : c;
+}
+/** Every contact an aircraft knows of (its side's list plus its own held sightings), each once. */
+function pictureOf(w: World, a: number): Contact[] {
+  const box = w.outbox.get(a), out: Contact[] = [];
+  for (const c of contactsOf(w, w.owner[a] as number).values()) { const o = box?.get(c.unit); out.push(o && o.t > c.t ? o : c); }
+  if (box) for (const o of box.values()) if (!contactsOf(w, w.owner[a] as number).has(o.unit)) out.push(o);
+  return out;
+}
+const fresh = (w: World, a: number, u: number, ticks: number): { x: number; y: number; level: number } | null => {
+  const c = seenBy(w, a, u); return c && w.tick - c.t <= ticks && alive(w, u) ? c : null;
 };
 
-/** One strike pass on a unit: the loadout's attack for that target class, as PASS_SWEEPS sweeps of fire at once. */
-function strikeUnit(w: World, a: number, t: number, level: number): number {
+/** Is aircraft t flown with an escort of its side close beside it (an Escort sortie on it, airborne, within air-to-air reach)? */
+export function escorted(w: World, t: number): boolean {
+  for (const [e, q] of w.air) {
+    if (q.m !== M_ESCORT || q.st !== OUT || q.tgt !== t || !alive(w, e) || w.owner[e] !== w.owner[t]) continue;
+    if (Math.hypot((w.x[e] as number) - (w.x[t] as number), (w.y[e] as number) - (w.y[t] as number)) <= AIR_REACH_M) return true;
+  }
+  return false;
+}
+
+/** One strike pass on a unit: the loadout's attack for that target class, as PASS_SWEEPS sweeps of fire at once. `share` scales a pass flown for part of a round (close air support that came late). */
+function strikeUnit(w: World, a: number, t: number, level: number, share = 1): number {
   const lo = loadoutOf(w, a); if (!lo) return 0;
   const k = w.kind[t] as number, cls = targetClass(k), atk = lo.atk[cls] as number; if (atk <= 0) return 0;
   const s = w.air.get(a) as Sortie, blind = cls !== 2 && level < CLASSIFIED;
-  const dmg = AIR_K * PASS_SWEEPS * atk * (blind ? BLIND_SHARE : 1) * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number) * atkMul(w, a) * (BAND_STRIKE[s.band] ?? 1)
-    / (cls === 2 ? 1 / airVuln(k) : (DEF[k] as number) * dugIn(w, t));
+  const dmg = AIR_K * PASS_SWEEPS * atk * share * (blind ? BLIND_SHARE : 1) * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number) * atkMul(w, a) * (BAND_STRIKE[s.band] ?? 1)
+    / (cls === 2 ? 1 / airVuln(k) : (DEF[k] as number) * dugIn(w, t)) * (cls === 2 && escorted(w, t) ? ESCORT_CUT : 1);
   const before = w.str[t] as number; lose(w, t, dmg, cls === 2 ? 'shot down' : 'destroyed');
-  w.ammo[a] = Math.max(0, (w.ammo[a] as number) - PASS_AMMO);
+  w.ammo[a] = Math.max(0, (w.ammo[a] as number) - PASS_AMMO * share);
   return before - (w.str[t] as number);
+}
+
+/** The best enemy in the battle a close-support aircraft is covering: one in contact with its side's troops there, in reach of its loadout, the most damage for the shot. */
+function casTarget(w: World, a: number, units: readonly number[]): { unit: number; level: number } | null {
+  const lo = loadoutOf(w, a); if (!lo) return null;
+  const owner = w.owner[a] as number, cs = contactsOf(w, owner); let best: { unit: number; level: number } | null = null, bv = 0;
+  for (const t of units) {
+    if (w.owner[t] === owner || !alive(w, t) || !engagedNow(w, t) || !atWar(w, owner, w.owner[t] as number)) continue;
+    // the troops in contact are the spotters: they see what they are fighting, and the pilot is talked onto it (a fresher contact report may know it better)
+    const c = cs.get(t), level = c && w.tick - c.t <= ROUND_TICKS ? Math.max(c.level, CLASSIFIED) : CLASSIFIED;
+    const k = w.kind[t] as number, cls = targetClass(k); if (cls === 2) continue;
+    const v = (lo.atk[cls] as number) / ((DEF[k] as number) * dugIn(w, t));
+    if (v > bv) { bv = v; best = { unit: t, level }; }
+  }
+  return best;
+}
+
+/** The nearest enemy aircraft in the air that the escort's side sees within air-to-air reach of the aircraft it guards. */
+function threatTo(w: World, e: number, t: number): number {
+  const owner = w.owner[e] as number; let best = -1, bd = Infinity;
+  for (const c of pictureOf(w, e)) {
+    const u = c.unit;
+    if (!alive(w, u) || w.owner[u] === owner || !isAir(w.kind[u] as number) || (w.alt[u] as number) <= 0 || w.tick - c.t > 10) continue;
+    if (c.owner >= 0 && !atWar(w, owner, c.owner)) continue;
+    if (Math.hypot(c.x - (w.x[t] as number), c.y - (w.y[t] as number)) > AIR_REACH_M) continue;
+    const d = Math.hypot(c.x - (w.x[e] as number), c.y - (w.y[e] as number)); if (d > AIR_REACH_M || d >= bd) continue;
+    bd = d; best = u;
+  }
+  return best;
 }
 
 /**
@@ -223,20 +335,29 @@ function strikeUnit(w: World, a: number, t: number, level: number): number {
  * compound are hit around the middle, and enemy units standing in the place take a share: troops in the open, aircraft parked on the
  * runway (hardened shelters at Air base level 3 halve that) and ships in its harbour. `power` is attack points times strength share.
  */
-export function strikePlace(w: World, owner: number, node: number, power: number): number {
+export function strikePlace(w: World, owner: number, node: number, power: number, aim = AIM_WHOLE, spread = 2, wrecked?: number[]): number {
   const p = w.places.get(node), nav = w.nav; if (!p || !nav || power <= 0) return 0;
-  const before = p.integrity; p.integrity = Math.max(0, p.integrity - power * STRIKE_INTEGRITY);
-  if (p.cmp && p.lay?.length) { const n = sizeOf(p); hitArea(p, n >> 1, n >> 1, 2, power * STRIKE_STRUCTURE); }
+  const aimed = AIM_STRUCT[aim], sp = AIM_POWER[aim] ?? 1;
+  // an aimed run spends most of its weight on its targets: the town around them takes half (the runway aim hits the runway itself, so Integrity takes the lot)
+  const before = p.integrity; p.integrity = Math.max(0, p.integrity - power * STRIKE_INTEGRITY * (aim === AIM_WHOLE || aim === AIM_RUNWAY ? 1 : AIM_REST));
+  const gone: number[] = [];
+  if (aimed) {
+    const hp = power * STRIKE_STRUCTURE * sp;
+    const it = p.cmp && p.lay?.length ? p.lay.filter((i) => aimed.includes(i.s)).sort((a, b) => a.s - b.s || a.y - b.y || a.x - b.x)[0] : undefined;
+    if (it) { const f = FOOT[it.s] ?? [1, 1]; gone.push(...hitArea(p, it.x + (f[0] >> 1), it.y + (f[1] >> 1), spread, hp)); }
+    else if (hp >= AIM_LEVEL_HP) { const s = aimed.find((q) => (p.b?.[q] ?? 0) > 0); if (s !== undefined && p.b) { p.b[s] = (p.b[s] as number) - 1; gone.push(s); } }
+  } else if (p.cmp && p.lay?.length) { const n = sizeOf(p); gone.push(...hitArea(p, n >> 1, n >> 1, spread, power * STRIKE_STRUCTURE)); }
+  if (wrecked) wrecked.push(...gone);
   const x = px(w, node), y = py(w, node), shelter = (p.b?.[AIRBASE_S] ?? 0) >= 3 ? SHELTER : 1;
   let hurt = 0;
   for (let u = 0; u < w.count; u++) {
     if (w.owner[u] === owner || !alive(w, u) || (w.carrier[u] as number) >= 0) continue;
     const k = w.kind[u] as number, d = Math.hypot((w.x[u] as number) - x, (w.y[u] as number) - y);
-    let dmg = 0;
-    if (isAir(k)) { if ((w.alt[u] as number) <= 0 && d <= NEAR_M) dmg = AIR_K * power * STRIKE_UNIT_SHARE * shelter * PARKED_HIT; }
-    else if (isShip(k)) { if (d <= 22000 && w.x[u] === w.tx[u] && w.y[u] === w.ty[u] && !w.seaPath.has(u)) dmg = AIR_K * power * STRIKE_UNIT_SHARE / (DEF[k] as number); }
-    else if (d <= NEAR_M) dmg = AIR_K * power * STRIKE_UNIT_SHARE / ((DEF[k] as number) * dugIn(w, u));
-    if (dmg > 0) { const b = w.str[u] as number; lose(w, u, dmg, 'destroyed'); hurt += b - (w.str[u] as number); }
+    let dmg = 0, f = 1;
+    if (isAir(k)) { if ((w.alt[u] as number) <= 0 && d <= NEAR_M) { dmg = AIR_K * power * STRIKE_UNIT_SHARE * shelter * PARKED_HIT; f = aim === AIM_RUNWAY ? AIM_UNIT : aimed ? AIM_REST : 1; } }
+    else if (isShip(k)) { if (d <= 22000 && w.x[u] === w.tx[u] && w.y[u] === w.ty[u] && !w.seaPath.has(u)) { dmg = AIR_K * power * STRIKE_UNIT_SHARE / (DEF[k] as number); f = aim === AIM_HARBOUR ? AIM_UNIT : aimed ? AIM_REST : 1; } }
+    else if (d <= NEAR_M) { dmg = AIR_K * power * STRIKE_UNIT_SHARE / ((DEF[k] as number) * dugIn(w, u)); f = aim === AIM_AIRDEF && AIRDEF_KINDS.has(k) ? AIM_UNIT * sp : aimed ? AIM_REST : 1; }
+    if (dmg > 0) { const b = w.str[u] as number; lose(w, u, dmg * f, 'destroyed'); hurt += b - (w.str[u] as number); }
   }
   return before - p.integrity + hurt;
 }
@@ -245,7 +366,7 @@ export function strikePlace(w: World, owner: number, node: number, power: number
 function airPass(w: World, a: number, s: Sortie): number {
   const lo = loadoutOf(w, a); if (!lo || lo.atk[2] <= 0) return 0;
   const owner = w.owner[a] as number; let best = -1, bd = Infinity;
-  for (const c of contactsOf(w, owner).values()) {
+  for (const c of pictureOf(w, a)) {
     const u = c.unit;
     if (!alive(w, u) || w.owner[u] === owner || !isAir(w.kind[u] as number) || (w.alt[u] as number) <= 0 || w.tick - c.t > 10) continue;
     if (c.owner >= 0 && !atWar(w, owner, c.owner)) continue;
@@ -327,7 +448,7 @@ export function airTick(w: World): void {
     if ((w.fuel[u] as number) <= bingoOf(w, u)) { report(w, u, s, 'Bingo fuel: heading home.'); goHome(w, u, s); continue; }
     if (s.m === M_STRIKE) {
       if (s.tgt >= 0) {
-        const c = fresh(w, owner, s.tgt, TRACK_TICKS);
+        const c = fresh(w, u, s.tgt, TRACK_TICKS);
         if (!c) { report(w, u, s, 'Lost track of the target: came home without dropping.'); goHome(w, u, s); continue; }
         s.x = c.x; s.y = c.y; w.tx[u] = c.x; w.ty[u] = c.y;
         if (Math.hypot(c.x - (w.x[u] as number), c.y - (w.y[u] as number)) <= STRIKE_M) {
@@ -343,13 +464,58 @@ export function airTick(w: World): void {
         if (Math.hypot(s.x - (w.x[u] as number), s.y - (w.y[u] as number)) <= STRIKE_M) {
           const lo = loadoutOf(w, u), atk = lo ? Math.max(lo.atk[0], lo.atk[1]) : 0;
           const power = atk * ((w.str[u] as number) / 100) * ammoAttack(w.ammo[u] as number) * atkMul(w, u) * (BAND_STRIKE[s.band] ?? 1) * (k === BOMBER ? 1.5 : 1);
-          const d = strikePlace(w, owner, s.node, power); w.ammo[u] = Math.max(0, (w.ammo[u] as number) - PASS_AMMO);
-          report(w, u, s, `Bombing run on a place: Integrity now ${Math.round(p.integrity)} %.`, d);
+          const gone: number[] = [], aim = s.aim ?? AIM_WHOLE;
+          const d = strikePlace(w, owner, s.node, power, aim, k === BOMBER ? 2 : 1, gone); w.ammo[u] = Math.max(0, (w.ammo[u] as number) - PASS_AMMO);
+          report(w, u, s, `Bombing run on a place${aim ? ` (${AIM_NAMES[aim]})` : ''}: Integrity now ${Math.round(p.integrity)} %${gone.length ? `, ${gone.length === 1 ? 'a structure' : `${gone.length} structures`} knocked down a level` : ''}.`, d);
           goHome(w, u, s);
         }
         continue;
       }
       goHome(w, u, s); continue;
+    }
+    if (s.m === M_CAS) {
+      const f = s.tgt;
+      if (f < 0 || f >= w.count || !alive(w, f) || w.owner[f] !== owner) { report(w, u, s, 'The unit it was covering is gone: heading home.'); goHome(w, u, s); continue; }
+      s.x = w.x[f] as number; s.y = w.y[f] as number; w.tx[u] = s.x; w.ty[u] = s.y;
+      if (Math.hypot(s.x - (w.x[u] as number), s.y - (w.y[u] as number)) > CAS_M) { s.on = -1; continue; }
+      if ((s.on ?? -1) < 0) s.on = w.tick;
+      const b = engagedNow(w, f) ? w.battles.find((q) => q.units.includes(f)) : undefined;
+      if (!b || !battleDue(w, b)) continue;
+      // its attack joins the round: one pass on the best enemy in the fight, scaled by how much of the round it was overhead
+      const share = Math.min(1, (w.tick - (s.on as number)) / ROUND_TICKS), t = share > 0 ? casTarget(w, u, b.units) : null;
+      if (!t) continue;
+      const d = strikeUnit(w, u, t.unit, t.level, share);
+      report(w, u, s, `Close air support: ${Math.round(d)} strength off a ${KINDS[w.kind[t.unit] as number]?.name ?? 'target'} in the battle${alive(w, t.unit) ? '' : ', destroyed'}.`, d);
+      if ((w.ammo[u] as number) <= 0) { report(w, u, s, 'Out of ammunition: heading home to rearm.'); goHome(w, u, s); }
+      continue;
+    }
+    if (s.m === M_INTERCEPT) {
+      const c = fresh(w, u, s.tgt, INTERCEPT_TRACK);
+      if (!c || (w.alt[s.tgt] as number) <= 0) { report(w, u, s, 'Lost the aircraft it was sent after: heading home.'); goHome(w, u, s); continue; }
+      s.x = c.x; s.y = c.y; w.tx[u] = c.x; w.ty[u] = c.y;
+      if (Math.hypot(c.x - (w.x[u] as number), c.y - (w.y[u] as number)) <= AIR_REACH_M) {
+        const d = strikeUnit(w, u, s.tgt, CLASSIFIED); s.passes = Math.max(0, s.passes - 1);
+        report(w, u, s, `Intercept: ${Math.round(d)} strength off a ${KINDS[w.kind[s.tgt] as number]?.name ?? 'aircraft'}${alive(w, s.tgt) ? '' : ', shot down'}. Heading home.`, d);
+        goHome(w, u, s);
+      }
+      continue;
+    }
+    if (s.m === M_ESCORT) {
+      const t = s.tgt;
+      if (t < 0 || t >= w.count || !alive(w, t) || w.owner[t] !== owner) { report(w, u, s, 'The aircraft it was escorting is gone: heading home.'); goHome(w, u, s); continue; }
+      const ts = w.air.get(t);
+      if ((w.alt[t] as number) > 0) s.on = w.tick;
+      else if ((s.on ?? -1) >= 0 || !ts || ts.st === PARKED) { report(w, u, s, 'Escort done: its charge is on the ground. Heading home.'); goHome(w, u, s); continue; }
+      s.x = w.x[t] as number; s.y = w.y[t] as number; w.tx[u] = s.x; w.ty[u] = s.y;
+      if (s.passes > 0 && w.tick >= s.next && (w.alt[t] as number) > 0) {
+        const foe = threatTo(w, u, t);
+        if (foe >= 0) {
+          const d = strikeUnit(w, u, foe, CLASSIFIED); s.passes--; s.next = w.tick + PASS_TICKS;
+          report(w, u, s, `Escort pass: ${Math.round(d)} strength off an enemy ${KINDS[w.kind[foe] as number]?.name ?? 'aircraft'}${alive(w, foe) ? '' : ', shot down'}.`, d);
+          if (s.passes <= 0 || (w.ammo[u] as number) <= 0) { report(w, u, s, 'Out of missiles: leaving the escort to rearm.'); goHome(w, u, s); }
+        }
+      }
+      continue;
     }
     if (s.m === M_PATROL && s.passes > 0 && w.tick >= s.next && Math.hypot(s.x - (w.x[u] as number), s.y - (w.y[u] as number)) <= s.r + AIR_REACH_M) {
       const d = airPass(w, u, s);

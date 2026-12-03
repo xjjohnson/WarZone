@@ -1,15 +1,21 @@
 // The map screen's part of the air and naval build: what the unit card shows for a based aircraft or a ship, the buttons that give
 // sorties and naval orders, the base and harbour lines on a place card, and the sortie reports for the Inbox. Pure functions on the
 // snapshot so they can be tested without the map.
-import { KINDS, SORTIE_STATES, MISSION_NAMES, BAND_NAMES, BAND_TIPS, NAVAL_NAMES, NAVAL_TIPS, HARBOUR_NEED, PASSES, SHIP_RANGES, isAir, isShip, type Snapshot } from '@frontline/sim';
+import { KINDS, SORTIE_STATES, MISSION_NAMES, BAND_NAMES, BAND_TIPS, NAVAL_NAMES, NAVAL_TIPS, HARBOUR_NEED, PASSES, SHIP_RANGES, AIM_NAMES, AIM_TIPS, LOADOUTS, isAir, isShip, type Snapshot } from '@frontline/sim';
 
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 export const PARKED_ST = 0, NOT_BASED = 255;
-/** A pending pick on the map: Patrol (tap a spot), Strike (tap an enemy contact or place), Bombard or Blockade (tap an enemy place). */
-export type AirPick = 'patrol' | 'strike' | 'bombard' | 'blockade';
+/**
+ * A pending pick on the map: Patrol (tap a spot), Strike (tap an enemy contact or place), Close air support (tap a ground unit of yours),
+ * Intercept (tap an enemy aircraft), Escort (tap an aircraft of yours), Bombard or Blockade (tap an enemy place).
+ */
+export type AirPick = 'patrol' | 'strike' | 'cas' | 'intercept' | 'escort' | 'bombard' | 'blockade';
 export const PICK_HINT: Record<AirPick, string> = {
   patrol: 'Patrol: tap the spot to circle over. It fights enemy aircraft there for up to 3 short passes, then comes home.',
-  strike: 'Strike: tap an enemy you can see, or an enemy place. One pass, then it flies home to rearm.',
+  strike: 'Strike: tap an enemy you can see, or an enemy place. One pass, then it flies home to rearm. For a place, pick Aim at first.',
+  cas: 'Close air support: tap a ground unit of yours. It flies over it and adds its attack to every battle round there while its ammunition and fuel last.',
+  intercept: 'Intercept: tap an enemy aircraft you can see. It flies after it, makes one air-to-air pass and comes home.',
+  escort: 'Escort: tap an aircraft of yours. It flies beside it and fights enemy aircraft that come at it; the one it guards takes 30 % less from them.',
   bombard: 'Bombard: tap an enemy place on or near the coast.',
   blockade: 'Blockade: tap an enemy port.',
 };
@@ -37,12 +43,22 @@ export function airSeaRows(s: Snapshot, i: number, placeName: (n: number) => str
   return '';
 }
 
-/** Order buttons for a based aircraft or a ship (the map pick, Return, altitude bands). `pick` is the pick in progress for this unit. */
-export function airSeaActs(s: Snapshot, i: number, pick: AirPick | null): string {
+/** What the aircraft's current loadout can do: fight aircraft, hit ground targets, hit ships. */
+export function roles(s: Snapshot, i: number): { air: boolean; ground: boolean; sea: boolean } {
+  const k = s.kind[i] as number, lo = LOADOUTS[k]?.[(s.load?.[i] as number | undefined) ?? 0], atk = lo?.atk;
+  if (!atk) { const armed = (PASSES[k] ?? 0) > 0 || k === 30 || k === 32; return { air: armed, ground: armed, sea: false }; }
+  return { air: (atk[2] as number) > 0, ground: (atk[0] as number) + (atk[1] as number) > 0, sea: (atk[3] as number) > 0 };
+}
+
+/** Order buttons for a based aircraft or a ship (the map pick, Return, altitude bands). `pick` is the pick in progress for this unit, `aim` the Aim at chosen for a strike on a place. */
+export function airSeaActs(s: Snapshot, i: number, pick: AirPick | null, aim = 0): string {
   const k = s.kind[i] as number, a = s.air, b = (key: string, label: string, title = '', on = false): string => `<button class="blow${on ? ' on' : ''}" data-air="${key}"${title ? ` title="${title}"` : ''}>${label}</button> `;
   if (isAir(k) && a.st[i] !== NOT_BASED) {
-    const band = a.band[i] as number, armed = (PASSES[k] ?? 0) > 0 || k === 30 || k === 32;
-    return `<div class="airacts">${armed ? b('patrol', pick === 'patrol' ? 'Tap a spot' : 'Patrol', 'Circle a spot and fight enemy aircraft there', pick === 'patrol') + b('strike', pick === 'strike' ? 'Tap a target' : 'Strike', 'One pass on an enemy you can see or an enemy place', pick === 'strike') : ''}${a.st[i] === PARKED_ST ? '' : b('rtb', 'Return to base')}</div>`
+    const band = a.band[i] as number, r = roles(s, i), tap = (m: AirPick, label: string, title: string, wait: string): string => b(m, pick === m ? wait : label, title, pick === m);
+    const air = r.air ? tap('patrol', 'Patrol', 'Circle a spot and fight enemy aircraft there', 'Tap a spot') + tap('intercept', 'Intercept', 'Go after one enemy aircraft you can see: one pass, then home', 'Tap an aircraft') + tap('escort', 'Escort', 'Fly beside an aircraft of yours and fight what comes at it', 'Tap your aircraft') : '';
+    const ground = (r.ground || r.sea ? tap('strike', 'Strike', 'One pass on an enemy you can see or an enemy place', 'Tap a target') : '') + (r.ground ? tap('cas', 'Close support', 'Fly over a ground unit of yours and join its battle rounds', 'Tap your unit') : '');
+    const aimRow = pick === 'strike' ? `<div class="airacts"><span class="k">Aim at (a place)</span> ${AIM_NAMES.map((n, q) => b(`aim:${q}`, n, AIM_TIPS[q], q === aim)).join('')}</div><span class="k">Aiming at part of a place needs it identified now by a scout, drone, radar post or agent.</span>` : '';
+    return `<div class="airacts">${air}${ground}${a.st[i] === PARKED_ST ? '' : b('rtb', 'Return to base')}</div>${aimRow}`
       + `<div class="airacts"><span class="k">Altitude</span> ${BAND_NAMES.map((n, q) => b(`band:${q}`, n, BAND_TIPS[q], q === band)).join('')}</div>`;
   }
   if (isShip(k)) {

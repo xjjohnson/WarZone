@@ -51,7 +51,7 @@ export type Command =
   | { type: 'counterintel'; nation: number; value: number }
   | { type: 'sail'; unit: number; x: number; y: number }
   /** A based aircraft's mission (sortie.ts): mission 0 Fly to a point, 1 Patrol a circle (radius r metres), 2 Strike a contact (target, a unit id) or an enemy place (node), 3 Return to base, 4 Rebase to another base (node). Band 0 Low, 1 Medium, 2 High. */
-  | { type: 'sortie'; owner: number; unit: number; mission: number; x?: number; y?: number; r?: number; target?: number; node?: number; band?: number }
+  | { type: 'sortie'; owner: number; unit: number; mission: number; x?: number; y?: number; r?: number; target?: number; node?: number; band?: number; /** Strike on a place: AIM_* */ aim?: number }
   /** Change a based aircraft's altitude band (0 Low, 1 Medium, 2 High). */
   | { type: 'band'; owner: number; unit: number; band: number }
   /** A ship's order (harbour.ts): mission 0 none, 1 Bombard the place at node, 2 Blockade the port at node, 3 Return to the nearest harbour. */
