@@ -17,8 +17,8 @@ export const HUB_SCREENS: { id: HubScreen; name: string; tabs: HubTab[] }[] = [
 export const hubScreenOf = (t: HubTab): HubScreen => (HUB_SCREENS.find((s) => s.tabs.includes(t)) as typeof HUB_SCREENS[number]).id;
 export const hubTabName = (t: HubTab): string => (HUB_TABS.find((x) => x[0] === t) as [HubTab, string])[1];
 /** What the Spies and Forces tabs have open: the plant-agent steps and the roster pick. */
-export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number; /** Organise: groups ticked to link into a bigger one. */ linkPick: number[]; /** Extra picked units (Pick several), the last division move for Undo. */ orgMore: number[]; orgMulti: boolean; /** News: the filter chip and the tick the player last looked (-1 until the tab opens). */ newsFilter: number; newsMark: number; orgUndo: { unit: number; prev: number; tick: number } | null; /** Market: the trade sheet (resource, amount, selling) or null. */ trade: { res: number; qty: number; sell: boolean } | null; /** Nations: the deal sheet (nation, chosen deal code such as p:3, a:25, u:4, b) or null. */ deal: { nation: number; pick: string; /** Ceasefire terms being built: money (+ you pay, - you ask), treaty, places you give and ask for. */ terms?: { pay: number; treaty: number; give: number[]; take: number[] } } | null }
-export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1, orgMore: [], orgMulti: false, newsFilter: 0, newsMark: -1, orgUndo: null, linkPick: [], trade: null, deal: null });
+export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number; /** Organise: groups ticked to link into a bigger one. */ linkPick: number[]; /** Extra picked units (Pick several), the last division move for Undo. */ orgMore: number[]; orgMulti: boolean; /** News: the filter chip and the tick the player last looked (-1 until the tab opens). */ newsFilter: number; newsMark: number; orgUndo: { unit: number; prev: number; tick: number } | null; /** Market: the trade sheet (resource, amount, selling) or null. */ trade: { res: number; qty: number; sell: boolean } | null; /** Nations: the deal sheet (nation, chosen deal code such as p:3, a:25, u:4, b) or null. */ deal: { nation: number; pick: string; /** Ceasefire terms being built: money (+ you pay, - you ask), treaty, places you give and ask for. */ terms?: { pay: number; treaty: number; give: number[]; take: number[] } } | null; /** Nations: the nation whose Declare war sheet is open, or -1. */ war?: number }
+export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1, orgMore: [], orgMulti: false, newsFilter: 0, newsMark: -1, orgUndo: null, linkPick: [], trade: null, deal: null, war: -1 });
 export interface HubCtx { /** Names for the Organise tab. */ unitName?: (i: number) => string; formName?: (f: Snapshot['forms'][number]) => string; s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number; ui?: HubUi; /** Where a place is on the map (metres), for Show links in the News tab. */ nodeXY?: (n: number) => [number, number] }
 
 export const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
@@ -148,9 +148,26 @@ function dealSheet(c: HubCtx, n: number, name: string, pick: string, at: boolean
   }
   return h + `<div class="kpin"><button class="kghost" data-h="dealclose">Cancel</button><button class="kprim" ${deal ? `data-deal="${deal}"` : ''} ${!deal || poor ? 'disabled' : ''}>${sel?.code === 'b' ? 'Break it' : 'Send'}</button></div>`;
 }
+/** The Declare war sheet: what happens, said plainly, with Cancel and Declare pinned. */
+export function warSheet(c: HubCtx, n: number, name: string): string {
+  const s = c.s, tr = s.treaties.find((t) => t[0] === n)?.[1] as number | undefined, tv = trustOf(s, n);
+  const allies = alliesOfNation(s, n).filter((a) => a !== 0 && !s.wars.includes(a));
+  const bits: string[] = [];
+  bits.push(tr ? `Your ${esc((TREATY_NAMES[tr] as string).toLowerCase())} with ${esc(name)} is broken. Every nation trusts you less, ${esc(name)} most of all.` : `You have no treaty with ${esc(name)}, so no promise is broken, but other nations trust an attacker a little less (about 5 points, more for nations that keep their word).`);
+  bits.push(allies.length ? `Its allies may join the war against you: ${allies.map((a) => esc(nationName(s, a, c.states))).join(', ')}.` : 'It has no allies that would join against you (alliances are public).');
+  bits.push(`Your units may then Attack and Occupy its units and places. Its units will fight back and it will plan attacks on you.`);
+  bits.push(`Peace later takes a ceasefire: offer one from Make a deal. A nation that is losing or worn out accepts sooner.`);
+  if (s.scn?.provoked) bits.push('In the Peaceful sandbox this counts as provoking it.');
+  return `<button class="back" data-h="warclose">‹ ${esc(name)}</button><h3>Declare war on ${esc(name)}?</h3>`
+    + `<div class="ktiles"><div><span>Treaty now</span><b>${tr ? esc(TREATY_NAMES[tr] as string) : 'None'}</b></div><div><span>Its trust in you</span><b>${tv ?? '?'}</b><small>of 100</small></div><div><span>Its allies</span><b>${allies.length}</b></div></div>`
+    + `<div class="klab">What happens</div><div class="list">${bits.map((b) => `<div class="lrow"><span>${b}</span></div>`).join('')}</div>`
+    + `<div class="knote w"><span><b>War is never required.</b> Deterrence is usually the smarter play: visible strength, allies and treaties keep neighbours from attacking you without a shot fired.</span></div>`
+    + `<div class="kpin"><button class="kghost" data-h="warclose">Cancel</button><button class="kprim danger" data-h="wardo:${n}">Declare war</button></div>`;
+}
 export function nationView(c: HubCtx, n: number): string {
   const s = c.s, it = s.intent.find((x) => x.nation === n), tr = s.treaties.find((t) => t[0] === n), op = s.opinions.find((o) => o[0] === n), inf = s.influence.find((x) => x[0] === n);
   const at = s.wars.includes(n), step = at ? 5 : it?.step ?? 0, name = nationName(s, n, c.states);
+  if (c.ui?.war === n && !at) return warSheet(c, n, name);
   if (c.ui?.deal && c.ui.deal.nation === n) return dealSheet(c, n, name, c.ui.deal.pick, at, tr?.[1] as number | undefined, inf?.[1] as number | undefined, op?.[1] as number | undefined);
   let h = `<button class="back" data-h="back">‹ Nations</button><h3>${esc(name)}</h3>`;
   if (it) {
@@ -181,6 +198,10 @@ export function nationView(c: HubCtx, n: number): string {
   const ans = [...s.answers].reverse().find((a) => a[1] === n);
   if (ans) h += `<p class="muted">Last answer: ${TREATY_NAMES[ans[2] as number] ?? ''} ${ans[3] ? 'accepted' : 'refused'} (${REASONS[ans[4] as number]}).</p>`;
   h += `<div class="row"><button class="btn" data-h="dealopen:${n}">Make a deal…</button></div>`;
+  // war: the way to start one, and why Attack is greyed out until then
+  h += '<h4>War</h4>' + (at
+    ? `<p class="big"><b>At war</b></p><p class="muted">Your units can Attack and Occupy its units and places. To stop, offer a ceasefire from Make a deal.</p>`
+    : `<p class="muted">You are at peace with ${esc(name)}, so your units cannot Attack or Occupy its units or places. That is the only thing that blocks an attack: declare war first.</p><div class="row"><button class="btn ghost danger" data-h="waropen:${n}">Declare war…</button></div>`);
   // influence
   if (inf) {
     const terms = []; for (let i = 2; i + 1 < inf.length; i += 2) terms.push(`${INFLUENCE_NAMES[inf[i] as number]} +${inf[i + 1]}`);

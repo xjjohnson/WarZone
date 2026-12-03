@@ -50,6 +50,12 @@ export type Command =
   /** Set a nation's Counterintel (from counter-spy offices and units). */
   | { type: 'counterintel'; nation: number; value: number }
   | { type: 'sail'; unit: number; x: number; y: number }
+  /** A based aircraft's mission (sortie.ts): mission 0 Fly to a point, 1 Patrol a circle (radius r metres), 2 Strike a contact (target, a unit id) or an enemy place (node), 3 Return to base, 4 Rebase to another base (node). Band 0 Low, 1 Medium, 2 High. */
+  | { type: 'sortie'; owner: number; unit: number; mission: number; x?: number; y?: number; r?: number; target?: number; node?: number; band?: number }
+  /** Change a based aircraft's altitude band (0 Low, 1 Medium, 2 High). */
+  | { type: 'band'; owner: number; unit: number; band: number }
+  /** A ship's order (harbour.ts): mission 0 none, 1 Bombard the place at node, 2 Blockade the port at node, 3 Return to the nearest harbour. */
+  | { type: 'naval'; owner: number; unit: number; mission: number; node: number }
   /** Battlefield order: a ground unit leaves the road and moves straight across country to a point (OFFROAD_K of its road speed). */
   | { type: 'maneuver'; unit: number; x: number; y: number }
   /** Halt: a road unit stops at the end of the segment it is on, anything else where it is. */
@@ -85,6 +91,8 @@ export type Command =
   | { type: 'unite'; owner: number; nation: number; state: number }
   /** Cancel a treaty you hold with a nation (it costs trust: a pact broken in order to attack is remembered). */
   | { type: 'breakTreaty'; owner: number; with: number }
+  /** Declare war on a computer nation (always allowed; breaks any treaty with it and costs trust). */
+  | { type: 'declare'; owner: number; on: number }
   | { type: 'hold'; owner: number; state: number; held: boolean }
   /** Set the locals' reputation (0 to 100) of a nation in a state; it sets how much they tell it. */
   | { type: 'reputation'; nation: number; state: number; value: number }
@@ -236,7 +244,7 @@ export interface Snapshot {
   /** Counties (design 16.7): flat groups of [county id, top holder, its share in percent, your share in percent, mood toward you or -1]. */
   counties: number[];
   /** Your formations (design 7.1): companies and battalions with the ticks of regroup left. */
-  forms: { id: number; ech: number; ord: number; at: number; name: string; units: number[]; subs: number[]; parent: number; left: number; mixed: boolean; pend: number }[];
+  forms: { id: number; ech: number; ord: number; at: number; name: string; units: number[]; subs: number[]; parent: number; left: number; mixed: boolean; pend: number; /** 0 ground, 1 air (Flight, Squadron, Wing), 2 sea (Flotilla, Squadron, Fleet). */ dom: number }[];
   /** Field works you can see, flat groups of [id, owner, kind, x, y, state (0 building, 1 active), health, hours left x10]: all of yours, and enemy ones your eyes or radar reach. */
   works: number[];
   /** 4B.7: assaults on your own compounds, and the tick your capital fell (-1 when you have one). */
@@ -264,6 +272,12 @@ export interface Snapshot {
   fuel: Float32Array; sup: Float32Array; work: Int32Array;
   /** Altitude in metres above sea level per unit (0 on the ground). */
   alt: Float32Array;
+  /** Aircraft at bases and ships in harbours (air and naval plan): per unit sortie state (255 when not based), home base node (-1), mission, band, passes left, Bingo fuel (percent), naval order and the harbour it is docked at (-1). */
+  air: { st: Uint8Array; home: Int32Array; m: Uint8Array; band: Uint8Array; passes: Uint8Array; bingo: Float32Array; naval: Uint8Array; navalNode: Int32Array; docked: Int32Array };
+  /** The viewer's last sortie reports, newest last. */
+  sortieLog: { tick: number; unit: number; kind: number; m: number; text: string; dmg: number; lost: boolean }[];
+  /** Bases and harbours of the viewer: [node, aircraft capacity for a jet, aircraft based there, runway 0/0.5/1, harbour level, berths, ships docked, blockaded 0/1]. Blockaded is also set for enemy ports the viewer is blockading. */
+  bases: number[];
   /** Depot nodes of the viewer, edges closed by snow right now, and the day of the year (0 to 364). */
   depots: number[]; closed: number[]; day: number;
   /** Stock of each listed depot, 4 numbers each: fuel, ammo, parts, rations (points). */

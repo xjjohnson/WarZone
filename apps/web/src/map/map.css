@@ -380,3 +380,6 @@
 #hub .chiprow { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 #hub .chipb { min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; font-size: .85rem; }
 #hub .chipb.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+/* Declare war: the one red action in the Nations screen */
+#hub .kpin .kprim.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+#hub .btn.danger { border-color: var(--bad); color: var(--bad); }
