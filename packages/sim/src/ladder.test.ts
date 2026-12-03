@@ -95,8 +95,10 @@ describe('deterrence (design 20, the key acceptance test)', () => {
       const w = duel(s, s % 2 ? 0 : 1); if (thinks(w, 4, false) < 0) continue;
       wars++;
       const tension = w.news.find((n) => n.kind === N_TENSION && n.b === 0)!, war = w.news.find((n) => n.kind === N_WAR)!;
-      expect(war.tick - tension.tick).toBeGreaterThanOrEqual(12 * 600);
       const kinds = w.news.filter((n) => n.a === 1).map((n) => n.kind);
+      // a rare surprise attack (Justin, 2026-12-03) skips the ultimatum, but Tension and Mobilization still come first
+      if (kinds.includes(14)) { expect(kinds.slice(0, 2)).toEqual([0, 1]); expect(kinds.indexOf(14)).toBe(2); continue; }
+      expect(war.tick - tension.tick).toBeGreaterThanOrEqual(12 * 600);
       expect(kinds.slice(0, 5)).toEqual([0, 1, 2, 3, 4]);
     }
     expect(wars).toBeGreaterThan(5);
