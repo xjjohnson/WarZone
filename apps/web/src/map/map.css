@@ -297,3 +297,11 @@
 #card .acts details.moreacts { margin-top: 6px; } #card .acts details.moreacts summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); cursor: pointer; }
 #card .acts:has(.kpin) > button { margin: 0; }
 #card:not([data-stop="peek"]) > .acts { position: sticky; bottom: -10px; background: var(--card); padding: 4px 0 8px; border-top: 1px solid var(--line); z-index: 2; }
+
+/* round two: Money, Market and Nations controls use the kit: big first number, equal-width trade buttons, 48 px steppers */
+#hub .stats.hero .stat:first-child { grid-column: 1 / -1; background: rgba(217, 176, 74, .10); border-color: rgba(217, 176, 74, .45); }
+#hub .stats.hero .stat:first-child b { font-size: 1.7rem; }
+#hub .mrow .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+#hub .mrow .row .btn { min-height: 48px; }
+#hub .step .btn { min-width: 56px; min-height: 48px; font-size: 1.3rem; }
+#hub .mrow .dear { color: var(--warn, #ffa43a); } #hub .mrow .cheap { color: var(--good); }
