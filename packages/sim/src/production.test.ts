@@ -52,7 +52,7 @@ describe('structures and production', () => {
     expect(w.funds.get(0)).toBeCloseTo(1000 - buildCost(BARRACKS, 1) - buildCost(MOTOR, 1) - buildCost(BARRACKS, 2), 0);
     enqueue(w, { type: 'cancelBuild', owner: 0, node: 0, index: 0 }); step(w); expect(p.bq?.s).toBe(BARRACKS); expect(p.bqn?.length).toBe(2); // a later barracks level depends on it: refused
     const before = w.funds.get(0)!; enqueue(w, { type: 'cancelBuild', owner: 0, node: 0, index: 1 }); step(w);
-    expect(p.bqn?.map((j) => j.s)).toEqual([BARRACKS]); expect(w.funds.get(0)! - before).toBeCloseTo(buildCost(MOTOR, 1) / 2, 0);
+    expect(p.bqn?.map((j) => j.s)).toEqual([BARRACKS]); expect(w.funds.get(0)! - before).toBeCloseTo(buildCost(MOTOR, 1), 0);
     run(w, buildHours(BARRACKS, 1) * HOUR + 40); expect(levelOf(p, BARRACKS)).toBe(1); expect(p.bq?.s).toBe(BARRACKS); expect(p.bq?.left).toBeGreaterThan(buildHours(BARRACKS, 2) * HOUR - 100); // level 2 follows at once
     const w2 = fromSave(decodeSave(encodeSave(toSave(w, 't'))) as never); // the waiting list survives a save
     expect(w2.places.get(0)!.bqn).toEqual(p.bqn); expect(hashWorld(w2)).toBe(hashWorld(w));

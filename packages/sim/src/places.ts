@@ -12,7 +12,7 @@ import { type Item, syncLayout, layoutHour, adjacent, YARD_I as LAY_YARD, COMMAN
 export interface Place {
   owner: number; first: number; integrity: number; occ: number; empty: number; rep?: Record<number, number>;
   /** Structures (production.ts): level of each kind, the one being built, and a queue of units per producing structure. */
-  b?: number[]; bq?: { s: number; left: number; x?: number; y?: number }; /** Builds waiting behind the active one (already paid; level follows the order). */ bqn?: { s: number; x?: number; y?: number }[]; q?: Record<number, { kind: number; left: number }[]>;
+  b?: number[]; bq?: { s: number; left: number; t?: number; x?: number; y?: number }; /** Builds waiting behind the active one (already paid; level follows the order). */ bqn?: { s: number; left?: number; t?: number; x?: number; y?: number }[]; q?: Record<number, { kind: number; left: number; t?: number }[]>;
   /** 4B.0: the place has a walled compound (design 16.7), and `cap` is the owner + 1 when it is that nation's national capital. */
   cmp?: 1 | 2; cap?: number;
   /** 4B.1: placed structure instances in the compound (only places with a compound). */

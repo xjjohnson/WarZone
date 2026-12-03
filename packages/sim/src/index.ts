@@ -32,15 +32,15 @@ export { CARRIERS, BOARD_M, UNLOAD_SNAP_M, AIRFIELD_M, isCarrier, aboard, slotsU
 export { DEPLOY_TICKS, deployLeft } from './comms.js';
 export { HQ, RELAY, EW, SILENT, NORMAL, ACTIVE, POSTURES, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, EYE_M, ACTIVE_RANGE, SILENT_SIGNATURE, ACTIVE_SIGNATURE, WIRED, RECEIVERS, LINK_NOW, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, LINK_DOWN, LINK_NAMES, sightOf, signatureOf, emitReach, linkStates } from './comms.js';
 export type { Pending } from './comms.js';
-export { RESERVE, READY, ALERT, COMBAT, READINESS, READY_UPKEEP, READY_SIGNATURE, READY_BURN, READY_WHY, WAKE_HOURS, UNIT_UPKEEP, upkeepKind, TAX_PER_1000, SITE_TAX, TAX_RATES, TAX_ANGER_PER_HOUR, BROKE_MORALE_FLOOR, taxRateOf, placeTax, ledgerOf, readinessWhy, setReadiness, dormant, economyTick } from './economy.js';
+export { RESERVE, READY, ALERT, COMBAT, READINESS, READY_UPKEEP, READY_SIGNATURE, READY_BURN, READY_WHY, WAKE_HOURS, UNIT_UPKEEP, upkeepKind, TAX_PER_1000, SITE_TAX, TAX_RATES, TAX_ANGER_PER_HOUR, BROKE_MORALE_FLOOR, DISBAND_AFTER_HOURS, taxRateOf, placeTax, ledgerOf, readinessWhy, setReadiness, dormant, economyTick } from './economy.js';
 export type { Ledger } from './economy.js';
-export { STRUCTURES, OILWELL, MOVE_COST, maxLevel, UNI_RP, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD, STRATCOM, UNIVERSITY, EMBASSY, INTELAGENCY, SILO, NEEDS, BUILD_HOURS, MAX_LEVEL, QUEUE_MAX, PROD_EVERY, hosts, levelOf, buildCost, buildHours, unitCost, unitTicks, financeMul, buildWhy, trainWhy, BUILD_QUEUE_MAX, FIRST_COST, FIRST_TIME, jobLevel } from './production.js';
+export { STRUCTURES, OILWELL, MOVE_COST, maxLevel, UNI_RP, COMMAND, TOWER, BUNKER, AASITE, RADARPOST, DEPOT, RECRUIT, YARD, STRATCOM, UNIVERSITY, EMBASSY, INTELAGENCY, SILO, NEEDS, BUILD_HOURS, MAX_LEVEL, QUEUE_MAX, PROD_EVERY, hosts, levelOf, buildCost, buildHours, unitCost, unitTicks, financeMul, buildWhy, trainWhy, BUILD_QUEUE_MAX, FIRST_COST, FIRST_TIME, jobLevel, buildSlotsAt, unitSlotsAt, buildSlots, unitSlots, buildRefund } from './production.js';
 export type { Structure } from './production.js';
 export { placeOfView, buildWhyView, trainWhyView, trainHoursView, fitsView } from './viewrules.js';
 export { BRANCHES, TECHS, CORE_RP, LAB_RP, fxOf, kindUnlocked, unlockedFor, researchWhy, researchRate } from './research.js';
 export type { Tech, Research } from './research.js';
 export { MISSION_KINDS, MISSION_MAX } from './missions.js';
-export { MARKET_DEPTH, BASE_PRICE, FEE, quote, tradeWhy } from './market.js';
+export { MARKET_DEPTH, MARKET_KEEP, BASE_PRICE, FEE, quote, tradeWhy } from './market.js';
 export type { Industry } from './protocol.js';
 export { NONE, RECON_MAST, JAMMER, ANTI_DRONE, ARMOUR_KIT, PLOUGH, BRIDGING, MEDIC, RELAY_KIT, DECOY_EMITTER, SONAR, POINT_DEFENCE, FUEL_TANKS, HEAVY_WEAPONS, FIRE_CONTROL, ENGINE_KIT, CAMO_NET, fxMods, ARMED, MODULES, SLOTS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, MODULE_JAM_M, MODULE_RELAY_M, DECOY_EMIT_M, LOADOUTS, REARM_HOURS, slotsOf, fits, has, loadoutOf, fitPlace, fitWhy, loadoutWhy, upkeepOf } from './modules.js';
 export type { Module, Loadout } from './modules.js';

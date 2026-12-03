@@ -85,6 +85,14 @@ export const buildHours = (s: number, level: number): number => {
 /** Jobs a place holds at once: the active build plus those waiting (each paid when queued). */
 export const BUILD_QUEUE_MAX = 5;
 export const buildJobs = (p: Place): number => (p.bq ? 1 : 0) + (p.bqn?.length ?? 0);
+/**
+ * Slots (Justin, 2026-12-03): how many builds run at once and how many units train at once on each line, from the Command post level.
+ * Builds: 1 slot, 2 at Command level 2, 3 at level 4. Units: 3 on every line, 4 at Command level 3, 5 at level 5. Extra jobs wait their turn.
+ */
+export const buildSlotsAt = (cmd: number): number => Math.min(3, 1 + Math.floor(cmd / 2));
+export const unitSlotsAt = (cmd: number): number => 3 + (cmd >= 3 ? 1 : 0) + (cmd >= 5 ? 1 : 0);
+export const buildSlots = (p: Place): number => buildSlotsAt(levelOf(p, COMMAND));
+export const unitSlots = (p: Place): number => unitSlotsAt(levelOf(p, COMMAND));
 
 /** What builds each unit kind: [structure, level]. Same order as KINDS. */
 export const NEEDS: [number, number][] = [
@@ -100,7 +108,8 @@ export const NEEDS: [number, number][] = [
 export const BUILD_HOURS = [3, 8, 2, 4, 3, 4, 10, 12, 24, 10, 16, 36, 48, 6, 8, 40, 20, 6, 4, 6, 3, 6, 4, 3, 6, 3, 8, 10, 6, 24, 14, 16, 10, 8, 14, 12, 16, 12, 24, 48, 14, 12];
 /** Price in millions: fifteen days of the unit's upkeep. */
 export const unitCost = (kind: number): number => Math.max(2, Math.round(upkeepKind(kind) * 15));
-export const QUEUE_MAX = 5;
+/** Jobs one unit line holds in all: the slots that train at once plus the ones waiting behind them. */
+export const QUEUE_MAX = 10;
 /** Production time of a unit in ticks at this place: faster with the structure's level and the place's factory. */
 export function unitTicks(p: Place, kind: number): number {
   const [s, need] = NEEDS[kind] as [number, number], lvl = Math.max(need, levelOf(p, s));
@@ -138,39 +147,66 @@ export function trainWhy(w: World, owner: number, node: number, kind: number): s
 export function startBuild(w: World, node: number, s: number, x?: number, y?: number): void {
   const p = w.places.get(node) as Place, next = plannedOf(p, s) + 1;
   w.funds.set(p.owner, (w.funds.get(p.owner) ?? 0) - buildCost(s, next));
-  const job: { s: number; left?: number; x?: number; y?: number } = { s };
+  const job: { s: number; left?: number; t?: number; x?: number; y?: number } = { s };
   if (p.cmp && (MULTI.has(s) || next === 1)) { const at = x !== undefined && y !== undefined ? [x, y] : autoSpot(p, s); if (at) { job.x = at[0]; job.y = at[1]; } }
-  if (p.bq) { (p.bqn ??= []).push(job); return; }
-  p.bq = { s, left: Math.round(buildHours(s, levelOf(p, s) + 1) * HOUR), ...(job.x !== undefined ? { x: job.x, y: job.y as number } : {}) };
+  (p.bqn ??= []).push(job); fillBuilds(p);
 }
 /** Level this queue entry will reach: the standing level plus the jobs for the same structure before it (index 0 is the active build). */
 export function jobLevel(p: Place, index: number): number {
   const jobs = [p.bq, ...(p.bqn ?? [])]; const s = (jobs[index] as { s: number }).s;
   return (p.b?.[s] ?? 0) + jobs.slice(0, index + 1).filter((j) => j?.s === s).length;
 }
-/** Drop the last job of the build queue (the active one when it stands alone) and refund half its price. Earlier jobs of the same structure stay, so levels stay in order. */
-export function cancelBuild(w: World, owner: number, node: number, index: number): void {
-  const p = w.places.get(node); if (!p || p.owner !== owner || !p.bq) return;
-  const n = buildJobs(p), jobs = [p.bq, ...(p.bqn ?? [])]; if (index < 0 || index >= n) return;
-  const s = (jobs[index] as { s: number }).s; if (jobs.slice(index + 1).some((j) => j?.s === s)) return;
-  const lvl = jobLevel(p, index);
-  w.funds.set(owner, (w.funds.get(owner) ?? 0) + buildCost(s, lvl) / 2);
-  if (index === 0) { const nx = p.bqn?.shift(); if (nx) startNext(p, nx); else delete p.bq; }
-  else (p.bqn as unknown[]).splice(index - 1, 1);
+/** Is this job under way? Running jobs sit at the front of the queue, so they are `bq` and the entries that carry `left`. */
+const running = (j: { left?: number } | undefined): boolean => !!j && j.left !== undefined;
+/** A job that has begun work (and so gives only half its price back). */
+const begun = (j: { left?: number; t?: number }): boolean => j.left !== undefined && (j.t === undefined || j.left < j.t);
+/**
+ * Start waiting builds while a slot is free. A structure never runs twice at once (its levels go in order), and a job never
+ * jumps ahead of an earlier job for the same structure; otherwise the queue is first come, first served.
+ */
+export function fillBuilds(p: Place): void {
+  if (!p.bq && p.bqn) { const i = p.bqn.findIndex(running); if (i >= 0) { const [j] = p.bqn.splice(i, 1) as [{ s: number; left: number; t?: number; x?: number; y?: number }]; p.bq = j; } }
+  const q = p.bqn ?? [], slots = buildSlots(p);
+  for (;;) {
+    if ((p.bq ? 1 : 0) + q.filter(running).length >= slots) break;
+    const act = new Set<number>(); if (p.bq) act.add(p.bq.s); for (const j of q) if (running(j)) act.add(j.s);
+    const seen = new Set<number>(); let pick = -1;
+    for (let i = 0; i < q.length; i++) { const j = q[i] as { s: number; left?: number }; if (running(j)) continue; if (!act.has(j.s) && !seen.has(j.s)) { pick = i; break; } seen.add(j.s); }
+    if (pick < 0) break;
+    const [j] = q.splice(pick, 1) as [{ s: number; x?: number; y?: number }], t = Math.round(buildHours(j.s, levelOf(p, j.s) + 1) * HOUR), job = { ...j, left: t, t };
+    if (!p.bq) p.bq = job; else { const at = q.findIndex((x) => !running(x)); q.splice(at < 0 ? q.length : at, 0, job); }
+  }
   if (p.bqn && !p.bqn.length) delete p.bqn;
 }
-function startNext(p: Place, j: { s: number; x?: number; y?: number }): void {
-  p.bq = { s: j.s, left: Math.round(buildHours(j.s, levelOf(p, j.s) + 1) * HOUR), ...(j.x !== undefined ? { x: j.x, y: j.y as number } : {}) };
+/**
+ * Drop a job of the build queue. A job that has not started gives its whole price back; one under way gives half. Earlier jobs of the
+ * same structure stay, so levels stay in order.
+ */
+export function cancelBuild(w: World, owner: number, node: number, index: number): void {
+  const p = w.places.get(node); if (!p || p.owner !== owner || !p.bq && !p.bqn) return;
+  const n = buildJobs(p), jobs = [p.bq, ...(p.bqn ?? [])]; if (index < 0 || index >= n) return;
+  const j = jobs[index] as { s: number; left?: number; t?: number }, s = j.s; if (jobs.slice(index + 1).some((o) => o?.s === s)) return;
+  const lvl = jobLevel(p, index);
+  w.funds.set(owner, (w.funds.get(owner) ?? 0) + buildCost(s, lvl) * (begun(j) ? 0.5 : 1));
+  if (index === 0) delete p.bq; else (p.bqn as unknown[]).splice(index - 1, 1);
+  fillBuilds(p);
+}
+/** What cancelling build job `index` gives back now, in millions (the view shows it next to Cancel). */
+export function buildRefund(p: Place, index: number): number {
+  const jobs = [p.bq, ...(p.bqn ?? [])], j = jobs[index]; if (!j) return 0;
+  return buildCost(j.s, jobLevel(p, index)) * (begun(j) ? 0.5 : 1);
 }
 export function queueUnit(w: World, node: number, kind: number): void {
   const p = w.places.get(node) as Place, s = (NEEDS[kind] as [number, number])[0];
   w.funds.set(p.owner, (w.funds.get(p.owner) ?? 0) - unitCost(kind));
-  const q = (p.q ??= {}); (q[s] ??= []).push({ kind, left: Math.round(unitTicks(p, kind) * fxOf(w, p.owner, 'build')) });
+  const t = Math.round(unitTicks(p, kind) * fxOf(w, p.owner, 'build')), q = (p.q ??= {}); (q[s] ??= []).push({ kind, left: t, t });
 }
-/** Drop a queued unit (index in that structure's queue) and refund half its price. */
+/** Drop a queued unit (index in that structure's queue). One that has not started training gives its whole price back, one under way gives half. */
 export function cancelUnit(w: World, owner: number, node: number, s: number, index: number): void {
   const p = w.places.get(node), q = p?.q?.[s]; if (!p || p.owner !== owner || !q || !q[index]) return;
-  const [j] = q.splice(index, 1); w.funds.set(owner, (w.funds.get(owner) ?? 0) + unitCost((j as { kind: number }).kind) / 2);
+  const [j] = q.splice(index, 1) as [{ kind: number; left: number; t?: number }];
+  const started = index < unitSlots(p) && (j.t === undefined || j.left < j.t);
+  w.funds.set(owner, (w.funds.get(owner) ?? 0) + unitCost(j.kind) * (started ? 0.5 : 1));
   if (!q.length) delete (p.q as Record<number, unknown>)[s];
   if (!Object.keys(p.q as object).length) delete p.q;
 }
@@ -182,27 +218,32 @@ export function productionTick(w: World): void {
   if (w.tick % PROD_EVERY !== 0) return;
   const nav = w.nav; if (!nav) return;
   for (const [node, p] of w.places) {
-    if (!p.bq && !p.q) continue;
+    if (!p.bq && !p.bqn && !p.q) continue;
     if (!working(w, p)) continue;
-    if (p.bq) {
-      p.bq.left -= PROD_EVERY;
-      if (p.bq.left <= 0) {
-        const b = (p.b ??= [0, 0, 0, 0, 0, 0, 0]); while (b.length <= p.bq.s) b.push(0);
-        const done = p.bq; delete p.bq;
-        b[done.s] = (b[done.s] ?? 0) + 1; placeBuilt(p, done.s, done.x, done.y);
-        if (done.s === DEPOT) enqueue(w, { type: 'depot', owner: p.owner, node });
-        const nx = p.bqn?.shift(); if (nx) startNext(p, nx); if (p.bqn && !p.bqn.length) delete p.bqn;
+    if (p.bq || p.bqn) {
+      const act = [p.bq, ...(p.bqn ?? []).filter(running)].filter((j) => !!j) as { s: number; left: number; x?: number; y?: number }[], done: typeof act = [];
+      for (const j of act) { j.left -= PROD_EVERY; if (j.left <= 0) done.push(j); }
+      for (const j of done) {
+        if (j === p.bq) delete p.bq; else (p.bqn as unknown[]).splice((p.bqn as unknown[]).indexOf(j), 1);
+        const b = (p.b ??= [0, 0, 0, 0, 0, 0, 0]); while (b.length <= j.s) b.push(0);
+        b[j.s] = (b[j.s] ?? 0) + 1; placeBuilt(p, j.s, j.x, j.y);
+        if (j.s === DEPOT) enqueue(w, { type: 'depot', owner: p.owner, node });
       }
+      fillBuilds(p);
     }
     // 6.7: the people of a place that is still Unsettled do not train for their new holder (queues keep their place in line)
     if (p.q && p.un === undefined) {
+      const slots = unitSlots(p);
       for (const sKey of Object.keys(p.q).map(Number).sort((a, b) => a - b)) {
-        const q = p.q[sKey] as { kind: number; left: number }[], head = q[0]; if (!head) { delete p.q[sKey]; continue; }
-        head.left -= PROD_EVERY;
-        if (head.left > 0) continue;
-        q.shift();
-        if (isShip(head.kind)) enqueue(w, { type: 'spawn', owner: p.owner, kind: head.kind, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number });
-        else enqueue(w, { type: 'spawnAt', owner: p.owner, node, kind: head.kind });
+        const q = p.q[sKey] as { kind: number; left: number }[];
+        // the first `slots` jobs train together; the rest wait and move up as each one finishes
+        const going = q.slice(0, slots); for (const j of going) j.left -= PROD_EVERY;
+        for (const head of going) {
+          if (head.left > 0) continue;
+          q.splice(q.indexOf(head), 1);
+          if (isShip(head.kind)) enqueue(w, { type: 'spawn', owner: p.owner, kind: head.kind, x: nav.nodeX[node] as number, y: nav.nodeY[node] as number });
+          else enqueue(w, { type: 'spawnAt', owner: p.owner, node, kind: head.kind });
+        }
         if (!q.length) delete p.q[sKey];
       }
       if (!Object.keys(p.q).length) delete p.q;

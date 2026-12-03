@@ -1279,8 +1279,8 @@ function industryHtml(n: number, tier: number): { rows: string; acts: string; no
     const full = (ind?.queues.find((q) => q[0] === st)?.[1].length ?? 0) >= QUEUE_MAX;
     acts += `<button class="blow" data-train="${n}:${kind}"${full || s.funds < unitCost(kind) ? ' disabled' : ''}>Train ${KINDS[kind]?.name}: $${unitCost(kind)}M</button> <button class="blow i" data-uinfo="${n}:${kind}" aria-label="About ${KINDS[kind]?.name}" title="What is it for?">i</button> `;
   }
-  for (const [st, jobs] of ind?.queues ?? []) jobs.forEach(([kind, hrs], i) => { rows += row(`${(STRUCTURES[st] as { name: string }).name} queue`, `${KINDS[kind]?.name}, ${hrs.toFixed(1)} h`) ; acts += `<button class="blow" data-untrain="${n}:${st}:${i}">Cancel ${KINDS[kind]?.name} (half back)</button> `; });
-  note = `Structures are built one at a time and units wait in a queue for each producing structure. Money is paid now. Work pauses while troops are taking the place or while your bills are unpaid. Level ${cap} is the most a ${TIER_NAMES[tier]?.toLowerCase()} takes.`;
+  for (const [st, jobs] of ind?.queues ?? []) jobs.forEach(([kind, hrs, fresh], i) => { rows += row(`${(STRUCTURES[st] as { name: string }).name} queue`, `${KINDS[kind]?.name}, ${i < (ind?.slots[1] ?? 3) ? hrs.toFixed(1) + ' h' : 'waiting'}`) ; acts += `<button class="blow" data-untrain="${n}:${st}:${i}">Cancel ${KINDS[kind]?.name} (${fresh ? 'all back' : 'half back'})</button> `; });
+  note = `A place builds ${ind?.slots[0] ?? 1} structure${(ind?.slots[0] ?? 1) > 1 ? 's' : ''} at a time (a bigger command post allows up to 3) and trains ${ind?.slots[1] ?? 3} units at a time on each producing structure, with a queue behind. Money is paid now; cancel before work starts and all of it comes back, after that half. Work pauses while troops are taking the place or while your bills are unpaid. Level ${cap} is the most a ${TIER_NAMES[tier]?.toLowerCase()} takes.`;
   return { rows, acts, note };
 }
 function placeCard(n: number): void {

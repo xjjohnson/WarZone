@@ -107,11 +107,11 @@ export class CityView {
   /** Levels (or instances) of a structure counting the jobs already in the build queue. */
   private plan(i: Industry, s: number): number { return (i.levels[s] ?? 0) + (i.building?.[0] === s ? 1 : 0) + i.waiting.filter((j) => j[0] === s).length; }
   /** The build queue as jobs in order: the one under way (hours left), then the waiting ones (full time). */
-  private jobs(i: Industry): { s: number; lvl: number; hrs: number; active: boolean }[] {
-    const out: { s: number; lvl: number; hrs: number; active: boolean }[] = [], seen: Record<number, number> = {};
-    const add = (s: number, hrs: number, active: boolean): void => { seen[s] = (seen[s] ?? i.levels[s] ?? 0) + 1; out.push({ s, lvl: seen[s] as number, hrs, active }); };
+  private jobs(i: Industry): { s: number; lvl: number; hrs: number; active: boolean; refund: number; fresh: boolean }[] {
+    const out: { s: number; lvl: number; hrs: number; active: boolean; refund: number; fresh: boolean }[] = [], seen: Record<number, number> = {};
+    const add = (s: number, hrs: number, active: boolean): void => { seen[s] = (seen[s] ?? i.levels[s] ?? 0) + 1; const lvl = seen[s] as number, fresh = i.fresh[out.length] === 1; out.push({ s, lvl, hrs, active, fresh, refund: buildCost(s, lvl) * (fresh ? 1 : 0.5) }); };
     if (i.building) add(i.building[0], i.building[1], true);
-    for (const [s] of i.waiting) add(s, 0, false);
+    i.waiting.forEach(([s], n) => add(s, n < i.run.length ? (i.run[n] as number) : 0, n < i.run.length));
     for (const j of out) if (!j.active) j.hrs = buildHours(j.s, j.lvl);
     return out;
   }
@@ -203,8 +203,8 @@ export class CityView {
         return `<button class="cv-card${why ? ' off' : ''}" data-b="${s}"><b>${d.name}</b><small>${d.multi ? `${lvl} of ${cap} built` : `Level ${lvl} of ${cap}`}${d.soon ? ' · effect later' : ''}</small><small>${sub}</small>${why && !room && lvl < cap ?`<small class="why">${why}</small>` : ''}${room ? `<small class="why">${why}</small>` : ''}</button>`;
       }).join('');
       const jobs = this.jobs(i), last = (n: number): boolean => !jobs.slice(n + 1).some((j) => j.s === (jobs[n] as { s: number }).s);
-      const qHtml = jobs.length ? `<h4>Build queue (${jobs.length} of ${BUILD_QUEUE_MAX})</h4>` + jobs.map((j, n) => `<div class="cv-row"><div><b>${defOf(j.s).name}${defOf(j.s).multi ? '' : ' ' + j.lvl}</b><small>${j.active ? `Under way, ${hm(j.hrs)} left` : `Waiting, ${hm(j.hrs)} once it starts`}</small>${j.active ? `<div class="cv-bar"><i style="width:${Math.max(4, Math.min(100, 100 - (j.hrs / Math.max(0.1, buildHours(j.s, j.lvl))) * 100))}%"></i></div>` : ''}</div><button data-cb="${n}"${last(n) ? '' : ' disabled'}>Cancel</button></div>`).join('') : '';
-      html = `${qHtml}<h4>Structures</h4><div class="cv-grid">${cards}</div><p class="cv-note">Tap a structure to place it on the grid, or to raise a level. The first level of a structure is cheap and quick; upgrades cost more and take longer. Money is paid when you queue a job (cancel gives half back). Builds run one after another in this queue; the unit lines under Units run at the same time. Work pauses while troops are taking the place or your bills are unpaid.</p>`;
+      const qHtml = jobs.length ? `<h4>Build queue (${jobs.length} of ${BUILD_QUEUE_MAX}, ${i.slots[0]} at a time)</h4>` + jobs.map((j, n) => `<div class="cv-row"><div><b>${defOf(j.s).name}${defOf(j.s).multi ? '' : ' ' + j.lvl}</b><small>${j.active ? `Under way, ${hm(j.hrs)} left` : `Waiting, ${hm(j.hrs)} once it starts`} · cancel gives $${Math.round(j.refund * 10) / 10}M back${j.fresh ? ' (all of it)' : ' (half)'}</small>${j.active ? `<div class="cv-bar"><i style="width:${Math.max(4, Math.min(100, 100 - (j.hrs / Math.max(0.1, buildHours(j.s, j.lvl))) * 100))}%"></i></div>` : ''}</div><button data-cb="${n}"${last(n) ? '' : ' disabled'}>Cancel</button></div>`).join('') : '';
+      html = `${qHtml}<h4>Structures</h4><div class="cv-grid">${cards}</div><p class="cv-note">Tap a structure to place it on the grid, or to raise a level. The first level of a structure is cheap and quick; upgrades cost more and take longer. Money is paid when you queue a job; cancel it before it starts and you get all of it back, once it is under way you get half. The command post decides how many builds run at once (now ${i.slots[0]}, up to 3), and the rest wait in this queue. The unit lines under Units run at the same time. Work pauses while troops are taking the place or your bills are unpaid.</p>`;
     } else if (sh.kind === 'train') {
       title = sh.s >= 0 ? `Train at ${defOf(sh.s).name.toLowerCase()}` : 'Train units';
       const rows: string[] = [];
@@ -213,9 +213,9 @@ export class CityView {
         const why = trainWhyView(i, st.funds, st.done, kind), name = KINDS[kind]?.name ?? 'Unit';
         rows.push(`<div class="cv-row"><div><b>${name}</b><small>$${unitCost(kind)}M · about ${hm(trainHoursView(i, kind))} · ${defOf(s).name} ${need}</small>${why ? `<small class="why">${why}</small>` : ''}</div><button data-t="${kind}"${why ? ' disabled' : ''}>Train</button></div>`);
       });
-      const q = i.queues.flatMap(([s, jobs]) => jobs.map(([kind, hrs], idx) => `<div class="cv-row"><div><b>${KINDS[kind]?.name}</b><small>${defOf(s).name} line${idx === 0 ? `, ${hm(hrs)} left` : ', waiting'}</small>${idx === 0 ? `<div class="cv-bar"><i style="width:${Math.max(4, Math.min(100, 100 - (hrs / Math.max(0.1, trainHoursView(i, kind))) * 100))}%"></i></div>` : ''}</div><button data-c="${s}:${idx}">Cancel</button></div>`));
+      const q = i.queues.flatMap(([s, jobs]) => jobs.map(([kind, hrs, fresh], idx) => `<div class="cv-row"><div><b>${KINDS[kind]?.name}</b><small>${defOf(s).name} line${idx < i.slots[1] ? `, ${hm(hrs)} left` : ', waiting'} · cancel gives $${Math.round(unitCost(kind) * (fresh ? 1 : 0.5) * 10) / 10}M back${fresh ? ' (all)' : ' (half)'}</small>${idx < i.slots[1] ? `<div class="cv-bar"><i style="width:${Math.max(4, Math.min(100, 100 - (hrs / Math.max(0.1, trainHoursView(i, kind))) * 100))}%"></i></div>` : ''}</div><button data-c="${s}:${idx}">Cancel</button></div>`));
       html = (rows.length ? rows.join('') : '<p class="cv-note">Nothing can be trained here yet: build a barracks, motor pool or another producing structure first.</p>')
-        + (q.length ? `<h4>In production (cancel gives half back)</h4>${q.join('')}` : '') + `<p class="cv-note">Each producing structure has its own line of up to ${QUEUE_MAX}. Finished units appear at the gate; Deploy sends them out.</p>`;
+        + (q.length ? `<h4>In production (${i.slots[1]} at a time per line)</h4>${q.join('')}` : '') + `<p class="cv-note">Each producing structure has its own line: ${i.slots[1]} units train at once and the rest wait behind them (up to ${QUEUE_MAX}), moving up as each finishes. A bigger command post adds slots. Finished units appear at the gate; Deploy sends them out.</p>`;
     } else {
       const d = defOf(sh.s), lvl = i.levels[sh.s] ?? 0, pl = this.plan(i, sh.s), cap = maxLevel(tier, sh.s); title = d.name;
       let seen = 0, it: Industry['lay'][number] | undefined; for (const l of i.lay) if (l[0] === sh.s) { if (seen === sh.n) { it = l; break; } seen++; }
