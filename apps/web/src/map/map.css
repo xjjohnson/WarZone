@@ -339,3 +339,6 @@
 #card[data-stop="peek"] .chain .rung small, #card[data-stop="peek"] .chain .ch { display: none; }
 #card[data-stop="peek"] .chain .rung { min-height: 30px; }
 #card[data-stop="peek"] .acts .blow, #card[data-stop="peek"] .acts .msel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#card .kstep .kst { margin-left: auto; display: flex; gap: 6px; }
+#card .kstep .kst button { min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); color: inherit; font-size: 1.1rem; }
+#card .kstep .kst button:disabled { opacity: .4; }
