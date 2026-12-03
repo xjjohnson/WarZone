@@ -182,6 +182,8 @@
 #hint[hidden] { display: none; }
 #hint p { margin: 4px 0 6px; } #hint .k { color: var(--muted); font-size: .75rem; }
 #hint .row { display: flex; gap: 6px; flex-wrap: wrap; }
+#hint details { margin: 2px 0 6px; } #hint summary { min-height: 32px; display: flex; align-items: center; color: var(--muted); font-size: .8rem; } #hint button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#hint { max-height: 46vh; overflow-y: auto; }
 #hint button { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; } #hint button[data-hint="next"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 #card .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; border: 1px solid #0006; }
 #hub .orgf { margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }

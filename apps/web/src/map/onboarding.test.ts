@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { NODE_KIND } from '@frontline/data';
 import { adjacency, profiles, startHtml, defaultChoice, pickMode, toCfg, profileLine, RECOMMENDED_POSTAL, PEACE_STEPS } from './onboarding';
 import { GAME_MODES } from '@frontline/sim';
-import { GUIDED_HINTS, advanceHints, initialHints, type HintCtx } from './hints';
+import { GUIDED_HINTS, advanceHints, initialHints, tutorialReport, tutorialRows, type HintCtx } from './hints';
 import type { Snapshot } from '@frontline/sim';
 
 /** Four states in a row (CO TX OK NM): CO touches TX and NM, TX touches OK. */
@@ -44,17 +44,24 @@ describe('onboarding', () => {
 });
 
 describe('hints', () => {
-  const snap = (own: number, deterred = 0): Snapshot => ({ count: own, owner: new Int32Array(own), deterred: new Array(deterred).fill({}) }) as unknown as Snapshot;
-  const ctx = (clicked: string[], own = 0, deterred = 0): HintCtx => ({ s: snap(own, deterred), clicked: new Set(clicked), homeName: 'Colorado', coachName: 'Kansas' });
-  it('every step has text and the first waits for Next', () => {
-    for (const h of GUIDED_HINTS) expect(h.body(ctx([])).length).toBeGreaterThan(20);
+  const snap = (own: number, deterred = 0, extra: Record<string, unknown> = {}): Snapshot => ({ count: own, owner: new Int32Array(own), state: new Uint8Array(own), forms: [], treaties: [], answers: [], seconds: 0, scn: null, deterred: new Array(deterred).fill({}), ...extra }) as unknown as Snapshot;
+  const ctx = (clicked: string[], own = 0, extra: Record<string, unknown> = {}): HintCtx => ({ s: snap(own, 0, extra), clicked: new Set(clicked), homeName: 'Colorado', coachName: 'Kansas' });
+  it('every step has text, a why, a test line, and the first waits for Next', () => {
+    for (const h of GUIDED_HINTS) { expect(h.body(ctx([])).length).toBeGreaterThan(20); expect(h.intent.length).toBeGreaterThan(10); expect(h.expect.length).toBeGreaterThan(10); }
     expect(advanceHints(initialHints(), ctx([])).i).toBe(0);
+    const days = GUIDED_HINTS.map((h) => h.day); expect([...days].sort((a, b) => a - b)).toEqual(days); expect(days[days.length - 1]).toBe(7);
   });
   it('moves past steps you have already done, in order, and stops at the first undone one', () => {
     let st = { ...initialHints(), i: 1 };
-    st = advanceHints(st, ctx(['speed:60', 'hq']));
-    expect(GUIDED_HINTS[st.i]?.id).toBe('army');
-    st = advanceHints(st, ctx(['speed:60', 'hq'], 2)); expect(GUIDED_HINTS[st.i]?.id).toBe('hub');
-    st = advanceHints(st, ctx(['speed:60', 'hq', 'hubbtn', 'tab:story'], 2, 1)); expect(GUIDED_HINTS[st.i]?.id).toBe('end');
+    st = advanceHints(st, ctx(['hq', 'd:enter', 'speed:60']));
+    expect(GUIDED_HINTS[st.i]?.id).toBe('build');
+    st = advanceHints(st, ctx(['hq', 'd:enter', 'speed:60', 'd:struct'], 1)); expect(GUIDED_HINTS[st.i]?.id).toBe('move');
+    st = advanceHints(st, ctx(['d:stand', 'd:group', 'screen:economy', 'd:tax', 'd:trade'], 1)); expect(GUIDED_HINTS[st.i]?.id).toBe('move');
+  });
+  it('the week step is done after seven game days and the test report counts marks', () => {
+    const wk = GUIDED_HINTS.find((h) => h.id === 'week'); expect(wk?.done?.(ctx([], 0, { seconds: 6 * 86400 }))).toBe(false); expect(wk?.done?.(ctx([], 0, { seconds: 7 * 86400 }))).toBe(true);
+    const rep = tutorialReport({ i: 2, off: false, marks: { look: 'ok', hq: 'bad' } });
+    expect(rep).toContain('[OK]      Welcome'); expect(rep).toContain('[PROBLEM] Your capital'); expect(rep).toContain('1 ok, 1 problems');
+    const rows = tutorialRows({ i: 1, off: false }); expect(rows[0]?.state).toBe('done'); expect(rows[1]?.state).toBe('now'); expect(rows[2]?.state).toBe('todo');
   });
 });
