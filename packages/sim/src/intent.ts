@@ -26,7 +26,7 @@ export const INTENT_TIPS = [
   'Fall back to a place you hold to refuel, rest and refit.',
 ] as const;
 /** The order mark kept for Attack and Occupy: the intention, the target node and when it was given. */
-export interface Mark { k: number; node: number; t: number; /** Attack on a contact: the contact's unit id. The unit keeps re-aiming at where the contact was last seen, and holds the fight until it is over. */ hunt?: number; /** Occupy only: who stays once it is taken (LEAVE_*). Absent means all. */ keep?: number }
+export interface Mark { k: number; node: number; t: number; /** Attack on a contact: the contact's unit id. The unit keeps re-aiming at where the contact was last seen, and holds the fight until it is over. */ hunt?: number; /** Target order (artillery): fire at the contact from where the gun stands; never drive after it. */ aim?: number; /** Occupy only: who stays once it is taken (LEAVE_*). Absent means all. */ keep?: number }
 /** Leave X behind (design 3.3): how much of an Occupy force stays as the garrison once the place changes hands. */
 export const LEAVE_ALL = 0, LEAVE_HALF = 1, LEAVE_REQUIRED = 2, LEAVE_NONE = 3;
 export const LEAVE_NAMES = ['All', 'Half', 'Required only', 'None'] as const;
@@ -103,13 +103,25 @@ export function intentExpand<T extends { type: string }>(w: World, queue: T[], r
   return out;
 }
 
+/** Why a gun cannot be given a Target order on contact `target` (null if it can). Artillery only; the contact must be your own, on the ground, and its owner, if known, at war with you. */
+export function fireAtWhy(w: World, owner: number, u: number, target: number): string | null {
+  if (u < 0 || u >= w.count || w.owner[u] !== owner || (w.str[u] as number) <= 0) return 'That unit is not yours.';
+  if (!INDIRECT[w.kind[u] as number]) return 'Only artillery (mortars, howitzers, rocket launchers) takes a Target order.';
+  const c = contactsOf(w, owner).get(target);
+  if (!c) return 'You no longer have that contact.';
+  if (c.level < CLASSIFIED) return 'Guns need a classified contact: get a spotter closer first.';
+  if (isAir(c.kind) && c.level >= IDENTIFIED) return 'Guns cannot hit aircraft.';
+  if (c.level >= IDENTIFIED && c.owner >= 0 && !atWar(w, owner, c.owner)) return 'You are not at war with that nation. Declare war first (Hub, Nations).';
+  return null;
+}
+
 /** Every few ticks: an Attack ends when the unit arrives; an Occupy ends when the place changes hands, and then the units that were asked to stay garrison it (Leave X behind) while the rest are released where they stand. */
 export function intentTick(w: World, setStand: (w: World, u: number, mode: number, node: number) => void, near: (x: number, y: number) => number): void {
   const taken = new Map<number, number[]>(), keepOf = new Map<number, number>(); // place -> arrived Occupy units, by unit id
   for (const [u, m] of [...w.intents].sort((a, b) => a[0] - b[0])) {
     if (u >= w.count || (w.str[u] as number) <= 0) { w.intents.delete(u); continue; }
     if (m.k === ATTACK) {
-      if (m.hunt !== undefined && w.nav) {
+      if (m.hunt !== undefined && !m.aim && w.nav) {
         // chase: re-aim at where the contact was last seen once it has moved on (only what the nation's own sensors hold, never the unit itself)
         const c = contactsOf(w, w.owner[u] as number).get(m.hunt);
         if (c && w.tick - c.t <= 20 && Math.hypot(c.x - (w.nav.nodeX[m.node] as number), c.y - (w.nav.nodeY[m.node] as number)) > 3000) {

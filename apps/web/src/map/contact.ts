@@ -8,6 +8,9 @@ const ago = (s: number): string => (s < 90 ? 'just now' : s < 5400 ? `${Math.rou
 const km = (m: number): string => (m >= 10000 ? `${Math.round(m / 1000)} km` : `${(m / 1000).toFixed(1)} km`);
 const eta = (s: number): string => (s < 5400 ? `${Math.max(1, Math.round(s / 60))} min` : `${(s / 3600).toFixed(1)} h`);
 
+/** What your sensors call a contact: its type once identified, its category once classified, else Unknown contact. */
+export const contactName = (c: Contact): string => (c.level >= IDENTIFIED ? (KINDS[c.kind]?.name ?? 'Enemy unit') : c.level >= CLASSIFIED ? (CAT_NAMES[c.cat] ?? 'Enemy contact') : 'Unknown contact');
+
 /** The nearest contact within `maxPx` of a tap, or null. `X` and `Y` map game metres to screen pixels. */
 export function contactAt(cs: readonly Contact[], sx: number, sy: number, X: (x: number) => number, Y: (y: number) => number, maxPx = 28): Contact | null {
   let best: Contact | null = null, bd = maxPx;
@@ -35,13 +38,15 @@ export interface CardCtx {
   recon?: { id: number; name: string; distM: number } | null;
   /** How many of your ground units were picked before the contact was tapped (they are who Attack sends). */
   attackers: number;
+  /** Artillery among the picked units: the Target button aims them at this contact. */
+  guns?: number;
 }
 export function contactTrack(c: Contact, o: Pick<CardCtx, 'tick' | 'places'>): Track | null { return trackOf(c, o.tick, o.places); }
 
 export function contactCard(c: Contact, o: CardCtx): { html: string; acts: string } {
   const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
   const age = Math.max(0, o.seconds - c.t * 6), tr = contactTrack(c, o);
-  const title = c.level >= IDENTIFIED ? (KINDS[c.kind]?.name ?? 'Enemy unit') : c.level >= CLASSIFIED ? (CAT_NAMES[c.cat] ?? 'Enemy contact') : 'Unknown contact';
+  const title = contactName(c);
   const rows: string[] = [row('Last seen', ago(age)), row('Seen by', seenBy(c)), row('Quality', ['', 'Detected', 'Classified', 'Identified'][c.level] ?? '')];
   if (c.level >= IDENTIFIED && c.owner >= 0) rows.push(row('Belongs to', o.ownerName(c.owner)));
   if (tr) {
@@ -51,9 +56,10 @@ export function contactCard(c: Contact, o: CardCtx): { html: string; acts: strin
     if (age >= 90) rows.push(row('Could be anywhere within', km(tr.reachM)));
   } else rows.push(row('Moving', 'not known: it needs two sightings a little apart. Reports from the locals give no heading.'));
   const why = `${qualityWhy(c.level)} ${age >= 90 ? 'This is where it was; it has moved on since, and the dashed ring shows how far it could have got. ' : ''}${tr?.dest ? 'The destination is a guess from its heading, not an order you can read.' : ''}`;
+  const tgt = (o.guns ?? 0) > 0 ? `<button class="blow" data-ctarget="${c.unit}">Target with ${o.guns} gun${o.guns === 1 ? '' : 's'}</button> ` : '';
   const atk = o.attackers > 0 ? `<button class="blow" data-cattack="${c.unit}">Attack with ${o.attackers} unit${o.attackers === 1 ? '' : 's'}</button> ` : '';
-  const acts = atk + (o.recon ? `<button class="blow" data-crecon="${o.recon.id}:${c.unit}">Send ${o.recon.name} (${km(o.recon.distM)} away)</button>` : '');
-  return { html: `<h3>${title}</h3><table>${rows.join('')}</table><span class="k">${why}${o.recon ? '' : ' You have no free recon unit to send.'}${o.attackers > 0 ? ' Attack sends the units you had picked: they follow where it was last seen and fight when they meet it.' : ' To attack it, pick your ground units first, then tap the contact.'}</span>`, acts };
+  const acts = tgt + atk + (o.recon ? `<button class="blow" data-crecon="${o.recon.id}:${c.unit}">Send ${o.recon.name} (${km(o.recon.distM)} away)</button>` : '');
+  return { html: `<h3>${title}</h3><table>${rows.join('')}</table><span class="k">${why}${o.recon ? '' : ' You have no free recon unit to send.'}${o.attackers > 0 ? ' Attack sends the units you had picked: they follow where it was last seen and fight when they meet it.' : ' To attack it, pick your ground units first, then tap the contact.'}${(o.guns ?? 0) > 0 ? ' Target makes the artillery you picked shoot this one from where it stands, whenever a spotter holds it in reach.' : ''}</span>`, acts };
 }
 
 /** On the map: a ring on the selected contact, an arrow along its heading, a dashed line to a guessed destination and the could-be-anywhere ring. */

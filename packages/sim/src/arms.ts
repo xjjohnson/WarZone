@@ -50,13 +50,18 @@ export function indirectFire(w: World): void {
     if (!mayBombard(w, a)) continue;
     const ax = w.x[a] as number, ay = w.y[a] as number, owner = w.owner[a] as number;
     let best = -1, bestDmg = 0;
-    for (const c of contactsOf(w, owner).values()) {
+    const book = contactsOf(w, owner);
+    /** A spotter holds it fresh and classified, it is an enemy on the ground in reach: the gun can hit it this sweep (its damage share), else 0. */
+    const hittable = (c: { unit: number; level: number; t: number }): number => {
       const u = c.unit, k = w.kind[u] as number;
-      if (!alive(w, u) || w.owner[u] === owner || c.level < CLASSIFIED || w.tick - c.t > ENGAGE_EVERY + 1 || isAir(k) || (w.carrier[u] as number) >= 0) continue;
-      if (Math.hypot((w.x[u] as number) - ax, (w.y[u] as number) - ay) > spec.range) continue;
-      const dmg = (targetClass(k) === 1 ? HARD_SHARE : 1) / ((DEF[k] as number) * dugIn(w, u) * defMul(w, u));
-      if (dmg > bestDmg) { best = u; bestDmg = dmg; }
-    }
+      if (!alive(w, u) || w.owner[u] === owner || c.level < CLASSIFIED || w.tick - c.t > ENGAGE_EVERY + 1 || isAir(k) || (w.carrier[u] as number) >= 0) return 0;
+      if (Math.hypot((w.x[u] as number) - ax, (w.y[u] as number) - ay) > spec.range) return 0;
+      return (targetClass(k) === 1 ? HARD_SHARE : 1) / ((DEF[k] as number) * dugIn(w, u) * defMul(w, u));
+    };
+    // a Target order (or an Attack on a contact) names the target: the gun fires at it whenever it can, and picks for itself only while it cannot
+    const m = w.intents.get(a), aimed = m && m.hunt !== undefined ? book.get(m.hunt) : undefined;
+    if (aimed) { const d = hittable(aimed); if (d > 0) { best = aimed.unit; bestDmg = d; } }
+    if (best < 0) for (const c of book.values()) { const d = hittable(c); if (d > bestDmg) { best = c.unit; bestDmg = d; } }
     siegeFire(w, a, spec.range, SIEGE[w.kind[a] as number] ?? 0);
     if (best < 0) continue;
     lose(w, best, RATE * ENGAGE_EVERY * spec.atk * atkMul(w, a) * bestDmg * ((w.str[a] as number) / 100) * ammoAttack(w.ammo[a] as number), 'destroyed');
