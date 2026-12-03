@@ -41,6 +41,13 @@ const TURN_BACK = 45;
 /** Presence points one full-strength foot unit gives (places.ts presenceOf: strength / 4). */
 const FOOT_PRESENCE = 25;
 
+/** Enemy contacts this close to the capital (metres) pull the field army home before it does anything else. */
+export const DEFEND_M = 60000;
+/** Scouting and retreat (design 12.8): recon walks up to within this distance of the enemy place it is sent to, and a column that sees this multiple of its own local strength falls back. */
+export const SCOUTED_M = 8000, LOSING_RATIO = 1.6, LOCAL_M = 25000;
+/** Contact reports older than this many ticks do not count for local fights. */
+const FRESH_TICKS = 600;
+
 const dist = (ax: number, ay: number, bx: number, by: number): number => Math.hypot(ax - bx, ay - by);
 
 /** Orders for one operational pass. */
@@ -122,8 +129,27 @@ export function plan(k: Knowledge, t: readonly number[], post: Posture, neededRa
   const fieldPower = armoured.reduce((a, u) => a + (k.tables.value[u.kind] ?? 0) * (u.str / 100), 0);
   const target = post.war ? nearestEnemyPlace(k, post, rally) : null;
   // the whole nation's power counts against the enemy's reading, scaled by how much of it stands in the field
-  const strong = target && armoured.length >= 3 && fieldPower + k.ownPower * 0.25 >= MARCH_SHARE * neededRatio * enemyPower * 0.5;
+  // scouting (design 12.8): a nation with no contact on its target does not march blind. Recon goes first; with no recon left it may still march but asks for half as much again.
+  const hostile = (n: number): boolean => post.enemies.includes(n) || n === post.target;
+  const intel = post.target < 0 || perceive(k, post.target, caut).intel;
+  const hasRecon = field.some((u) => u.kind === RECON);
+  const margin = intel ? 1 : hasRecon ? Infinity : 1.5;
+  const strong = target && armoured.length >= 3 && fieldPower + k.ownPower * 0.25 >= MARCH_SHARE * neededRatio * enemyPower * 0.5 * margin;
+  const scoutAt = post.target >= 0 && !intel && (post.war || post.mobilized) ? nearestEnemyPlace(k, post, rally) : null;
+
+  // defend the capital first: enemy contacts near it call every field unit home
+  const nearCore = k.sightings.filter((s) => s.age < FRESH_TICKS && hostile(s.nation) && dist(s.x, s.y, core.x, core.y) <= DEFEND_M);
+  if (nearCore.length) {
+    for (const u of field) if (!u.moving && dist(u.x, u.y, core.x, core.y) > 3000 && u.node >= 0) out.push({ t: 'move', unit: u.id, node: core.node });
+    return out;
+  }
+  const localEnemy = (x: number, y: number): number => k.sightings.filter((s) => s.age < FRESH_TICKS && hostile(s.nation) && dist(s.x, s.y, x, y) <= LOCAL_M).reduce((a, s) => a + (k.tables.value[s.kind] ?? k.tables.blip[0]), 0);
+  const localOwn = (x: number, y: number): number => field.filter((u) => dist(u.x, u.y, x, y) <= LOCAL_M).reduce((a, u) => a + (k.tables.value[u.kind] ?? 0) * (u.str / 100), 0);
   for (const u of field) {
+    if (u.kind === RECON && scoutAt) { if (!u.moving && u.node >= 0 && dist(u.x, u.y, scoutAt.x, scoutAt.y) > SCOUTED_M) out.push({ t: 'move', unit: u.id, node: scoutAt.node }); continue; }
+    // a column that sees clearly more than it has falls back to the rally point instead of fighting on
+    const foe = localEnemy(u.x, u.y);
+    if (foe > 0 && foe > LOSING_RATIO * localOwn(u.x, u.y) && u.node >= 0 && dist(u.x, u.y, rally.x, rally.y) > ASSEMBLED_M) { out.push({ t: 'move', unit: u.id, node: rally.node }); continue; }
     if (u.kind === RECON && !target) { if (!u.moving && u.node >= 0 && dist(u.x, u.y, rally.x, rally.y) > ASSEMBLED_M) out.push({ t: 'move', unit: u.id, node: rally.node }); continue; }
     const marching = target && dist(u.x, u.y, rally.x, rally.y) > ASSEMBLED_M * 1.5;
     if (u.str < TURN_BACK && marching) { if (u.node >= 0 && !u.moving) out.push({ t: 'move', unit: u.id, node: rally.node }); continue; }
