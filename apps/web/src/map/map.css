@@ -352,3 +352,12 @@
 #card .info .chip { display: inline-block; margin: 0 4px 4px 0; padding: 3px 9px; border-radius: 12px; font-size: .8rem; border: 1px solid var(--line); }
 #card .info .chip.up { border-color: #5fd0a0; color: #5fd0a0; } #card .info .chip.dn { border-color: #ff8a78; color: #ff8a78; }
 #card[data-stop="peek"] .ctabs, #card[data-stop="peek"] .info { display: none; }
+
+/* the same Info block inside the Hub roster page */
+#hub .info .sbar { display: grid; grid-template-columns: 5.2em 1fr 5em; align-items: center; gap: 8px; margin: 3px 0; font-size: .9rem; }
+#hub .info .sbar .tr { height: 8px; border-radius: 4px; background: #8883; overflow: hidden; } #hub .info .sbar .tr i { display: block; height: 100%; background: var(--accent, #d9b04a); }
+#hub .info .sbar b { text-align: right; }
+#hub .isec { margin: 8px 0 0; } #hub .isec .ch { display: block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; opacity: .7; margin-bottom: 3px; }
+#hub .info .chip { display: inline-block; margin: 0 4px 4px 0; padding: 3px 9px; border-radius: 12px; font-size: .8rem; border: 1px solid #8886; }
+#hub .info .chip.up { border-color: #1f9d6b; color: #1f9d6b; } #hub .info .chip.dn { border-color: #d0452f; color: #d0452f; }
+#card .blow.i { min-width: 36px; padding: 8px 10px; font-style: italic; }
