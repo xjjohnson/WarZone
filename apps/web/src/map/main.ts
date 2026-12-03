@@ -8,7 +8,7 @@ import { newPicker, pickerCard, summary } from './orders';
 import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, ANDROID_NOTE, type AwaySettings } from './away';
 import { Saves } from '../saves';
 import { MODES, AGENT_COVER, type Mode, chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
-import { unitInfo, infoHtml, groupInfoHtml } from './info';
+import { unitInfo, infoHtml, groupInfoHtml, attackReach } from './info';
 import { chainOf, chainLine, groupCol } from './chain';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM, drawBattle, drawFallen, FALLEN_TICKS, hpColor, hpWord } from './present';
 import { ARMS, COUNTS, PRESETS, SKIP, DEPOT_KIND, armOf, skipChunks, placeSummary, undoable, unitName, unitsFor, expand, type Placed, type Preset, type Spec } from './testtool';
@@ -1039,6 +1039,9 @@ function drawUnits(): void {
     ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if ((snap.disabled[i * 4] as number) + (snap.disabled[i * 4 + 1] as number) + (snap.disabled[i * 4 + 2] as number) + (snap.disabled[i * 4 + 3] as number) > 0) { ctx.fillStyle = '#ef4b3c'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.fillRect(x + 6, y + 6, 7, 7); ctx.strokeRect(x + 6, y + 6, 7, 7); }
     { const l = snap.link[i] as number; if (l >= LINK_CUT) { ctx.fillStyle = l === LINK_JAMMED ? '#ef4b3c' : '#6b7480'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x - 10, y - 10, 4, 0, 7); ctx.fill(); ctx.stroke(); } }
+    if ((i === selIdx || selSet.has(snap.id[i] as number)) && snap.owner[i] === 0 && (snap.carrier[i] as number) < 0) { // the light red ring: how far it can hit (artillery reaches far past its sight and needs a spotter)
+      const ar = attackReach(snap.kind[i] as number).m * cam.scale; if (ar > 6) { ctx.save(); ctx.fillStyle = 'rgba(255,90,80,.10)'; ctx.strokeStyle = 'rgba(255,110,100,.85)'; ctx.lineWidth = 1.6; ctx.setLineDash([8, 5]); ctx.beginPath(); ctx.arc(x0, y0, ar, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    }
     if (i === selIdx) { const r = linkReach(snap.kind[i] as number, snap.emit[i] as number) * cam.scale; if (r > 0) { ctx.setLineDash([6, 6]); ctx.strokeStyle = snap.kind[i] === EW ? '#ef4b3ccc' : '#7fd1ffcc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x0, y0, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); } }
     if (snap.state[i] === 2) { ctx.fillStyle = '#ff2a2a'; ctx.fillText('!', x + 11, y - 9); }
     ctx.globalAlpha = 1;
