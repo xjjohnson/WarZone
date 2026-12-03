@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import { createWorld, enqueue, step, attachNav, snapshot, hashWorld, toSave, fromSave, encodeSave, decodeSave, atWar, declareWar, REASONS, treatyOf, NAP, ALLIANCE, PEACE, evalProposal, opinion, influenceOf, UNION_AT, knowledgeOf, perceive, thinkTick, THINK_TICKS, PARADE_TICKS } from './index.js';
-import { helpAnswer, R_NOALLY, R_ASKED, R_OK, HELP } from './ai/diplomacy.js';
+import { peaceAnswer, helpAnswer, R_TERMS, noTerms, R_NOALLY, R_ASKED, R_OK, HELP } from './ai/diplomacy.js';
 import { setNation, trustOf, dropTrust, diploView } from './nations.js';
 import { TRUST_REFUSE } from './ai/diplomacy.js';
 import { warKey } from './pairs.js';
@@ -242,5 +242,47 @@ describe('diplomacy', () => {
     expect(w.answers.at(-1)).toMatchObject({ ok: false });
     expect(w.funds.get(0)).toBe(100);
     expect(atWar(w, 2, 1)).toBe(false);
+  });
+  it('a ceasefire weighs its terms: gifts tip a proud nation, heavy demands are refused unless it is losing', () => {
+    const t = makePersonality(1, 1, 0), d = empty(30 * 14400); // a Hawk, a long war
+    d.wars.push([0, 1, 0]);
+    d.ratio.set(0, 1.5); // the proposer is stronger
+    const young = empty(2 * 14400); young.wars.push([0, 1, 0]); young.ratio.set(0, 1.5);
+    expect(peaceAnswer(young, t, 1, 0, 0, 0, 0)[0]).toBe(false); // proud, not losing, short war
+    expect(peaceAnswer(young, t, 1, 0, 25, 0, 0)[0]).toBe(true); // a gift of $25M tips it
+    expect(peaceAnswer(d, t, 1, 0, 0, 0, 0)[0]).toBe(true); // worn out
+    expect(peaceAnswer(d, t, 1, 0, 0, 60, 0)).toEqual([false, R_TERMS]); // but it will not pay $60M
+    d.ratio.set(0, 0.3); // now it is losing badly
+    expect(peaceAnswer(d, t, 1, 0, 0, 60, 0)[0]).toBe(true);
+    expect(peaceAnswer(d, t, 1, 0, 0, 0, NAP)[0]).toBe(true); // and agrees to a pact
+    d.trust = new Map([[0, 10]]);
+    expect(peaceAnswer(d, t, 1, 0, 0, 0, NAP)[1]).toBe(10); // unless it does not trust you
+  });
+  it('a ceasefire with terms moves money and places and signs a treaty, and bad terms are refused with a reason', () => {
+    const w = duel(13, 3); w.nav!.nodeKind![10] = 2; w.nav!.nodeKind![20] = 2;
+    w.places.set(10, { owner: 0, first: 0, integrity: 100, occ: 0, empty: 0 }); w.places.set(20, { owner: 1, first: 1, integrity: 100, occ: 0, empty: 0 });
+    declareWar(w, 0, 1); w.tick += 14400 * 11; w.funds.set(0, 100); w.funds.set(1, 100);
+    enqueue(w, { type: 'propose', owner: 0, to: 1, kind: PEACE, terms: { pay: 0, give: [5], take: [], treaty: 0 } }); step(w);
+    expect(w.answers.at(-1)).toMatchObject({ ok: false, reason: R_TERMS }); // a core city never changes hands
+    expect(atWar(w, 0, 1)).toBe(true);
+    enqueue(w, { type: 'propose', owner: 0, to: 1, kind: PEACE, terms: { pay: 10, give: [10], take: [20], treaty: NAP } }); step(w);
+    expect(w.answers.at(-1)).toMatchObject({ ok: true });
+    expect(atWar(w, 0, 1)).toBe(false);
+    expect(w.places.get(10)!.owner).toBe(1); expect(w.places.get(20)!.owner).toBe(0);
+    expect(w.funds.get(0)).toBe(90); expect(w.funds.get(1)).toBe(110);
+    expect(treatyOf(knowledgeOf(w, 0).diplo, 0, 1)).toBe(NAP);
+  });
+  it('a computer nation offers terms to you and the player accepts them or not', () => {
+    const w = duel(14, 3); declareWar(w, 1, 0); w.funds.set(0, 100); w.funds.set(1, 100);
+    w.proposals.push({ from: 1, to: 0, kind: PEACE, tick: w.tick, terms: { ...noTerms(), pay: 25 } });
+    expect(diploView(w, 0).proposals[0]!.slice(0, 7)).toEqual([1, PEACE, 7200, 25, 0, 0, 0]);
+    enqueue(w, { type: 'reply', owner: 0, from: 1, kind: PEACE, accept: true }); step(w);
+    expect(atWar(w, 0, 1)).toBe(false); expect(w.funds.get(0)).toBe(125); expect(w.funds.get(1)).toBe(75);
+    declareWar(w, 1, 0); w.funds.set(0, 5);
+    w.proposals.push({ from: 1, to: 0, kind: PEACE, tick: w.tick, terms: { ...noTerms(), pay: -25 } });
+    enqueue(w, { type: 'reply', owner: 0, from: 1, kind: PEACE, accept: true }); step(w);
+    expect(atWar(w, 0, 1)).toBe(true); // you cannot pay what they ask
+    const back = fromSave(decodeSave(encodeSave(toSave(w))), w.nav);
+    expect(hashWorld(back)).toBe(hashWorld(w));
   });
 });

@@ -373,3 +373,8 @@
 #hub .info .chip.up { border-color: #1f9d6b; color: #1f9d6b; } #hub .info .chip.dn { border-color: #d0452f; color: #d0452f; }
 #card .blow.i { min-width: 36px; padding: 8px 10px; font-style: italic; }
 #card .kstep .kst button[data-release] { padding: 0 14px; font-size: .9rem; }
+
+/* ceasefire terms picker: wrapping chips, each a 44 px touch target */
+#hub .chiprow { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+#hub .chipb { min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; font-size: .85rem; }
+#hub .chipb.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }

@@ -4,15 +4,15 @@
 import { makePersonality, drifted, neededRatio, ARCHETYPES, PRIDE, HONOR } from './ai/personality.js';
 import { plan, OP_TICKS, type Posture } from './ai/operations.js';
 import { buildWhy, trainWhy } from './production.js';
-import { knowledgeOf } from './ai/knowledge.js';
+import { knowledgeOf, WORTH } from './ai/knowledge.js';
 import { perceiveAs, ratio, type Perceived } from './ai/perception.js';
 import { evaluate } from './ai/utility.js';
 import { advance, newPair, intentOf, STEP_METER, COLD, MOBILIZATION, ULTIMATUM, INCIDENT, WAR, U_NONE, U_WAIT, U_PAID, U_REFUSED, ULTIMATUM_TICKS, CALM_AFTER_TRIBUTE, type Pair, type LadderEvent } from './ai/ladder.js';
 import { setReadiness as setUnitReadiness, readinessWhy } from './economy.js';
-import { opinion, evalProposal, treatyOf, atWarWith, alliesOf, PEACE, NAP, TRADE, ALLIANCE, DAY, CEASEFIRE_AFTER, WEARY_AFTER, TRUST_START, HELP, HELP_COOLDOWN, helpAnswer, R_ASKED, R_FUNDS, R_NOALLY } from './ai/diplomacy.js';
+import { opinion, evalProposal, treatyOf, atWarWith, alliesOf, PEACE, NAP, TRADE, ALLIANCE, DAY, CEASEFIRE_AFTER, WEARY_AFTER, TRUST_START, HELP, HELP_COOLDOWN, helpAnswer, R_ASKED, R_FUNDS, R_NOALLY, R_TERMS, peaceAnswer, noTerms, PAY_STEPS, MAX_TOWNS, TOWN_M, type PeaceTerms } from './ai/diplomacy.js';
 import { pairKey, warKey } from './pairs.js';
 import { PARADE_TICKS, PARADE_COST } from './parade.js';
-import { placeTier, CORE, MID } from './places.js';
+import { placeTier, CORE, MID, cede } from './places.js';
 import { KINDS } from './nav.js';
 import { influenceOf, UNION_AT, AID_CAP, AID_PER_M, AID_STEPS } from './influence.js';
 import { provokedNow } from './scenario.js';
@@ -200,7 +200,7 @@ export function think(w: World, a: number): void {
 }
 
 // ---------- treaties, proposals and peace (design 13) ----------
-export interface Proposal { from: number; to: number; kind: number; tick: number }
+export interface Proposal { from: number; to: number; kind: number; tick: number; /** Ceasefire terms (only on a ceasefire). */ terms?: PeaceTerms }
 export interface Answer { tick: number; by: number; with: number; kind: number; ok: boolean; reason: number }
 export const PROPOSAL_TICKS = 7200, ANSWERS_MAX = 40;
 
@@ -226,17 +226,41 @@ export function breakTreaty(w: World, owner: number, other: number): void {
 const sign = (w: World, a: number, b: number, kind: number): void => { if (kind === PEACE) makePeace(w, a, b); else setTreaty(w, a, b, kind); };
 const answer = (w: World, by: number, withN: number, kind: number, ok: boolean, reason: number): void => { w.answers.push({ tick: w.tick, by, with: withN, kind, ok, reason }); if (w.answers.length > ANSWERS_MAX) w.answers.shift(); };
 
-/** `from` proposes `kind` to `to`. A computer nation answers at once with a reason; a human nation gets a pending proposal. */
-export function proposeTo(w: World, from: number, to: number, kind: number): void {
+/** Why these ceasefire terms cannot stand right now (a reason code), or -1 when they are fine. Core cities and capitals never change hands in a deal. */
+export function termsWhy(w: World, from: number, to: number, t: PeaceTerms): number {
+  const nav = w.nav;
+  if (!(PAY_STEPS as readonly number[]).includes(t.pay) || t.give.length > MAX_TOWNS || t.take.length > MAX_TOWNS || ![0, NAP, TRADE].includes(t.treaty)) return R_TERMS;
+  if (t.pay > 0 && (w.funds.get(from) ?? 0) < t.pay) return R_FUNDS;
+  if (t.pay < 0 && (w.funds.get(to) ?? 0) < -t.pay) return R_FUNDS;
+  const ok = (nodes: number[], owner: number): boolean => nodes.every((n, i) => { const p = w.places.get(n); return !!p && p.owner === owner && p.occ === 0 && (!nav || placeTier(nav, n) !== CORE) && nodes.indexOf(n) === i; });
+  return ok(t.give, from) && ok(t.take, to) ? -1 : R_TERMS;
+}
+/** The worth of a list of places to whoever gets them, in millions (design 12 worth times TOWN_M). */
+const placesM = (w: World, nodes: number[]): number => nodes.reduce((a, n) => a + (w.nav ? (WORTH[placeTier(w.nav, n)] ?? 0) * TOWN_M : 0), 0);
+/** The ceasefire is signed on its terms: money moves, places change hands, a treaty is signed. */
+function signPeace(w: World, from: number, to: number, t: PeaceTerms | undefined): void {
+  makePeace(w, from, to);
+  if (!t) return;
+  if (t.pay > 0) { w.funds.set(from, (w.funds.get(from) ?? 0) - t.pay); w.funds.set(to, (w.funds.get(to) ?? 0) + t.pay); }
+  else if (t.pay < 0) { w.funds.set(to, (w.funds.get(to) ?? 0) + t.pay); w.funds.set(from, (w.funds.get(from) ?? 0) - t.pay); }
+  for (const n of t.give) cede(w, from, n, to);
+  for (const n of t.take) cede(w, to, n, from);
+  if (t.treaty) setTreaty(w, from, to, t.treaty);
+}
+/** `from` proposes `kind` to `to`. A computer nation answers at once with a reason; a human nation gets a pending proposal. A ceasefire may carry terms. */
+export function proposeTo(w: World, from: number, to: number, kind: number, terms?: PeaceTerms): void {
   if (from === to || kind < NAP || kind > PEACE) return;
+  const t = kind === PEACE && terms && (terms.pay || terms.give.length || terms.take.length || terms.treaty) ? { pay: terms.pay, give: [...terms.give], take: [...terms.take], treaty: terms.treaty } : undefined;
+  if (t) { const why = termsWhy(w, from, to, t); if (why >= 0) { answer(w, from, to, kind, false, why); return; } }
   const n = w.nations.get(to);
   if (!n) {
-    if (!w.proposals.some((p) => p.from === from && p.to === to && p.kind === kind)) w.proposals.push({ from, to, kind, tick: w.tick });
+    if (!w.proposals.some((p) => p.from === from && p.to === to && p.kind === kind)) w.proposals.push(t ? { from, to, kind, tick: w.tick, terms: t } : { from, to, kind, tick: w.tick });
     return;
   }
-  const [ok, reason] = evalProposal(knowledgeOf(w, to).diplo, n.t, to, from, kind);
+  const d = knowledgeOf(w, to).diplo;
+  const [ok, reason] = t ? peaceAnswer(d, n.t, to, from, Math.max(0, t.pay) + placesM(w, t.give), Math.max(0, -t.pay) + placesM(w, t.take), t.treaty) : evalProposal(d, n.t, to, from, kind);
   answer(w, from, to, kind, ok, reason);
-  if (ok) sign(w, from, to, kind);
+  if (ok) { if (kind === PEACE) signPeace(w, from, to, t); else sign(w, from, to, kind); }
 }
 /**
  * `owner` asks its ally to join its war against `target` (design 13.5). mode 0 asks plainly, 1 adds a gift of `amount` $M (paid only if the
@@ -303,8 +327,11 @@ function noticeDecoys(w: World, a: number): void {
 export function replyTo(w: World, owner: number, from: number, kind: number, accept: boolean): void {
   const i = w.proposals.findIndex((p) => p.from === from && p.to === owner && p.kind === kind);
   if (i < 0) return;
+  const terms = w.proposals[i]?.terms;
   w.proposals.splice(i, 1);
-  if (accept && (kind === PEACE ? atWar(w, owner, from) : !atWarWith(plainWars(w), owner, from))) sign(w, from, owner, kind);
+  if (accept && (kind === PEACE ? atWar(w, owner, from) : !atWarWith(plainWars(w), owner, from))) {
+    if (kind === PEACE) { if (!terms || termsWhy(w, from, owner, terms) < 0) signPeace(w, from, owner, terms); } else sign(w, from, owner, kind);
+  }
 }
 function plainWars(w: World): import('./ai/diplomacy.js').Diplo {
   return { treaties: [], wars: [...w.wars].map(([k, v]) => [Math.floor(k / 65536), k % 65536, v] as [number, number, number]), grudge: new Map(), breakers: new Map(), step: new Map(), lastDeal: new Map(), gap: new Map(), ratio: new Map(), tick: w.tick };
@@ -323,7 +350,13 @@ function diplomacy(w: World, a: number): void {
     if (atWar(w, a, t)) {
       const age = w.tick - (w.wars.get(warKey(a, t)) ?? w.tick), pr = pairOf(w, a, t), r = d.ratio.get(t) ?? 1;
       const wantsOut = age >= CEASEFIRE_AFTER && (r < 0.9 || age >= WEARY_AFTER || (pr.u < pr.th && r < 1.3));
-      if (wantsOut && (w.tick + a * 7 + t) % 3 === 0) proposeTo(w, a, t, PEACE);
+      if (wantsOut && (w.tick + a * 7 + t) % 3 === 0) {
+        // a nation that is losing offers money to stop the war; one that is winning asks for some (computer to computer stays plain)
+        const human = !w.nations.has(t), tt = noTerms();
+        if (human && r < 0.7) tt.pay = Math.min(25, (w.funds.get(a) ?? 0) >= 25 ? 25 : (w.funds.get(a) ?? 0) >= 10 ? 10 : 0);
+        else if (human && r > 1.3) tt.pay = (w.funds.get(t) ?? 0) >= 10 ? -10 : 0;
+        proposeTo(w, a, t, PEACE, tt);
+      }
       // a nation that is not winning calls its computer allies, once a day at most (they may refuse)
       if (!wantsOut && age >= DAY / 2) for (const ally of alliesOf(d, a)) if (w.nations.has(ally) && !atWar(w, ally, t)) askAlly(w, a, ally, t, 0, 0);
       continue;
@@ -394,7 +427,7 @@ export const ULT_CODES = { none: U_NONE, wait: U_WAIT, paid: U_PAID, refused: U_
 /** What the viewer may see of diplomacy: its treaties, proposals waiting for it, answers to its proposals, and what nations it has intelligence on think of it. */
 export function diploView(w: World, me: number): { treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][]; influence: number[][]; parade: number[]; alert: number; trust: number[][]; alliances: number[][] } {
   const treaties = [...w.treaties].filter(([k]) => Math.floor(k / 65536) === me || k % 65536 === me).sort((x, y) => x[0] - y[0]).map(([k, v]) => [Math.floor(k / 65536) === me ? k % 65536 : Math.floor(k / 65536), v.kind, v.since]);
-  const proposals = w.proposals.filter((p) => p.to === me).map((p) => [p.from, p.kind, Math.max(0, PROPOSAL_TICKS - (w.tick - p.tick))]);
+  const proposals = w.proposals.filter((p) => p.to === me).map((p) => [p.from, p.kind, Math.max(0, PROPOSAL_TICKS - (w.tick - p.tick)), p.terms?.pay ?? 0, p.terms?.treaty ?? 0, p.terms?.give.length ?? 0, p.terms?.take.length ?? 0, ...(p.terms?.give ?? []), ...(p.terms?.take ?? [])]);
   const answers = w.answers.filter((x) => x.by === me).slice(-10).map((x) => [x.tick, x.with, x.kind, x.ok ? 1 : 0, x.reason]);
   const opinions: number[][] = [];
   const seen = new Set<number>(); for (const c of w.contacts.get(me)?.values() ?? []) if (c.owner >= 0) seen.add(c.owner);
