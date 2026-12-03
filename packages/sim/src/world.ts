@@ -35,7 +35,7 @@ import { aboard, board, boardWhy, carrierWhy, startUnload, transportTick } from 
 import { capabilityOf } from './capability.js';
 import type { Parade } from './parade.js';
 import { startScenario, scenarioTick, scnView, type Scn } from './scenario.js';
-import { AWAY_SLOW, thinkTick, setNation, payUltimatum, refuseUltimatum, intentView, OPENING_PEACE, type AiNation, type Assessment, type NewsItem, type LedgerItem, type Proposal, type Answer, proposeTo, replyTo, breakTreaty, aidTo, askAlly, unite, paradeAt, setAlert, diploView } from './nations.js';
+import { AWAY_SLOW, thinkTick, setNation, payUltimatum, refuseUltimatum, intentView, OPENING_PEACE, type AiNation, type Assessment, type NewsItem, type LedgerItem, type Proposal, type Answer, proposeTo, replyTo, breakTreaty, declareBy, aidTo, askAlly, unite, paradeAt, setAlert, diploView } from './nations.js';
 import type { Pair } from './ai/ladder.js';
 import { addStep, editStep, stepsTick, escortWhy, escortTick, type Step } from './steps.js';
 import { standTick, setStand, standWhy, STAND_EVERY, type Stand } from './standing.js';
@@ -299,6 +299,7 @@ export function applyCommands(w: World): void {
     if (c.type === 'propose') { proposeTo(w, c.owner, c.to, c.kind, c.terms); continue; }
     if (c.type === 'reply') { replyTo(w, c.owner, c.from, c.kind, c.accept); continue; }
     if (c.type === 'breakTreaty') { breakTreaty(w, c.owner, c.with); continue; }
+    if (c.type === 'declare') { const why = declareBy(w, c.owner, c.on); if (why) refuse(w, c.owner, why); continue; }
     if (c.type === 'parade') { paradeAt(w, c.owner, c.node); continue; }
     if (c.type === 'alert') { setAlert(w, c.owner, c.level); continue; }
     if (c.type === 'askAlly') { askAlly(w, c.owner, c.ally, c.target, c.mode, c.amount); continue; }

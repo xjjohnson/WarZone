@@ -91,6 +91,8 @@ export type Command =
   | { type: 'unite'; owner: number; nation: number; state: number }
   /** Cancel a treaty you hold with a nation (it costs trust: a pact broken in order to attack is remembered). */
   | { type: 'breakTreaty'; owner: number; with: number }
+  /** Declare war on a computer nation (always allowed; breaks any treaty with it and costs trust). */
+  | { type: 'declare'; owner: number; on: number }
   | { type: 'hold'; owner: number; state: number; held: boolean }
   /** Set the locals' reputation (0 to 100) of a nation in a state; it sets how much they tell it. */
   | { type: 'reputation'; nation: number; state: number; value: number }

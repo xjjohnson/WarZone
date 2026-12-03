@@ -73,7 +73,8 @@ export const pairOf = (w: World, a: number, b: number): Pair => { const k = pair
 export const trustOf = (w: World, a: number, b: number): number => w.trust.get(pairKey(a, b)) ?? TRUST_START;
 const setTrust = (w: World, a: number, b: number, v: number): void => { w.trust.set(pairKey(a, b), Math.max(0, Math.min(100, v))); };
 /** What breaking a treaty of each kind costs in trust before scaling (non-aggression, trade, alliance). */
-export const TRUST_DROP: Record<number, number> = { 1: 12, 2: 10, 3: 25 };
+export const TRUST_DROP: Record<number, number> = { 0: 5, 1: 12, 2: 10, 3: 25 };
+/** Peaceful mode and Guided start never matter here: war is always allowed, but declaring it without a treaty still costs a little trust (kind 0 above). */
 /** Trust gained per strategic think (30 game minutes) while a treaty is kept, and the slow drift back toward 50 without one. */
 export const TRUST_GAIN: Record<number, number> = { 1: 0.25, 2: 0.25, 3: 0.4 };
 export const TRUST_DRIFT = 0.05;
@@ -117,6 +118,19 @@ export function declareWar(w: World, a: number, b: number, defensive = false): v
     const n = w.nations.get(ally); if (!n || ally === a || atWar(w, ally, a) || (n.t[3] as number) <= 0.4 || [...w.wars.keys()].filter((k) => Math.floor(k / 65536) === ally || k % 65536 === ally).length >= 2) continue;
     declareWar(w, ally, a, true);
   }
+}
+/**
+ * The player (or any nation run by a person) declares war on `on`. War is always allowed and never required (design 12): a
+ * treaty with them is broken (trust falls with everyone, most with them), and even without a treaty other nations trust an
+ * aggressor a little less. Their allies may come to their side. Returns why it was refused, or an empty string.
+ */
+export function declareBy(w: World, owner: number, on: number): string {
+  if (on === owner || on < 0 || !w.nations.has(on)) return 'There is no such nation to declare war on.';
+  if (atWar(w, owner, on)) return 'You are already at war with them.';
+  const had = treatyOf(plainDiplo(w), owner, on);
+  declareWar(w, owner, on);
+  if (!had) dropTrust(w, owner, on, 0);
+  return '';
 }
 /** Just the treaty list in the shape diplomacy.ts reads, for code that already holds the world. */
 function plainDiplo(w: World): import('./ai/diplomacy.js').Diplo {
