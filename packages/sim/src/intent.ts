@@ -7,6 +7,7 @@ import { standWhy, HOLD, DEFEND, PATROL, SECTOR_DEFAULT_M } from './standing.js'
 import { isAir, isShip } from './nav.js';
 import { immobile } from './world.js';
 import { placeTier, placeRep, requiredOf, presenceOf } from './places.js';
+import { contactsOf, IDENTIFIED } from './sense.js';
 
 export const MOVE = 1, ATTACK = 2, OCCUPY = 3, DEFEND_I = 4, GARRISON = 5, PATROL_I = 6, HOLD_I = 7, WITHDRAW = 8;
 export const INTENT_NAMES = ['', 'Move', 'Attack', 'Occupy', 'Defend', 'Garrison', 'Patrol', 'Hold', 'Withdraw'] as const;
@@ -23,12 +24,12 @@ export const INTENT_TIPS = [
   'Fall back to a place you hold to refuel, rest and refit.',
 ] as const;
 /** The order mark kept for Attack and Occupy: the intention, the target node and when it was given. */
-export interface Mark { k: number; node: number; t: number; /** Occupy only: who stays once it is taken (LEAVE_*). Absent means all. */ keep?: number }
+export interface Mark { k: number; node: number; t: number; /** Attack on a contact: the contact's unit id. The unit keeps re-aiming at where the contact was last seen, and holds the fight until it is over. */ hunt?: number; /** Occupy only: who stays once it is taken (LEAVE_*). Absent means all. */ keep?: number }
 /** Leave X behind (design 3.3): how much of an Occupy force stays as the garrison once the place changes hands. */
 export const LEAVE_ALL = 0, LEAVE_HALF = 1, LEAVE_REQUIRED = 2, LEAVE_NONE = 3;
 export const LEAVE_NAMES = ['All', 'Half', 'Required only', 'None'] as const;
 
-export interface IntentCmd { type: 'intent'; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number }
+export interface IntentCmd { type: 'intent'; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number; /** Attack a contact you can see (its unit id), even in the open or on your own land. */ hunt?: number }
 
 /** Who owns the ground at a node: the place there if it has an owner, else the holder of its state, else -1. */
 export function ownerAt(w: World, node: number): number {
@@ -49,6 +50,14 @@ export function intentWhy(w: World, c: IntentCmd): string | null {
   for (const u of c.units) if (u < 0 || u >= w.count || w.owner[u] !== c.owner || (w.str[u] as number) <= 0) return 'That unit is not yours.';
   const k = w.kind[c.units[0] as number] as number, land = !isAir(k) && !isShip(k) && !immobile(k);
   const who = ownerAt(w, c.node);
+  if (c.intent === ATTACK && c.hunt !== undefined) {
+    // an enemy you can see, wherever it stands: your own ground is no bar. You may only name a contact your nation holds, and a named owner must be a nation at war with you.
+    if (!land) return 'Only ground units attack and occupy.';
+    const k2 = contactsOf(w, c.owner).get(c.hunt);
+    if (!k2) return 'You no longer have that contact.';
+    if (k2.level >= IDENTIFIED && k2.owner >= 0 && !atWar(w, c.owner, k2.owner)) return 'You are not at war with that nation. Declare war first (Hub, Nations).';
+    return null;
+  }
   if (c.intent === ATTACK || c.intent === OCCUPY) {
     if (!land) return 'Only ground units attack and occupy.';
     if (who === c.owner) return c.intent === OCCUPY ? 'That place is already yours: use Garrison.' : 'That is your own ground.';
@@ -82,7 +91,7 @@ export function intentExpand<T extends { type: string }>(w: World, queue: T[], r
     for (const u of units) {
       const add = (x: object): void => { out.push(x as T); };
       if (c.intent === MOVE) add({ type: 'moveTo', unit: u, node: c.node });
-      else if (c.intent === ATTACK || c.intent === OCCUPY) { add({ type: 'moveTo', unit: u, node: c.node }); add({ type: 'orderMark', unit: u, k: c.intent, node: c.node, keep: c.intent === OCCUPY ? c.share ?? LEAVE_REQUIRED : undefined }); }
+      else if (c.intent === ATTACK || c.intent === OCCUPY) { add({ type: 'moveTo', unit: u, node: c.node }); add({ type: 'orderMark', unit: u, k: c.intent, node: c.node, keep: c.intent === OCCUPY ? c.share ?? LEAVE_REQUIRED : undefined, hunt: c.intent === ATTACK ? c.hunt : undefined }); }
       else if (c.intent === DEFEND_I) add({ type: 'stand', owner: c.owner, unit: u, mode: DEFEND, node: c.node, radius: c.radius ?? SECTOR_DEFAULT_M });
       else if (c.intent === PATROL_I) add({ type: 'stand', owner: c.owner, unit: u, mode: PATROL, points: c.points ?? [] });
       else add({ type: 'stand', owner: c.owner, unit: u, mode: HOLD, node: c.node }); // Garrison, Hold and Withdraw: stand at the post (the posture drives there)
@@ -92,11 +101,22 @@ export function intentExpand<T extends { type: string }>(w: World, queue: T[], r
 }
 
 /** Every few ticks: an Attack ends when the unit arrives; an Occupy ends when the place changes hands, and then the units that were asked to stay garrison it (Leave X behind) while the rest are released where they stand. */
-export function intentTick(w: World, setStand: (w: World, u: number, mode: number, node: number) => void): void {
+export function intentTick(w: World, setStand: (w: World, u: number, mode: number, node: number) => void, near: (x: number, y: number) => number): void {
   const taken = new Map<number, number[]>(), keepOf = new Map<number, number>(); // place -> arrived Occupy units, by unit id
   for (const [u, m] of [...w.intents].sort((a, b) => a[0] - b[0])) {
     if (u >= w.count || (w.str[u] as number) <= 0) { w.intents.delete(u); continue; }
-    if (m.k === ATTACK) { if (w.node[u] === m.node && !w.routes[u]) w.intents.delete(u); continue; }
+    if (m.k === ATTACK) {
+      if (m.hunt !== undefined && w.nav) {
+        // chase: re-aim at where the contact was last seen once it has moved on (only what the nation's own sensors hold, never the unit itself)
+        const c = contactsOf(w, w.owner[u] as number).get(m.hunt);
+        if (c && w.tick - c.t <= 20 && Math.hypot(c.x - (w.nav.nodeX[m.node] as number), c.y - (w.nav.nodeY[m.node] as number)) > 3000) {
+          const j = near(c.x, c.y);
+          if (j !== m.node) { m.node = j; w.queue.push({ type: 'moveTo', unit: u, node: j }, { type: 'orderMark', unit: u, k: ATTACK, node: j, hunt: m.hunt }); }
+        }
+      }
+      if (w.node[u] === m.node && !w.routes[u]) w.intents.delete(u);
+      continue;
+    }
     const p = w.places.get(m.node);
     if (p && p.owner === w.owner[u]) {
       w.intents.delete(u); keepOf.set(u, m.keep ?? LEAVE_ALL);

@@ -33,6 +33,8 @@ export interface CardCtx {
   ownerName: (n: number) => string;
   /** Your nearest free recon unit, if any: id, name and its distance in metres. */
   recon?: { id: number; name: string; distM: number } | null;
+  /** How many of your ground units were picked before the contact was tapped (they are who Attack sends). */
+  attackers: number;
 }
 export function contactTrack(c: Contact, o: Pick<CardCtx, 'tick' | 'places'>): Track | null { return trackOf(c, o.tick, o.places); }
 
@@ -49,8 +51,9 @@ export function contactCard(c: Contact, o: CardCtx): { html: string; acts: strin
     if (age >= 90) rows.push(row('Could be anywhere within', km(tr.reachM)));
   } else rows.push(row('Moving', 'not known: it needs two sightings a little apart. Reports from the locals give no heading.'));
   const why = `${qualityWhy(c.level)} ${age >= 90 ? 'This is where it was; it has moved on since, and the dashed ring shows how far it could have got. ' : ''}${tr?.dest ? 'The destination is a guess from its heading, not an order you can read.' : ''}`;
-  const acts = o.recon ? `<button class="blow" data-crecon="${o.recon.id}:${c.unit}">Send ${o.recon.name} (${km(o.recon.distM)} away)</button>` : '';
-  return { html: `<h3>${title}</h3><table>${rows.join('')}</table><span class="k">${why}${o.recon ? '' : ' You have no free recon unit to send.'}</span>`, acts };
+  const atk = o.attackers > 0 ? `<button class="blow" data-cattack="${c.unit}">Attack with ${o.attackers} unit${o.attackers === 1 ? '' : 's'}</button> ` : '';
+  const acts = atk + (o.recon ? `<button class="blow" data-crecon="${o.recon.id}:${c.unit}">Send ${o.recon.name} (${km(o.recon.distM)} away)</button>` : '');
+  return { html: `<h3>${title}</h3><table>${rows.join('')}</table><span class="k">${why}${o.recon ? '' : ' You have no free recon unit to send.'}${o.attackers > 0 ? ' Attack sends the units you had picked: they follow where it was last seen and fight when they meet it.' : ' To attack it, pick your ground units first, then tap the contact.'}</span>`, acts };
 }
 
 /** On the map: a ring on the selected contact, an arrow along its heading, a dashed line to a guessed destination and the could-be-anywhere ring. */

@@ -25,11 +25,13 @@ describe('AI soak (design 20; VITE_SOAK_DAYS=100 for the full run)', () => {
     let warSeeds = 0, captures = 0;
     for (const [seed, archs] of [[1, [0, 0, 1]], [2, [0, 1, 0]], [3, [1, 1, 0]]] as const) {
       const w = soakWorld(seed, [...archs], 12), t0 = performance.now(), start = new Map([...w.places].map(([n, p]) => [n, p.owner]));
-      for (let t = 0; t < SOAK_DAYS * DAY; t++) step(w);
+      // every nation raised an army: the peak count of live units seen at the end of any day (a nation may lose a war by the end, now that battles run in rounds)
+      const peak = [0, 0, 0], live = (n: number): number => [...Array(w.count).keys()].filter((i) => w.owner[i] === n && (w.str[i] as number) > 0).length;
+      for (let t = 0; t < SOAK_DAYS * DAY; t++) { step(w); if (t % DAY === DAY - 1) for (let n = 0; n < 3; n++) peak[n] = Math.max(peak[n] as number, live(n)); }
       const ms = performance.now() - t0;
       for (const v of [w.x, w.y, w.str, w.mor, w.fuel]) for (let i = 0; i < w.count; i++) expect(Number.isFinite(v[i])).toBe(true);
       for (const [, f] of w.funds) { expect(Number.isFinite(f)).toBe(true); expect(f).toBeGreaterThanOrEqual(0); }
-      for (let s = 0; s < 3; s++) expect([...Array(w.count).keys()].filter((i) => w.owner[i] === s && (w.str[i] as number) > 0).length).toBeGreaterThan(5); // every nation raised an army
+      for (let s = 0; s < 3; s++) expect(peak[s]).toBeGreaterThan(5);
       if (w.wars.size) warSeeds++;
       for (const [n, p] of w.places) if (p.owner !== start.get(n)) captures++;
       expect(ms / (SOAK_DAYS * DAY)).toBeLessThan(2); // under 2 ms a tick with three nations at war

@@ -13,6 +13,7 @@ import { shoreFire } from './navy.js';
 import { antiMissile, coastalFire } from './missiledef.js';
 import { defMul, atkMul, moraleMul, blastMul } from './modules.js';
 import { mayFire } from './roe.js';
+import { ROUND_TICKS, battleSweep, battleDue, partOf, markContact, disengage, engagedNow, losing, type Battle } from './rounds.js';
 import type { World } from './world.js';
 
 export const ENGAGE_M = 3000;
@@ -35,6 +36,8 @@ const rangeOf = (kind: number): number => (isShip(kind) ? NAVAL_ENGAGE_M : ENGAG
 /** What the battle report shows (design 3.1 and the combat mockups): why a unit left the fight and what it cost. */
 export interface BattleEvent {
   tick: number; unit: number; owner: number; kind: number;
+  /** Where the unit stood (metres), so the map can mark a loss where it happened. */
+  x?: number; y?: number;
   reason: 'destroyed' | 'shot down' | 'morale' | 'flanked' | 'out of supply' | 'disabled' | 'captured';
   /** For 'disabled': which system was knocked out (SYSTEM_NAMES). */
   system?: number;
@@ -67,7 +70,9 @@ export function engage(w: World): void {
     const l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]);
   }
   const loss = new Float32Array(n), mloss = new Float32Array(n), spreadOf = new Float32Array(n);
-  const foes: number[] = [], fired = new Uint8Array(n);
+  // Battles run in rounds (rounds.ts): contact is seen every sweep and holds units in place, but the hits land together once a round.
+  const pairs: number[] = [], contact = new Uint8Array(n);
+  const foes: number[] = [], fired = new Uint8Array(n), fl: number[][] = [], fe: number[] = [];
   for (let e = 0; e < n; e++) {
     const k = w.kind[e] as number;
     if (!fights(k) || !alive(w, e) || (w.carrier[e] as number) >= 0) continue;
@@ -77,28 +82,45 @@ export function engage(w: World): void {
       if (w.owner[u] !== w.owner[e] && Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) <= CELL) foes.push(u);
     }
     if (!foes.length) continue;
+    contact[e] = 1; markContact(w, e); for (const u of foes) if (u > e) pairs.push(e, u); else pairs.push(u, e);
+    fl[e] = foes.slice(); fe.push(e);
+  }
+  // The round's damage is worked out twice, from the strengths at the start and from the strengths the first pass leaves, and averaged (Heun's method),
+  // so a unit that is dying during the round does not fire at full strength for all fifteen minutes.
+  const bo: Map<number, Battle> = battleSweep(w, pairs), part = (u: number): number => { const b = bo.get(u); return b ? partOf(w, b, u) : 1; };
+  const due = (u: number): boolean => { const b = bo.get(u); return !!b && battleDue(w, b); };
+  const calc = (e: number, S: Float32Array, mark: boolean): [number, number] => {
+    const k = w.kind[e] as number, ex = w.x[e] as number, ey = w.y[e] as number, list = fl[e] as number[];
     // each enemy's fire is shared among the units it can reach; here e takes its share from every foe (equal split by distance-free rule)
     let dmg = 0, vx = 0, vy = 0;
-    for (const u of foes) {
+    for (const u of list) {
       if (broken(w, u) || isOut(w, u, WEAPONS) || !mayFire(w, u, e)) continue;
-      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((w.str[u] as number) / 100) * formAttack(w, u) * atkMul(w, u) * vsMul(w.kind[u] as number, k) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
-      if ((ATK[w.kind[u] as number] as number) > 0) fired[u] = 1;
+      dmg += RATE * (ATK[w.kind[u] as number] as number) * ((S[u] as number) / 100) * part(u) * formAttack(w, u) * atkMul(w, u) * vsMul(w.kind[u] as number, k) * ammoAttack(w.ammo[u] as number) * ((w.sup[u] as number) <= 0 ? 0.5 : 1);
+      if (mark && (ATK[w.kind[u] as number] as number) > 0) fired[u] = 1;
       const d = Math.hypot((w.x[u] as number) - ex, (w.y[u] as number) - ey) || 1; vx += ((w.x[u] as number) - ex) / d; vy += ((w.y[u] as number) - ey) / d;
     }
-    const per = dmg / Math.max(1, foes.length) * Math.min(foes.length, 3); // a crowd adds fire but with diminishing returns
-    const taken = per / ((DEF[k] as number) * dugIn(w, e) * defMul(w, e));
-    const spread = 1 - Math.hypot(vx, vy) / foes.length; // 0: all enemies on one side, towards 1: surrounded
-    spreadOf[e] = spread; loss[e] = taken * ENGAGE_EVERY; mloss[e] = taken * ENGAGE_EVERY * MORALE_PER_STR * (1 + 1.5 * spread) * moraleMul(w, e);
+    const per = dmg / Math.max(1, list.length) * Math.min(list.length, 3); // a crowd adds fire but with diminishing returns
+    return [per / ((DEF[k] as number) * dugIn(w, e) * defMul(w, e)), 1 - Math.hypot(vx, vy) / list.length]; // taken per tick, and the spread: 0 all enemies on one side, towards 1 surrounded
+  };
+  const fd = fe.filter(due);
+  if (fd.length) {
+    const first = new Float32Array(n), S2 = Float32Array.from(w.str.subarray(0, n));
+    for (const e of fd) { const [t] = calc(e, w.str, true); first[e] = t; }
+    for (const e of fd) S2[e] = Math.max(0, (w.str[e] as number) - (first[e] as number) * ROUND_TICKS);
+    for (const e of fd) {
+      const [t2, spread] = calc(e, S2, false), taken = ((first[e] as number) + t2) / 2;
+      const pe = part(e); spreadOf[e] = spread; loss[e] = taken * ROUND_TICKS * pe; mloss[e] = taken * ROUND_TICKS * pe * MORALE_PER_STR * (1 + 1.5 * spread) * moraleMul(w, e);
+    }
   }
   placesTick(w, loss, ENGAGE_EVERY);
-  for (let i = 0; i < n; i++) { if (fired[i]) w.ammo[i] = Math.max(0, (w.ammo[i] as number) - AMMO_PER_SWEEP); if (loss[i]) w.parts[i] = Math.max(0, (w.parts[i] as number) - (loss[i] as number) * PARTS_PER_DAMAGE); }
+  for (let i = 0; i < n; i++) { if (fired[i]) w.ammo[i] = Math.max(0, (w.ammo[i] as number) - AMMO_PER_SWEEP * (ROUND_TICKS / ENGAGE_EVERY)); if (loss[i]) w.parts[i] = Math.max(0, (w.parts[i] as number) - (loss[i] as number) * PARTS_PER_DAMAGE); }
   for (let i = 0; i < n; i++) {
     if (loss[i]) {
       const wasOut = broken(w, i) || !alive(w, i);
       w.str[i] = Math.max(0, (w.str[i] as number) - (loss[i] as number)); w.mor[i] = Math.max(0, (w.mor[i] as number) - (mloss[i] as number));
       if (!wasOut && (broken(w, i) || !alive(w, i))) {
         const sp = spreadOf[i] as number, starved = (w.sup[i] as number) <= 0, lostStr = 100 - (w.str[i] as number), pris = sp > 0.5 && alive(w, i) ? 0.15 : 0;
-        w.reports.push({ tick: w.tick, unit: i, owner: w.owner[i] as number, kind: w.kind[i] as number, reason: !alive(w, i) ? 'destroyed' : starved ? 'out of supply' : sp > 0.5 ? 'flanked' : 'morale',
+        w.reports.push({ tick: w.tick, unit: i, owner: w.owner[i] as number, kind: w.kind[i] as number, x: Math.round(w.x[i] as number), y: Math.round(w.y[i] as number), reason: !alive(w, i) ? 'destroyed' : starved ? 'out of supply' : sp > 0.5 ? 'flanked' : 'morale',
           mods: { entrench: Math.round(dugIn(w, i) * 100) / 100, frontage: Math.round((1 + 1.5 * sp) * 100) / 100, supply: starved ? 0.5 : 1 },
           killed: Math.round(lostStr * (0.55 - pris)), wounded: Math.round(lostStr * 0.35), prisoners: Math.round(lostStr * (0.1 + pris)) * (sp > 0.5 ? 1 : 0) });
         if (w.reports.length > MAX_REPORTS) w.reports.shift();
@@ -107,13 +129,15 @@ export function engage(w: World): void {
         const s = hit(w, i, loss[i] as number, ATK[w.kind[i] as number] ?? 0);
         if (s >= 0) {
           const sp = spreadOf[i] as number;
-          w.reports.push({ tick: w.tick, unit: i, owner: w.owner[i] as number, kind: w.kind[i] as number, reason: 'disabled', system: s, mods: { entrench: Math.round(dugIn(w, i) * 100) / 100, frontage: Math.round((1 + 1.5 * sp) * 100) / 100, supply: (w.sup[i] as number) <= 0 ? 0.5 : 1 }, killed: 0, wounded: 0, prisoners: 0 });
+          w.reports.push({ tick: w.tick, unit: i, owner: w.owner[i] as number, kind: w.kind[i] as number, x: Math.round(w.x[i] as number), y: Math.round(w.y[i] as number), reason: 'disabled', system: s, mods: { entrench: Math.round(dugIn(w, i) * 100) / 100, frontage: Math.round((1 + 1.5 * sp) * 100) / 100, supply: (w.sup[i] as number) <= 0 ? 0.5 : 1 }, killed: 0, wounded: 0, prisoners: 0 });
           if (w.reports.length > MAX_REPORTS) w.reports.shift();
         }
       }
     }
-    else if (fights(w.kind[i] as number) && (w.mor[i] as number) < 100 && (w.sup[i] as number) > 0) w.mor[i] = Math.min(100, (w.mor[i] as number) + 0.02 * ENGAGE_EVERY);
+    else if (!contact[i] && fights(w.kind[i] as number) && (w.mor[i] as number) < 100 && (w.sup[i] as number) > 0) w.mor[i] = Math.min(100, (w.mor[i] as number) + 0.02 * ENGAGE_EVERY);
   }
+  // the end of a round is when a unit decides to break off: a broken unit flees, and one under its fall-back percent drives back to a depot
+  for (let i = 0; i < n; i++) if (contact[i] && due(i) && alive(w, i) && engagedNow(w, i) && (broken(w, i) || ((w.fallback[i] as number) > 0 && (w.str[i] as number) < (w.fallback[i] as number) && losing(w, i)))) disengage(w, i);
 }
 
 /** A SAM battery engages aircraft within this range that its radar holds a fresh contact on (terrain masks apply through the contact). */

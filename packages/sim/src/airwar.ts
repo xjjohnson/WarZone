@@ -43,7 +43,7 @@ export function lose(w: World, u: number, by: number, reason: 'destroyed' | 'sho
   w.str[u] = Math.max(0, (w.str[u] as number) - by);
   if (!isAir(w.kind[u] as number)) w.mor[u] = Math.max(0, (w.mor[u] as number) - by * 0.9);
   if (was && !alive(w, u)) {
-    w.reports.push({ tick: w.tick, unit: u, owner: w.owner[u] as number, kind: w.kind[u] as number, reason, mods: { entrench: 1, frontage: 1, supply: 1 }, killed: 100, wounded: 0, prisoners: 0 });
+    w.reports.push({ tick: w.tick, unit: u, owner: w.owner[u] as number, kind: w.kind[u] as number, x: Math.round(w.x[u] as number), y: Math.round(w.y[u] as number), reason, mods: { entrench: 1, frontage: 1, supply: 1 }, killed: 100, wounded: 0, prisoners: 0 });
     if (w.reports.length > MAX_REPORTS) w.reports.shift();
   }
 }

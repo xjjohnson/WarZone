@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeGraph } from '@frontline/data';
 import type { Snapshot } from '@frontline/sim';
-import { etaText, marchPoints, placeCardBody, placeLevel } from './present';
+import { etaText, marchPoints, placeCardBody, placeLevel, hpColor, hpWord, drawHp, drawBattle, drawFallen, drawBanner, FALLEN_TICKS } from './present';
 
 const KM = 1000;
 const g = makeGraph([[0, 0], [10 * KM, 0], [20 * KM, 0], [30 * KM, 0]], [{ a: 0, b: 1, speed: 80 }, { a: 1, b: 2, speed: 80 }, { a: 2, b: 3, speed: 80 }]);
@@ -41,5 +41,19 @@ describe('place card', () => {
     const html = placeCardBody('Austin', '<button data-enter="1">Enter compound</button>', '<tr><td>x</td></tr>'.repeat(30), 'notes');
     expect(html.indexOf('data-enter')).toBeLessThan(html.indexOf('<table>'));
     expect(placeCardBody('Elgin', '', '', 'n')).not.toContain('class="pri"');
+  });
+});
+
+describe('health and battle marks', () => {
+  it('colours and words follow one rule: green above half, amber above a quarter, red below', () => {
+    expect([100, 51, 50, 26, 25, 3].map(hpColor)).toEqual(['#3ccf6e', '#3ccf6e', '#f2b631', '#f2b631', '#ef4b3c', '#ef4b3c']);
+    expect([100, 70, 40, 10].map(hpWord)).toEqual(['Strong', 'Worn', 'Battered', 'Nearly gone']);
+  });
+  it('the drawing helpers paint without a font or image and fade a fallen mark out', () => {
+    const calls: string[] = [], c = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 40 }) : (...a: unknown[]) => { calls.push(String(k)); return a; }), set: () => true }) as unknown as CanvasRenderingContext2D;
+    drawHp(c, 10, 10, 60); drawBattle(c, 10, 10, { mine: [3, 220], foe: [2, 150], next: 900 }); drawBanner(c, 10, 10, { col: '#fff', edge: '#fff', letter: 'F', str: 40, fuel: 90, broken: false, moving: false, known: true, ghost: false, hp: 40, engaged: true });
+    expect(calls.filter((k) => k === 'fillRect').length).toBeGreaterThan(3);
+    calls.length = 0; drawFallen(c, 5, 5, FALLEN_TICKS, '#888'); expect(calls.length).toBe(0); // fully faded: nothing drawn
+    drawFallen(c, 5, 5, 10, '#888'); expect(calls.length).toBeGreaterThan(0);
   });
 });

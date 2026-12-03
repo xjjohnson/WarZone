@@ -18,7 +18,7 @@ describe('logistics: fuel, ammo, parts and rations', () => {
       const w = createWorld(1);
       enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: FOOT }); enqueue(w, { type: 'spawn', owner: 1, x: 1000, y: 0, kind: FOOT }); step(w);
       w.ammo[0] = ammo; w.str[1] = 100;
-      run(w, 5); // reaches the next combat sweep
+      run(w, 150); // one round (15 game minutes) lands
       return 100 - (w.str[1] as number);
     };
     expect(hit(0) / hit(100)).toBeCloseTo(NO_AMMO_ATTACK, 2);

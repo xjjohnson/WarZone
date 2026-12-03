@@ -50,7 +50,7 @@ describe('disabled systems', () => {
       enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: FOOT }); enqueue(w, { type: 'spawn', owner: 1, x: 1000, y: 0, kind: FOOT }); step(w);
       if (out) w.dis[0 * 4 + WEAPONS] = REPAIR_TICKS;
       w.str[0] = 100; w.str[1] = 100; w.mor[1] = 100;
-      run(w, 5);
+      run(w, 150); // one round lands
       return 100 - (w.str[1] as number);
     };
     expect(dealt(false)).toBeGreaterThan(0); expect(dealt(true)).toBe(0);

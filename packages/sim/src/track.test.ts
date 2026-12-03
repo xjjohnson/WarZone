@@ -47,9 +47,9 @@ describe('contact tracks', () => {
   it('builds a track end to end from a recon unit watching a column drive past', () => {
     const w = createWorld(1);
     enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: 3 });
-    enqueue(w, { type: 'spawn', owner: 1, x: 0, y: 2000, kind: 1 });
+    enqueue(w, { type: 'spawn', owner: 1, x: 0, y: 4000, kind: 1 });
     step(w);
-    enqueue(w, { type: 'maneuver', unit: 1, x: 6000, y: 2000 });
+    enqueue(w, { type: 'maneuver', unit: 1, x: 6000, y: 4000 });
     for (let i = 0; i < 40; i++) step(w);
     const c = contactsOf(w, 0).get(1);
     expect(c?.level).toBeGreaterThanOrEqual(DETECTED);
@@ -64,8 +64,8 @@ describe('tracks in saves and sources', () => {
     const { toSave, fromSave } = await import('./index.js');
     const w = createWorld(1);
     enqueue(w, { type: 'spawn', owner: 0, x: 0, y: 0, kind: 3 });
-    enqueue(w, { type: 'spawn', owner: 1, x: 0, y: 2000, kind: 1 });
-    step(w); enqueue(w, { type: 'maneuver', unit: 1, x: 6000, y: 2000 });
+    enqueue(w, { type: 'spawn', owner: 1, x: 0, y: 4000, kind: 1 });
+    step(w); enqueue(w, { type: 'maneuver', unit: 1, x: 6000, y: 4000 });
     for (let i = 0; i < 40; i++) step(w);
     const c = contactsOf(w, 0).get(1);
     expect(c?.by).toBe(3);

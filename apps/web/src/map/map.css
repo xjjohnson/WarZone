@@ -205,3 +205,11 @@
 #card[data-stop="peek"] .acts > :nth-child(n+4) { display: none; }
 #card[data-stop="peek"] .acts > * { flex: 1 1 0; min-width: 0; }
 #card[data-stop="full"] { top: calc(var(--strip) + env(safe-area-inset-top) + 8px); max-height: none; }
+
+/* ---------- health bars and battles (rounds) ---------- */
+.hp { display: inline-block; width: 70px; height: 7px; border-radius: 4px; background: rgba(0,0,0,.35); vertical-align: middle; overflow: hidden; }
+.hp i { display: block; height: 100%; border-radius: 4px; }
+.hpl { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; font-size: .9rem; }
+.hpl .hp { width: 110px; height: 9px; flex: none; }
+.eng { color: #ffd24a; border: 1px solid #ffd24a; border-radius: 9px; padding: 0 7px; font-size: .75rem; white-space: nowrap; }
+#card .msel.wd, #card .blow.wd { border-color: var(--bad, #ef4b3c); color: var(--bad, #ef4b3c); }
