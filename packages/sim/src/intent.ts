@@ -7,7 +7,9 @@ import { standWhy, HOLD, DEFEND, PATROL, SECTOR_DEFAULT_M } from './standing.js'
 import { isAir, isShip } from './nav.js';
 import { immobile } from './world.js';
 import { placeTier, placeRep, requiredOf, presenceOf } from './places.js';
-import { contactsOf, IDENTIFIED } from './sense.js';
+import { contactsOf, IDENTIFIED, CLASSIFIED } from './sense.js';
+import { stopRange } from './reach.js';
+import { INDIRECT } from './arms.js';
 
 export const MOVE = 1, ATTACK = 2, OCCUPY = 3, DEFEND_I = 4, GARRISON = 5, PATROL_I = 6, HOLD_I = 7, WITHDRAW = 8;
 export const INTENT_NAMES = ['', 'Move', 'Attack', 'Occupy', 'Defend', 'Garrison', 'Patrol', 'Hold', 'Withdraw'] as const;
@@ -15,7 +17,7 @@ export const INTENT_NAMES = ['', 'Move', 'Attack', 'Occupy', 'Defend', 'Garrison
 export const INTENT_TIPS = [
   '',
   'Drive there by road and stand. It does not look for a fight.',
-  'Advance on an enemy place or position and fight what is there. Needs a war.',
+  'Drive until the target is in reach of your weapons, stop and fire. Guns stop far back, troops close in. Needs a war.',
   'Attack an enemy place, take it, then stay as its garrison. Needs a war.',
   'Hold a sector around a place of yours and meet enemies that come into it.',
   'Move into a place you hold and stay as its garrison.',
@@ -115,6 +117,20 @@ export function intentTick(w: World, setStand: (w: World, u: number, mode: numbe
           if (j !== m.node) { m.node = j; w.queue.push({ type: 'moveTo', unit: u, node: j }, { type: 'orderMark', unit: u, k: ATTACK, node: j, hunt: m.hunt }); }
         }
       }
+      const pl = m.hunt === undefined ? w.places.get(m.node) : undefined, me = w.owner[u] as number;
+      if (pl && w.nav) {
+        // attack on a place: it ends when the place is no longer an enemy's (taken, bought, peace); the unit stops once the place is in reach and fires (placefire.ts)
+        if (pl.owner < 0 || pl.owner === me || !atWar(w, me, pl.owner)) { w.intents.delete(u); continue; }
+        const d = Math.hypot((w.x[u] as number) - (w.nav.nodeX[m.node] as number), (w.y[u] as number) - (w.nav.nodeY[m.node] as number));
+        if (d <= stopRange(w.kind[u] as number) && (w.routes[u] || w.x[u] !== w.tx[u] || w.y[u] !== w.ty[u])) w.queue.push({ type: 'halt', unit: u });
+        continue;
+      }
+      if (m.hunt !== undefined && INDIRECT[w.kind[u] as number]) {
+        // a gun with a long reach stops once the contact it was sent at is in reach: it shells it from there while a spotter holds it
+        const c = contactsOf(w, w.owner[u] as number).get(m.hunt);
+        if (c && c.level >= CLASSIFIED && w.tick - c.t <= 20 && Math.hypot(c.x - (w.x[u] as number), c.y - (w.y[u] as number)) <= stopRange(w.kind[u] as number) && (w.routes[u] || w.x[u] !== w.tx[u] || w.y[u] !== w.ty[u])) w.queue.push({ type: 'halt', unit: u });
+      }
+      if (m.hunt !== undefined && !w.routes[u]) { const c = contactsOf(w, w.owner[u] as number).get(m.hunt); if (!c || w.tick - c.t > 600) { w.intents.delete(u); continue; } if (INDIRECT[w.kind[u] as number]) continue; }
       if (w.node[u] === m.node && !w.routes[u]) w.intents.delete(u);
       continue;
     }

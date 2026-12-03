@@ -369,6 +369,10 @@ export function applyCommands(w: World): void {
       const u = c.unit;
       if ((w.node[u] as number) >= 0) { const p = unitPos(w, u); w.x[u] = p[0]; w.y[u] = p[1]; w.node[u] = -1; w.routes[u] = null; w.dest[u] = -1; w.blocked[u] = 0; }
       w.xc[u] = 1; w.tx[u] = c.x; w.ty[u] = c.y; w.dest[u] = -1;
+    } else if (c.type === 'halt' && c.unit >= 0 && c.unit < w.count) {
+      const u = c.unit;
+      if ((w.node[u] as number) >= 0) { const p = unitPos(w, u); w.x[u] = p[0]; w.y[u] = p[1]; w.node[u] = -1; w.routes[u] = null; w.dest[u] = -1; w.blocked[u] = 0; w.leg[u] = 0; w.along[u] = 0; }
+      w.tx[u] = w.x[u] as number; w.ty[u] = w.y[u] as number; w.xc[u] = 0; w.seaPath.delete(u);
     } else if (c.type === 'stop' && c.unit >= 0 && c.unit < w.count) {
       // a road unit finishes the segment it is on; everything else halts where it is
       const u = c.unit, r = w.routes[u];

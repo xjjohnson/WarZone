@@ -53,6 +53,8 @@ export type Command =
   | { type: 'maneuver'; unit: number; x: number; y: number }
   /** Halt: a road unit stops at the end of the segment it is on, anything else where it is. */
   | { type: 'stop'; unit: number }
+  /** Halt right here, mid-road if need be (an Attack that has its target in reach). Unlike stop it does not finish the road segment and does not cancel the order mark. */
+  | { type: 'halt'; unit: number }
   /** Board a stopped transport within 1 km (truck, transport helicopter, transport aircraft at an airfield); refused when it has no room or cannot carry the unit. */
   | { type: 'board'; unit: number; carrier: number }
   /** A transport lets every unit aboard off where it stands, after its unloading time. */

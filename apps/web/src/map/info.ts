@@ -1,5 +1,5 @@
 /** Unit info for the card: role, stat bars from the real tables, strengths, weaknesses, counters and a how-to-use tip (design: unit card Info section). Pure, so it is tested. */
-import { KINDS, ATK, DEF, unitCost, upkeepKind, ENGAGE_M, NAVAL_ENGAGE_M, SAM_RANGE_M, INDIRECT, SHORT_AA, AIR_REACH_M, STRIKE_M } from '@frontline/sim';
+import { KINDS, ATK, DEF, unitCost, upkeepKind, attackReach } from '@frontline/sim';
 
 export interface Bar { name: string; value: number; of: number; text: string }
 export interface UnitInfo { role: string; bars: Bar[]; strong: string[]; weak: string[]; abilities: string[]; counters: string[]; tip: string; cost: string }
@@ -49,17 +49,7 @@ const T: Record<number, Text> = {
   41: { role: 'Coastal missiles: strike ships near the shore.', strong: ['Ships off the coast'], weak: ['Slow to move'], counters: ['Raids', 'Counter-battery'], tip: 'Guard ports and straits.' },
 };
 const MAX = { atk: Math.max(...ATK.map((x) => x ?? 0)), def: Math.max(...DEF.map((x) => x ?? 0)), kmh: Math.max(...KINDS.map((k) => k.kmh)), sight: Math.max(...KINDS.map((k) => k.sight)), range: Math.max(...KINDS.map((k) => (Number.isFinite(k.rangeKm) ? k.rangeKm : 0))) };
-/** How far a unit can hit, in metres, and what it hits there: from the combat tables (direct fire 3 km, indirect and anti-air tables, ships 12 km, SAM 60 km, fighters 40 km at aircraft). 0 when unarmed. */
-export function attackReach(kind: number): { m: number; what: string } {
-  const ind = INDIRECT[kind]; if (ind) return { m: ind.range, what: 'ground targets a spotter holds' };
-  const aa = SHORT_AA[kind]; if (aa) return { m: aa.range, what: 'low aircraft' };
-  if (kind === 9) return { m: SAM_RANGE_M, what: 'aircraft and missiles' };
-  if (kind === 7 || kind === 31) return { m: AIR_REACH_M, what: 'aircraft' };
-  if (kind === 8 || kind === 30 || kind === 32) return { m: STRIKE_M, what: 'ground targets under it' };
-  if ([10, 11, 12, 37, 38, 39].includes(kind)) return { m: NAVAL_ENGAGE_M, what: 'ships' };
-  if ((ATK[kind] ?? 0) > 0 && KINDS[kind]?.cat !== 'missile') return { m: ENGAGE_M, what: 'enemies in contact' };
-  return { m: 0, what: '' };
-}
+export { attackReach } from '@frontline/sim';
 const km = (m: number): string => `${m / 1000} km`;
 /** Everything the Info section shows for one unit kind. Bars are scaled against the best of all kinds so they compare across units. */
 export function unitInfo(kind: number): UnitInfo | null {
