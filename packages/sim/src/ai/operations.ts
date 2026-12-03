@@ -13,7 +13,10 @@ export type Order =
   | { t: 'depot'; node: number }
   | { t: 'fallback'; unit: number; pct: number }
   | { t: 'tax'; rate: number }
-  | { t: 'research'; tech: number };
+  | { t: 'research'; tech: number }
+  /** Air and sea layer (airsea.ts): a sortie for a based aircraft, a naval order for a ship. */
+  | { t: 'sortie'; unit: number; mission: number; x?: number; y?: number; target?: number; node?: number }
+  | { t: 'naval'; unit: number; mission: number; node: number };
 
 /** What the strategic layer wants this nation to be doing about each other nation. */
 export interface Posture {

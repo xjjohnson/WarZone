@@ -9,7 +9,19 @@ import { PARADE_SEE_M, PARADE_BOOST, PARADE_TICKS } from '../parade.js';
 import { perceive } from './perception.js';
 import { alliesOf, type Diplo } from './diplomacy.js';
 import type { World } from '../world.js';
-import { TECHS, researchWhy } from '../research.js';
+import { TECHS, researchWhy, unlockedFor } from '../research.js';
+import { isAir, isShip } from '../nav.js';
+import { engagedNow } from '../rounds.js';
+import { dockedAt } from '../harbour.js';
+import type { OwnUnit } from './perception.js';
+
+/** The parts of an own unit the air and sea layer needs: stocks, whether it is fighting, its sortie or its naval order (a nation knows its own forces). */
+function ownExtras(w: World, i: number): Partial<OwnUnit> {
+  const k = w.kind[i] as number, o: Partial<OwnUnit> = { fuel: w.fuel[i] as number, ammo: w.ammo[i] as number, engaged: engagedNow(w, i) };
+  const s = isAir(k) ? w.air.get(i) : undefined; if (s) o.air = { st: s.st, m: s.m, tgt: s.tgt };
+  if (isShip(k)) { o.naval = w.naval.get(i)?.m ?? 0; o.docked = dockedAt(w, i); }
+  return o;
+}
 import type { Knowledge, Sighting, Tables, Own } from './perception.js';
 
 /** What a place is worth to whoever takes it, by tier, in the same units as gain (a core city is a prize, a town almost nothing). */
@@ -87,16 +99,17 @@ export function knowledgeOf(w: World, me: number): Knowledge {
       if (h !== undefined && h !== me) nation = h;
       else { let best = Infinity; for (const [x, y, o] of foreignPoints()) { const d = Math.hypot(x - c.x, y - c.y); if (d < best) { best = d; nation = o; } } }
     }
-    sightings.push({ x: c.x, y: c.y, age: w.tick - c.t, level: c.level, cat: c.cat, kind: c.kind, nation });
+    sightings.push({ x: c.x, y: c.y, age: w.tick - c.t, level: c.level, cat: c.cat, kind: c.kind, nation, id: c.unit });
   }
   // who holds what is public
   const places: Knowledge['places'] = [];
   if (nav) for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) { const worth = WORTH[placeTier(nav, n)] ?? 0; if (worth > 0) places.push({ node: n, x: nav.nodeX[n] as number, y: nav.nodeY[n] as number, owner: p.owner, worth, tier: placeTier(nav, n) }); }
   const nations = [...new Set([...holder.values(), ...places.map((p) => p.owner)])].sort((a, b) => a - b);
   const own: Own = { units: [], places: [], funds: w.funds.get(me) ?? 0, depots: w.depots.filter((d) => d[0] === me).map((d) => d[1]), techOptions: [], researching: (w.research.get(me)?.cur ?? -1) >= 0, taxRate: w.taxRate.get(me) ?? 1, broke: (w.broke.get(me) ?? 0) > 0 };
-  for (let i = 0; i < w.count; i++) if (w.owner[i] === me && (w.str[i] as number) > 0 && (w.carrier[i] as number) < 0) own.units.push({ id: i, kind: w.kind[i] as number, x: w.x[i] as number, y: w.y[i] as number, node: w.node[i] as number, str: w.str[i] as number, moving: !!w.routes[i] || (w.dest[i] as number) >= 0 || w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i], fallback: w.fallback[i] as number });
+  for (let i = 0; i < w.count; i++) if (w.owner[i] === me && (w.str[i] as number) > 0 && (w.carrier[i] as number) < 0) own.units.push({ id: i, kind: w.kind[i] as number, x: w.x[i] as number, y: w.y[i] as number, node: w.node[i] as number, str: w.str[i] as number, moving: !!w.routes[i] || (w.dest[i] as number) >= 0 || w.x[i] !== w.tx[i] || w.y[i] !== w.ty[i], fallback: w.fallback[i] as number, ...ownExtras(w, i) });
   if (nav) for (const [n, p] of [...w.places].sort((a, b) => a[0] - b[0])) if (p.owner === me) own.places.push({ node: n, x: nav.nodeX[n] as number, y: nav.nodeY[n] as number, tier: placeTier(nav, n), levels: [...(p.b ?? [0, 0, 0, 0, 0, 0, 0])], building: !!p.bq, queued: Object.values(p.q ?? {}).reduce((a, q) => a + q.length, 0), integrity: p.integrity, unrest: p.un, need: requiredOf(placeTier(nav, n), placeRep(w, n, me)) });
   for (let i = 0; i < TECHS.length; i++) if (!researchWhy(w, me, i)) own.techOptions.push(i);
+  own.unlocked = KINDS.map((_, i) => i).filter((i) => unlockedFor(w, me, i));
 const diplo: Diplo = {
     treaties: [...w.treaties].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v.kind, v.since] as [number, number, number, number]),
     wars: [...w.wars].sort((a, b) => a[0] - b[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v] as [number, number, number]),
