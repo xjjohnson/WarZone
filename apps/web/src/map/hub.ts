@@ -88,6 +88,8 @@ export function nationsTab(c: HubCtx): string {
 
 /** The terms of an offered ceasefire in words: [from, kind, left, pay, treaty, nGive, nTake, ...places]. */
 function termsLine(p: number[], c: HubCtx): string {
+  if (p[1] === 5) return `<p class="muted">Their war is against ${esc(nationName(c.s, p[4] as number, c.states))}. If you join, you declare war on that nation; if you refuse, their trust in you drops a little.</p>`;
+  if (p[1] === 6) return `<p class="muted">${p[7]} points of ${['fuel', 'ammo', 'parts', 'rations'][p[4] as number] ?? 'stock'} into your fullest depot for $${-(p[3] as number)}M, ten percent under the market.</p>`;
   if (p[1] !== 4) return '';
   const pay = p[3] as number, tr = p[4] as number, ng = p[5] as number, nt = p[6] as number, give = p.slice(7, 7 + ng), take = p.slice(7 + ng, 7 + ng + nt);
   const bits: string[] = [];
@@ -215,7 +217,7 @@ export function intelTab(c: HubCtx): string {
 }
 export function newsText(n: { kind: number; a: number; b: number; x: number }, s: Snapshot, states: string[]): string {
   const a = nationName(s, n.a, states), b = n.b === 0 ? 'you' : nationName(s, n.b, states);
-  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`, `${a} caught ${b} using decoys`, `${a} joined the war against ${b}`][n.kind] ?? '';
+  return [`${a}: hostile statements about ${b}`, `${a} is mobilizing against ${b}`, `${a} demands $${n.x}M from ${b}`, `Border incident: ${a} against ${b}`, `${a} and ${b} are at war`, `${a} stood down`, `${b} paid $${n.x}M to ${a}`, `${b} refused ${a}`, `${a} and ${b}: ${TREATY_NAMES[n.x] ?? 'treaty'} signed`, `${a} and ${b} agreed a ceasefire`, `${a} broke its treaty with ${b}`, `${a}: a state joined ${b} peacefully`, `${a} caught ${b} using decoys`, `${a} joined the war against ${b}`, `${a} attacked ${b} without warning`][n.kind] ?? '';
 }
 
 // ---------- News: routine events in order (the Inbox bell is only for what needs you) ----------

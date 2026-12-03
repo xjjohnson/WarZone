@@ -44,3 +44,76 @@ describe('computer nation behaviour in the field', () => {
     expect(moves(o, 11)).toEqual([100]);
   });
 });
+
+import { createWorld, enqueue, step } from './index.js';
+import { sneakChance, sneaks, SNEAK_MAX } from './nations.js';
+import { makePersonality } from './ai/personality.js';
+
+describe('surprise attacks', () => {
+  it('are rare and belong to bold nations that keep their word least', () => {
+    const hawk = makePersonality(1, 1, 0), diplomat = makePersonality(1, 1, 3);
+    expect(sneakChance(hawk)).toBeGreaterThan(sneakChance(diplomat) * 5);
+    expect(sneakChance(hawk)).toBeLessThanOrEqual(SNEAK_MAX);
+  });
+  it('happen on a share of climbs for a hawk, never inside the provoked-only mode, never against a treaty partner', () => {
+    const w = createWorld(3);
+    enqueue(w, { type: 'nation', nation: 1, archetype: 0 }); step(w);
+    let hits = 0; const N = 400;
+    for (let i = 0; i < N; i++) { w.tick = i * 3600; if (sneaks(w, 1, 0)) hits++; }
+    expect(hits).toBeGreaterThan(N * 0.05); expect(hits).toBeLessThan(N * SNEAK_MAX + 40);
+    w.scn = { provoked: true } as never;
+    for (let i = 0; i < N; i++) { w.tick = i * 3600; expect(sneaks(w, 1, 0)).toBe(false); }
+    w.scn = null; w.treaties.set(0 * 65536 + 1, { kind: 1, since: 0 });
+    for (let i = 0; i < N; i++) { w.tick = i * 3600; expect(sneaks(w, 1, 0)).toBe(false); }
+  });
+});
+
+import { thinkTick, THINK_TICKS, replyTo, atWar, trustOf, declareWar } from './index.js';
+import { warKey } from './pairs.js';
+import { attachNav } from './index.js';
+import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
+
+function duel(arch: number) {
+  const KM = 1000;
+  const g = makeGraph(Array.from({ length: 31 }, (_, i) => [i * 2.5 * KM, 0] as [number, number]), Array.from({ length: 30 }, (_, i) => ({ a: i, b: i + 1 })));
+  for (let i = 0; i < 31; i++) g.nodeState[i] = i <= 14 ? 1 : 2;
+  for (const n of [5, 25]) { g.nodeKind[n] = 1; g.nodePop[n] = 600000; }
+  const adj = buildAdjacency(g), w = createWorld(3);
+  attachNav(w, Object.assign(g, { adj, route: (a: number, b: number, bl: ReadonlySet<number>) => findRoute(g, adj, a, b, bl), stateAt: (x: number) => (x <= 36 * KM ? 1 : 2) }));
+  enqueue(w, { type: 'hold', owner: 0, state: 1, held: true }); enqueue(w, { type: 'hold', owner: 1, state: 2, held: true });
+  enqueue(w, { type: 'peace', hours: 0 }); enqueue(w, { type: 'nation', nation: 1, archetype: arch }); enqueue(w, { type: 'funds', owner: 0, value: 500 }); enqueue(w, { type: 'funds', owner: 1, value: 500 });
+  enqueue(w, { type: 'depot', owner: 0, node: 5 });
+  step(w);
+  return w;
+}
+
+describe('calls for help and supply offers', () => {
+  it('a computer ally calls you to its war: joining declares war and earns trust, refusing costs a little', () => {
+    const w = duel(3);
+    w.treaties.set(warKey(0, 1), { kind: 3, since: 0 }); declareWar(w, 1, 2);
+    const before = trustOf(w, 1, 0);
+    w.proposals.push({ from: 1, to: 0, kind: 5, tick: w.tick, target: 2 });
+    replyTo(w, 0, 1, 5, false);
+    expect(trustOf(w, 1, 0)).toBeLessThan(before); expect(atWar(w, 0, 2)).toBe(false);
+    w.proposals.push({ from: 1, to: 0, kind: 5, tick: w.tick, target: 2 });
+    replyTo(w, 0, 1, 5, true);
+    expect(atWar(w, 0, 2)).toBe(true); expect(trustOf(w, 1, 0)).toBeGreaterThan(before - 6);
+  });
+  it('a trading nation offers you stock; accepting pays it and fills your depot, and a poor player is refused', () => {
+    const w = duel(4);
+    for (let i = 0; i < 400 && !w.proposals.some((p) => p.kind === 6); i++) { w.tick = (i + 1) * THINK_TICKS; thinkTick(w); }
+    const o = w.proposals.find((p) => p.kind === 6);
+    expect(o?.goods).toBeTruthy();
+    const g = o!.goods!, stock = (w.depotStock[0] as number[])[g.res] as number, mine = w.funds.get(0)!, theirs = w.funds.get(1)!;
+    w.funds.set(0, g.price - 1); replyTo(w, 0, 1, 6, true);
+    expect((w.depotStock[0] as number[])[g.res]).toBe(stock);
+    w.proposals.push(o!); w.funds.set(0, mine); replyTo(w, 0, 1, 6, true);
+    expect((w.depotStock[0] as number[])[g.res]).toBe(stock + g.qty);
+    expect(w.funds.get(0)).toBeCloseTo(mine - g.price, 5); expect(w.funds.get(1)).toBeCloseTo(theirs + g.price, 5);
+  });
+  it('a warlike nation never offers supplies', () => {
+    const w = duel(0);
+    for (let i = 0; i < 300; i++) { w.tick = (i + 1) * THINK_TICKS; thinkTick(w); }
+    expect(w.proposals.some((p) => p.kind === 6)).toBe(false);
+  });
+});
