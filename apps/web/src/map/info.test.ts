@@ -7,3 +7,7 @@ describe('unit info', () => {
   });
   it('bars come from the real tables', () => { const t = unitInfo(34); expect(t?.bars.find((b) => b.name === 'Firepower')?.text).toBe('2.4'); expect(infoHtml(15)).toContain('not infantry'.slice(0, 0)); });
 });
+import { groupInfoHtml } from './info';
+describe('group info', () => {
+  it('names the weakest link', () => { const h = groupInfoHtml([1, 1, 2, 0]); expect(h).toContain('Slowest: Foot patrol'); expect(h).toContain('Most fragile: Truck column'); expect(groupInfoHtml([1])).toBe(''); });
+});
