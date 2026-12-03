@@ -18,7 +18,7 @@ import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
 import { contactAt, contactCard, contactTrack, drawContactSel, contactName } from './contact';
 import { intentOptions, type Tgt } from './orders';
-import { tapStop, dragStop, openStop, type Stop } from './sheet';
+import { tapStop, dragStop, openStop, DRAG_MIN, type Stop } from './sheet';
 import { newsRowsOf } from './hub';
 import { airSeaRows, airSeaActs, baseRows, sortieNote, PICK_HINT, type AirPick } from './airsea';
 import { unseen, awaySummary } from './news';
@@ -420,14 +420,23 @@ function showCard(html: string, unit = -1, acts = ''): void {
   if (fresh || !c.dataset['stop']) applyStop(openStop(unit >= 0 ? 'thing' : 'list'));
 }
 {
-  const card = $('card'); let y0 = 0, drag = false;
-  card.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('.grab')) return; drag = true; y0 = e.clientY; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); });
-  card.addEventListener('pointerup', (e) => {
-    if (!drag) return; drag = false;
-    const r = dragStop((card.dataset['stop'] as Stop) || 'half', e.clientY - y0);
+  const card = $('card'); let y0 = 0, drag = false, onGrab = false, moved = false, pid = -1;
+  // the handle and the header (title row) both drag the sheet; a short tap on the header is left to the click handler below
+  const dragStart = (t: HTMLElement): boolean => !!t.closest('.grab, .body > h3:first-child') && !t.closest('button, a, input, select, summary, .x');
+  const finish = (e: PointerEvent, cancelled: boolean): void => {
+    if (!drag || e.pointerId !== pid) return; drag = false;
+    const dy = e.clientY - y0;
+    if (cancelled && Math.abs(dy) < DRAG_MIN) return;
+    if (!onGrab && Math.abs(dy) < DRAG_MIN) return; // a tap on the header: the click handler steps up
+    moved = true; setTimeout(() => { moved = false; }, 350);
+    const r = dragStop((card.dataset['stop'] as Stop) || 'half', dy);
     if (r === 'close') card.querySelector<HTMLElement>('.x')?.click(); else applyStop(r);
-  });
-  card.addEventListener('pointercancel', () => { drag = false; });
+  };
+  card.addEventListener('pointerdown', (e) => { const t = e.target as HTMLElement; if (!dragStart(t)) return; drag = true; pid = e.pointerId; y0 = e.clientY; onGrab = !!t.closest('.grab'); try { card.setPointerCapture(e.pointerId); } catch { /* ended */ } });
+  card.addEventListener('pointermove', (e) => { if (drag && e.pointerId === pid && Math.abs(e.clientY - y0) > DRAG_MIN) e.preventDefault(); });
+  card.addEventListener('pointerup', (e) => finish(e, false));
+  card.addEventListener('pointercancel', (e) => finish(e, true));
+  card.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);
   card.addEventListener('click', (e) => { const h = (e.target as HTMLElement).closest('.body > h3:first-child'); if (h && card.dataset['stop'] === 'peek') applyStop(tapStop('peek')); });
 }
 $('card').addEventListener('click', (e) => {

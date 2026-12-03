@@ -198,7 +198,7 @@
 
 /* ---------- the shared bottom sheet (interface redesign 3): peek, half, full ---------- */
 #card { z-index: 7; border-radius: 20px 20px 12px 12px; padding-top: 26px; max-height: 46dvh; box-shadow: 0 -4px 24px #0008; }
-#card .grab { position: absolute; top: 0; left: 0; right: 52px; height: 30px; display: grid; place-items: center; touch-action: none; cursor: grab; }
+#card .grab { position: absolute; top: 0; left: 0; right: 52px; height: 40px; z-index: 3; display: grid; place-items: center; touch-action: none; cursor: grab; }
 #card .grab::before { content: ''; width: 44px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .38); }
 #card .x { top: 0; }
 #card[data-stop="peek"] { max-height: 150px; overflow: hidden; }
@@ -398,3 +398,7 @@
 #hub .gmore { justify-self: start; min-height: 40px; border: 0; background: none; color: var(--accent); font: inherit; font-size: .85rem; padding: 0 2px; }
 #hub .gmem { display: grid; gap: 2px; font-size: .85rem; } #hub .gmem span { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 4px 0; }
 #hub .gcard .row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* the header row drags the sheet too, so the browser must not take the touch for scrolling */
+#card .body > h3:first-child { touch-action: none; min-height: 32px; }
+#card { overscroll-behavior: contain; }
