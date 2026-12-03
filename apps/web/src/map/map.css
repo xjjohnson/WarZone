@@ -339,3 +339,16 @@
 #card[data-stop="peek"] .chain .rung small, #card[data-stop="peek"] .chain .ch { display: none; }
 #card[data-stop="peek"] .chain .rung { min-height: 30px; }
 #card[data-stop="peek"] .acts .blow, #card[data-stop="peek"] .acts .msel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* unit card: role line, Info / Status tabs, stat bars and chips (round two look) */
+#card .role { color: var(--fg); font-size: .92rem; line-height: 1.3; margin: 2px 0 6px; }
+#card .ctabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: #0003; margin: 4px 0 8px; }
+#card .ctabs button { flex: 1; min-height: 36px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: .88rem; }
+#card .ctabs button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+#card .info .sbar { display: grid; grid-template-columns: 5.2em 1fr 5em; align-items: center; gap: 8px; margin: 3px 0; font-size: .85rem; }
+#card .info .sbar .tr { height: 8px; border-radius: 4px; background: #fff2; overflow: hidden; } #card .info .sbar .tr i { display: block; height: 100%; background: var(--accent); }
+#card .info .sbar b { text-align: right; font-weight: 600; }
+#card .isec { margin: 8px 0 0; } #card .isec .ch { display: block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+#card .info .chip { display: inline-block; margin: 0 4px 4px 0; padding: 3px 9px; border-radius: 12px; font-size: .8rem; border: 1px solid var(--line); }
+#card .info .chip.up { border-color: #5fd0a0; color: #5fd0a0; } #card .info .chip.dn { border-color: #ff8a78; color: #ff8a78; }
+#card[data-stop="peek"] .ctabs, #card[data-stop="peek"] .info { display: none; }
