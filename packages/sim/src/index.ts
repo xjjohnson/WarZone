@@ -90,4 +90,10 @@ export type { SheetRow } from './sheet.js';
 export { HOLD_FIRE, RETURN_FIRE, FIRE_AT_WILL, ROE_NAMES, ROE_TIPS, roeOf, mayFire, mayBombard, supplyPrioOf, PRIO_NAMES, PRIO_TIPS } from './roe.js';
 
 export { scoutView, type Scouted } from './scout.js';
+export { PARKED, TAKEOFF, OUT, RETURN, LANDING, SORTIE_STATES, M_MOVE, M_PATROL, M_STRIKE, M_RTB, M_REBASE, MISSION_NAMES, LOW, MEDIUM, HIGH, BAND_NAMES, BAND_TIPS, BAND_BURN, BAND_STRIKE, SAM_LOW_M, TAKEOFF_TICKS, LANDING_TICKS, SCRAMBLE_TICKS, PASS_TICKS, PASS_SWEEPS, PASSES, PATROL_R, TRACK_TICKS, CAP_AIRFIELD, CAP_BASE, CAP_PAD, CAP_AIRBASE, RUNWAY_SLOW, RUNWAY_SHUT, sorties, padOk, capacityOf, runwayOf, nearestBase, bandAlt, bingoOf, strikePlace, sortieWhy, type Sortie, type SortieReport } from './sortie.js';
+export { N_NONE, N_BOMBARD, N_BLOCKADE, N_PORT, NAVAL_NAMES, NAVAL_TIPS, DOCK_M, BLOCKADE_M, HARBOUR_NEED, BERTHS_PER_LEVEL, SHIP_BINGO, harbourLevel, berthsOf, dockedAt, nearestHarbour, navalWhy, shipReach, type NavalOrder } from './harbour.js';
+export { SHIP_RANGES } from './nav.js';
+export { AIR_ECH, SEA_ECH, LAND_D, AIR_D, SEA_D, echNames, echName, domOf } from './formations.js';
+export { BLOCKADE_TAX } from './economy.js';
+export { shipHits, SHIP_SEEN_TICKS } from './combat.js';
 export { postFeed, feedTick, FEED_MAX, F_BUILT, F_TRAINED, F_RESEARCHED, F_MISSION, F_GAINED, F_LOST, F_BATTLE, type FeedItem } from './feed.js';
