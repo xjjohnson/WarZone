@@ -3,7 +3,7 @@ import '../style.css';
 import './map.css';
 import { decodeGraph, buildAdjacency, findRoute, reachFrom, makeStateGrid, decodeCounties, countyEdges, countyAtPoint, type CountyGrid, type CountyEdges, NO_STATE, type StateGrid, NODE_KIND, EDGE_CLASS, EDGE_FLAG, NODE_FLAG, type Graph, type Route } from '@frontline/data';
 import { gunzipSync } from 'fflate';
-import { Inbox, autoSlowTo, clockText, type NoteKind } from './inbox';
+import { inboxRows, KIND_FILTERS, dayLabel, Inbox, autoSlowTo, clockText, type NoteKind } from './inbox';
 import { newPicker, pickerCard, summary } from './orders';
 import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, ANDROID_NOTE, type AwaySettings } from './away';
 import { Saves } from '../saves';
@@ -427,7 +427,13 @@ function showCard(html: string, unit = -1, acts = ''): void {
 $('card').addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('.x')) { orderIntent = 0; sheetNode = -1; }
   if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'), t = $('card').querySelector<HTMLDetailsElement>('details.det'), m = $('card').querySelector<HTMLDetailsElement>('details.moreacts'); if (d) moreOpen = d.open; if (t) detOpen = t.open; if (m) actsOpen = m.open; }, 0); return; }
-  { const nt = (e.target as HTMLElement).closest<HTMLElement>('[data-note]'); if (nt) { const n = inbox.notes.find((x) => x.id === Number(nt.dataset['note'])); if (n && n.x !== undefined && n.y !== undefined) { cam.cx = n.x; cam.cy = n.y; cam.scale = Math.max(cam.scale, coverScale * 6); clampCam(); dirty = true; } return; } }
+  { const t0 = e.target as HTMLElement, tab = t0.closest<HTMLElement>('[data-itab]'), kd = t0.closest<HTMLElement>('[data-ikind]'), dn = t0.closest<HTMLElement>('[data-ndone]');
+    if (tab) { inboxTab = tab.dataset['itab'] === 'all' ? 'all' : 'needs'; inboxCard(); return; }
+    if (kd) { inboxKind = Number(kd.dataset['ikind']); inboxCard(); return; }
+    if (dn) { inbox.markOne(Number(dn.dataset['ndone'])); renderInboxBadge(); inboxCard(); return; }
+    if (t0.closest('[data-nall]')) { inbox.markRead(); renderInboxBadge(); inboxCard(); return; }
+    if (t0.closest('[data-iauto]')) { $('autoslow').click(); inboxCard(); return; } }
+  { const nt = (e.target as HTMLElement).closest<HTMLElement>('[data-note]'); if (nt) { const n = inbox.notes.find((x) => x.id === Number(nt.dataset['note'])); if (n && n.x !== undefined && n.y !== undefined) { cam.cx = n.x; cam.cy = n.y; cam.scale = Math.max(cam.scale, coverScale * 6); clampCam(); dirty = true; inbox.markOne(n.id); renderInboxBadge(); applyStop('peek'); } return; } }
   { const ma = (e.target as HTMLElement).closest<HTMLElement>('[data-mergeall]'); if (ma && snap) { const q = snap.id.indexOf(selUnit); if (q >= 0) { const loose = mates(snap, q).map((j) => snap!.id[j] as number).filter((id) => !smallFormOf(snap!, id)), ch = companyChunks(loose); if (!ch.length) { toast('Nothing loose to merge here: the others already belong to a company. Split one first, or drag a banner onto it.'); return; } for (const units of ch) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech: 1 } }); toast(ch.length > 1 ? `Merging ${loose.length} units into ${ch.length} companies.` : `Merging ${loose.length} units into a company.`); } return; } }
   { const ms = (e.target as HTMLElement).closest<HTMLElement>('[data-msel]'); if (ms) { multiAct(ms.dataset['msel'] as string); return; } }
   const rp = (e.target as HTMLElement).closest<HTMLElement>('[data-rep]');
@@ -608,10 +614,19 @@ function alertNote(kind: NoteKind, text: string, x?: number, y?: number): void {
   if (to !== null) { const b = document.querySelector<HTMLElement>(`#speedmenu button[data-r="${to}"]`); if (b) { setSpeed(b); toast(`${text} Time slowed to ${to}:1.`); } }
 }
 function reportNote(r: { owner: number; unit: number }, text: string): void { const q = snap ? snap.id.indexOf(r.unit) : -1; alertNote(r.owner === 0 ? 'battle' : 'info', text, q >= 0 && snap ? (snap.pos[q * 2] as number) : undefined, q >= 0 && snap ? (snap.pos[q * 2 + 1] as number) : undefined); }
-function renderInboxBadge(): void { const n = inbox.unread(), b = $('inbadge'); b.hidden = !n; b.textContent = String(n); }
+function renderInboxBadge(): void { const n = inbox.needs().length, bd = $('inbadge'); bd.hidden = !n; bd.textContent = String(n); }
+let inboxTab: 'needs' | 'all' = 'needs', inboxKind = 0;
+const NOTE_TAG: Record<string, string> = { battle: 'Fight', assault: 'Assault', capital: 'Capital', contact: 'Contact', info: 'Info' };
+/** The Inbox sheet: Needs you (each row with Show and Done) or Everything (by day, with kind chips). */
 function inboxCard(): void {
-  const rows = inbox.notes.map((n) => `<div class="note ${n.kind}" ${n.x !== undefined ? `data-note="${n.id}"` : ''}><b>${clockText(n.at)}</b> ${n.text}${n.x !== undefined ? ' <u>Show</u>' : ''}</div>`).join('');
-  showCard(`<h3>Inbox</h3>${rows || '<span class="k">Nothing yet. Enemy contacts, fights and assaults on your places show up here, newest first.</span>'}`, -1, ''); inbox.markRead(); renderInboxBadge();
+  const now = snap?.seconds ?? 0, rows = inboxRows(inbox.notes, inboxTab, inboxKind), needN = inbox.needs().length;
+  const row = (n: (typeof rows)[number]): string => `<div class="kib ${n.kind}${n.read ? ' rd' : ''}"><span class="dot"></span><div class="t"><b>${n.text}</b><span>${NOTE_TAG[n.kind] ?? ''} \u00b7 ${clockText(n.at)}</span><div class="ac2">${n.x !== undefined ? `<button class="p" data-note="${n.id}">Show</button>` : ''}${n.read ? '' : `<button data-ndone="${n.id}">Done</button>`}</div></div></div>`;
+  let list = '', day = '';
+  for (const n of rows) { if (inboxTab === 'all') { const d = dayLabel(n.at, now); if (d !== day) { day = d; list += `<div class="klab">${d}</div>`; } } list += row(n); }
+  const empty = inboxTab === 'needs' ? 'Nothing needs you. Enemy contacts, fights and assaults on your places show up here.' : 'Nothing yet.';
+  const chips = inboxTab === 'all' ? `<div class="kchips">${KIND_FILTERS.map((f, k) => `<button class="kchip${k === inboxKind ? ' on' : ''}" data-ikind="${k}">${f.name}</button>`).join('')}</div>` : '';
+  showCard(`<h3>Inbox</h3><div class="kseg"><button class="${inboxTab === 'needs' ? 'on' : ''}" data-itab="needs">Needs you${needN ? ` \u00b7 ${needN}` : ''}</button><button class="${inboxTab === 'all' ? 'on' : ''}" data-itab="all">Everything \u00b7 ${inbox.notes.length}</button></div>${chips}${list || `<span class="k">${empty}</span>`}`, -1,
+    `<div class="kpin"><button class="kghost" data-iauto="1">Auto-slow: ${autoSlow ? 'on' : 'off'}</button><button class="kprim" data-nall="1"${needN ? '' : ' disabled'}>Mark all done</button></div>`);
 }
 
 let capToast = false;
