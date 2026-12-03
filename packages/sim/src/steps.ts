@@ -4,6 +4,8 @@
 import type { World } from './world.js';
 import { intentWhy, type IntentCmd, MOVE, ATTACK, OCCUPY, DEFEND_I, PATROL_I, GARRISON, HOLD_I, WITHDRAW } from './intent.js';
 import { HOLD } from './standing.js';
+import { isAir, isShip } from './nav.js';
+import { immobile } from './world.js';
 import { regrouping } from './formations.js';
 
 export interface Step { intent: number; node: number; share?: number }
@@ -48,5 +50,27 @@ export function stepsTick(w: World): void {
     const s = list.shift() as Step; if (!list.length) w.steps.delete(u);
     const c: IntentCmd & { step?: boolean } = { type: 'intent', owner: w.owner[u] as number, units: [u], intent: s.intent, node: s.node, step: true }; if (s.share !== undefined) c.share = s.share;
     w.queue.push(c as never);
+  }
+}
+
+// ---------- Escort: a unit that follows another and stays with it ----------
+/** Why a unit cannot escort another, or null. */
+export function escortWhy(w: World, owner: number, unit: number, target: number): string | null {
+  if (unit < 0 || unit >= w.count || w.owner[unit] !== owner || (w.str[unit] as number) <= 0) return 'That unit is not yours.';
+  if (target < 0 || target >= w.count || w.owner[target] !== owner || (w.str[target] as number) <= 0) return 'Pick one of your own units to escort.';
+  if (unit === target) return 'A unit cannot escort itself.';
+  const k = w.kind[unit] as number; if (isAir(k) || isShip(k) || immobile(k)) return 'Only ground units escort.';
+  const t = w.kind[target] as number; if (isAir(t) || isShip(t)) return 'Ground units escort ground units only.';
+  if (w.escort.get(target) === unit) return 'They already escort each other.';
+  return null;
+}
+/** Every few ticks: an escort follows its charge to wherever it stands. Ends when either dies, or on a plain order or Stop. */
+export function escortTick(w: World): void {
+  if (!w.escort.size) return;
+  for (const [u, t] of [...w.escort].sort((a, b) => a[0] - b[0])) {
+    if (u >= w.count || t >= w.count || (w.str[u] as number) <= 0 || (w.str[t] as number) <= 0 || w.owner[u] !== w.owner[t]) { w.escort.delete(u); continue; }
+    const at = w.node[t] as number; if (at < 0 || w.node[u] === at) continue;
+    if (w.routes[u] && w.dest[u] === at) continue;
+    w.queue.push({ type: 'moveTo', unit: u, node: at } as never);
   }
 }

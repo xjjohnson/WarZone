@@ -85,7 +85,7 @@ export function intentExpand<T extends { type: string }>(w: World, queue: T[], r
   for (const q of queue) {
     if (q.type !== 'intent') { out.push(q); continue; }
     const c = q as unknown as IntentCmd, why = intentWhy(w, c);
-    if (!c.step) for (const u of c.units) w.steps.delete(u);
+    if (!c.step) for (const u of c.units) { w.steps.delete(u); w.escort.delete(u); }
     if (why) { refuse(c.owner, why); continue; }
     let units = [...c.units].sort((a, b) => a - b);
     if (c.intent === GARRISON && c.share === 1) units = units.slice(0, Math.max(1, Math.floor(units.length / 2)));

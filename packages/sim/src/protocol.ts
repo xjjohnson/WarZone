@@ -94,6 +94,7 @@ export type Command =
   /** Standing posture of a unit (design 7.1): 0 Free, 1 Hold, 2 Defend sector (radius in metres: 10000, 25000 or 50000), 3 Patrol (2 to 6 waypoint nodes). The post is the unit's own node unless one is given. It runs while you are away and is cleared by a hands-on move or stop. */
   | { type: 'intent'; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number; hunt?: number }
   | { type: 'then'; owner: number; units: number[]; intent: number; node: number; share?: number }
+  | { type: 'escort'; owner: number; unit: number; target: number }
   | { type: 'thenEdit'; owner: number; unit: number; index: number; op: number }
   | { type: 'orderMark'; unit: number; k: number; node: number; keep?: number; hunt?: number }
   | { type: 'stand'; owner: number; unit: number; mode: number; node?: number; radius?: number; points?: number[] }
@@ -244,6 +245,8 @@ export interface Snapshot {
   /** 6.8: your policy records (corps key < 0, division id > 0; three settings each, -1 unset) and which settings each unit was set by hand. */
   policy: { key: number; v: number[] }[]; setMask: Uint8Array;
   /** Later steps queued behind each unit's current order (intention, node), in the order they go out. */
+  /** Units that follow another unit: [escort, charge]. */
+  escort: [number, number][];
   steps: { unit: number; list: [number, number][] }[];
   orderK: Uint8Array; orderNode: Int32Array; refused: [number, string][];
   /** Fuel and supply stock per unit (percent) and the edge an engineer is working on (-1 none). */

@@ -66,7 +66,7 @@ export { BUBBLE_M, RADAR_M, SURFACE_SHARE, EYE_AIR_SHARE, FADE_TICKS, eyesOf, pl
 export * from './formations.js';
 export { MOVE, ATTACK, OCCUPY, DEFEND_I, GARRISON, PATROL_I, HOLD_I, WITHDRAW, INTENT_NAMES, INTENT_TIPS, LEAVE_ALL, LEAVE_HALF, LEAVE_REQUIRED, LEAVE_NONE, LEAVE_NAMES, intentWhy, ownerAt, type IntentCmd, type Mark } from './intent.js';
 export { WORK_KINDS, OBSERVATION, RADAR_SITE, RELAY_SITE, FIELD_DEPOT, ROAD_REPAIR, FIELD_DEPOT_STOCK, brokenAt, DISPATCH_FEE, UPKEEP_PER_HOUR, WORK_CAP, workWhy, type FieldWork } from './fieldworks.js';
-export { addStep, editStep, stepsTick, clearSteps, STEP_MAX, type Step } from './steps.js';
+export { escortWhy, escortTick, addStep, editStep, stepsTick, clearSteps, STEP_MAX, type Step } from './steps.js';
 export { FREE, HOLD, DEFEND, PATROL, STAND_NAMES, STAND_TIPS, STAND_EVERY, SECTORS_M, SECTOR_DEFAULT_M, PATROL_MIN, PATROL_MAX, PATROL_SPAN_M, PATROL_PAUSE, THREAT_FRESH, DEFEND_MIN_STR, ownLand, standWhy, setStand, standTick, type Stand } from './standing.js';
 export { setAway } from './nations.js';
 export { AWAY_CAPS_H, AWAY_CAP_DEFAULT_H, TICKS_PER_HOUR, awayTicks, catchUp, alertKeys, lookahead, type AlertKind, type AlertItem } from './away.js';

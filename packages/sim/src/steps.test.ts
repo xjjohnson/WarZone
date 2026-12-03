@@ -57,3 +57,26 @@ describe('Then steps', () => {
     expect(w2.steps.get(u)?.length).toBe(1); expect(hashWorld(w)).not.toBe(h0);
   });
 });
+
+describe('Escort', () => {
+  const two = (): [World, number, number] => { const w = line(), a = spawn(w); const b = spawn(w); return [w, a, b]; };
+  it('an escort follows its charge and keeps up as it moves on', () => {
+    const [w, a, b] = two();
+    say(w, { type: 'escort', owner: 0, unit: a, target: b }); expect(snapshot(w, 0).escort).toEqual([[a, b]]);
+    say(w, { type: 'intent', owner: 0, units: [b], intent: MOVE, node: 5 }); run(w, 1500);
+    expect(w.node[b]).toBe(5); expect(w.node[a]).toBe(5);
+  });
+  it('a plain order or Stop frees the escort; refuses foreign, own and air targets', () => {
+    const [w, a, b] = two();
+    say(w, { type: 'escort', owner: 0, unit: a, target: a }); expect(w.escort.size).toBe(0);
+    say(w, { type: 'escort', owner: 1, unit: a, target: b }); expect(w.escort.size).toBe(0);
+    say(w, { type: 'escort', owner: 0, unit: a, target: b }); say(w, { type: 'stop', unit: a }); expect(w.escort.size).toBe(0);
+    say(w, { type: 'escort', owner: 0, unit: a, target: b }); say(w, { type: 'intent', owner: 0, units: [a], intent: MOVE, node: 2 }); expect(w.escort.size).toBe(0);
+    say(w, { type: 'escort', owner: 0, unit: a, target: b }); say(w, { type: 'escort', owner: 0, unit: a, target: -1 }); expect(w.escort.size).toBe(0);
+  });
+  it('ends when the charge is gone, and is saved', () => {
+    const [w, a, b] = two(); say(w, { type: 'escort', owner: 0, unit: a, target: b });
+    const w2 = fromSave(toSave(w, 'test') as never) as World; expect(w2.escort.get(a)).toBe(b);
+    w.str[b] = 0; run(w, 20); expect(w.escort.size).toBe(0);
+  });
+});
