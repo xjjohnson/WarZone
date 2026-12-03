@@ -465,6 +465,7 @@ $('card').addEventListener('click', (e) => {
     if (t.closest('[data-orderx]')) { orderDone(); return; }
     const ic = t.closest<HTMLElement>('[data-intent]');
     if (ic && snap) { orderIntent = Number(ic.dataset['intent']); if (sheetNode >= 0) sheetCard(sheetNode); else showCard(`<h3>${INTENT_NAMES[orderIntent]}</h3><span class="k">${INTENT_TIPS[orderIntent]} Now tap the place or junction on the map.</span>`, -1, '<button class="blow" data-orderx="1">Cancel</button>'); return; }
+    if (t.closest('[data-addmode]') && sheetNode >= 0) { addMode = !addMode; sheetCard(sheetNode); dirty = true; return; }
     const lv = t.closest<HTMLElement>('[data-leave]'); if (lv && sheetNode >= 0) { leaveShare = Number(lv.dataset['leave']); sheetCard(sheetNode); return; }
     const ow = t.closest<HTMLElement>('[data-owar]'); if (ow) { hubTab = 'nations'; hubNation = Number(ow.dataset['owar']); openHub(); return; }
     if (t.closest('[data-oconfirm]') && snap && sheetNode >= 0) {
@@ -1721,12 +1722,13 @@ function groupBits0(s: Snapshot, i: number): { lead?: string; rows: string; why:
 const pickedIds = (): number[] => [selUnit, ...selSet].filter((x) => x >= 0);
 /** Tap on a marker: replaces the selection, or with Add on, toggles that unit in or out of it. */
 function pickUnit(hit: number): void {
-  selContact = -1; orderIntent = 0; sheetNode = -1;
+  selContact = -1; const inOrder = addMode && sheetNode >= 0, keepNode = sheetNode; if (!inOrder) { orderIntent = 0; sheetNode = -1; }
   const s = snap as Snapshot, id = s.id[hit] as number;
   if (addMode && s.owner[hit] === 0 && selUnit >= 0 && s.id.indexOf(selUnit) >= 0) {
     if (id === selUnit) { const nx = [...selSet][0]; if (nx !== undefined) { selSet.delete(nx); selUnit = nx; } else { addMode = false; unitCard(hit); return; } }
     else if (selSet.has(id)) selSet.delete(id); else selSet.add(id);
-    selNode = -1; if (selSet.size) multiCard(); else { const i = s.id.indexOf(selUnit); if (i >= 0) unitCard(i); }
+    selNode = -1; if (inOrder) { sheetCard(keepNode); dirty = true; return; }
+    if (selSet.size) multiCard(); else { const i = s.id.indexOf(selUnit); if (i >= 0) unitCard(i); }
     dirty = true; return;
   }
   selSet.clear(); addMode = false; selUnit = id; selNode = -1; unitCard(hit); dirty = true;
@@ -1812,8 +1814,8 @@ function targetOf(node: number): Tgt & { owner: number } {
 /** The Order button: the intentions to choose from, then a tap on the map picks the target. */
 function orderPicker(): void {
   orderIntent = 0; sheetNode = -1;
-  const names = [1, 2, 3, 4, 5, 7, 8].map((n) => `<button class="blow" data-intent="${n}" title="${INTENT_TIPS[n]}">${INTENT_NAMES[n]}</button>`).join(' ');
-  showCard(`<h3>Order</h3><span class="k">Pick what you want them to do, then tap the place or junction on the map. Or just tap the place: the sheet then offers what fits it.</span><table>${[1, 2, 3, 4, 5, 7, 8].map((n) => row(INTENT_NAMES[n] as string, INTENT_TIPS[n] as string)).join('')}</table>`, -1, names + ' <button class="blow" data-orderx="1">Cancel</button>');
+  const names = [1, 2, 3, 4, 5, 7, 8].map((n) => `<button class="kchip" data-intent="${n}" title="${INTENT_TIPS[n]}">${INTENT_NAMES[n]}</button>`).join('');
+  showCard(`<h3>Order</h3><div class="k kwhy">Pick what they should do, then tap the place or junction on the map. Or skip this and tap a place: the sheet then offers what fits it.</div><div class="kchips">${names}</div>`, -1, `<div class="kpin"><button class="kghost" data-orderx="1">Cancel</button></div>`);
 }
 function sheetCard(node: number): void {
   const s = snap as Snapshot, ids = orderUnits(); if (!ids.length) { toast('Pick one of your ground units first.'); return; }
@@ -1827,14 +1829,16 @@ function sheetCard(node: number): void {
     const f = topFormOf(s, id); if (f && f.left > 0) wait = Math.max(wait, f.left);
   }
   const who = t.kind === 'own' ? 'yours' : t.kind === 'enemy' ? `held by ${hubNationName(s, t.owner, stateNames())}${t.war ? ' (at war)' : ' (not at war)'}` : t.kind === 'neutral' ? 'nobody holds it' : '';
-  const trip = noRoute === ids.length ? row('Route', 'No open road: they would wait where they are.') : row('Distance', `${km.toFixed(0)} km`) + row('Arrives', `in ${hmin(slow + wait * TICK_SECONDS)} at 1:1`) + (wait ? row('Regrouping', `leaves in ${hm((wait * TICK_SECONDS) / 3600)}`) : '') + (noRoute ? row('No road', `${noRoute} of ${ids.length} would wait`) : '');
-  const chips = opts.map((o) => `<button class="blow${o.intent === orderIntent ? ' on' : ''}" data-intent="${o.intent}"${o.ok ? '' : ' title="' + o.why + '"'}>${INTENT_NAMES[o.intent]}${o.ok ? '' : ' ✗'}</button>`).join(' ');
+  const chips = opts.map((o) => `<button class="kchip${o.intent === orderIntent ? ' on' : ''}" data-intent="${o.intent}"${o.ok ? '' : ' style="opacity:.5"'}>${INTENT_NAMES[o.intent]}${o.ok ? '' : ' ✗'}</button>`).join('');
   const why = sel ? (sel.ok ? INTENT_TIPS[sel.intent] : sel.why) : `${INTENT_NAMES[orderIntent]} does not fit there.`;
-  const war = t.kind === 'enemy' && !t.war ? ` <button class="blow" data-owar="${t.owner}">Declare war…</button>` : '';
-  const leave = orderIntent === OCCUPY ? `<br>Leave behind once taken: ${LEAVE_NAMES.map((n, k) => `<button class="blow${k === leaveShare ? ' on' : ''}" data-leave="${k}">${n}</button>`).join(' ')}<br>` : '';
-  const leaveRow = orderIntent === OCCUPY ? row('Stay as garrison', `${LEAVE_NAMES[leaveShare]}. "Required only" keeps enough strength for the place's Required presence; the rest stand down where they are.`) : '';
-  showCard(`<h3>${placeName(node) || 'That junction'}${who ? ` · ${who}` : ''}</h3><table>${row('Order', INTENT_NAMES[orderIntent] as string)}${row('Units', `${ids.length}`)}${trip}${leaveRow}</table><span class="k">${why}</span>`, -1,
-    `${chips}${leave}${war} <button class="msel" data-oconfirm="1"${sel?.ok ? '' : ' disabled'}>${sel?.ok ? `Confirm ${INTENT_NAMES[orderIntent]}` : 'Cannot do that here'}</button> <button class="blow" data-orderx="1">Cancel</button>`);
+  const tiles = noRoute === ids.length ? `<div class="knote w"><div><b>No open road</b>They would wait where they are.</div></div>`
+    : `<div class="ktiles"><div><span>Distance</span><b>${km.toFixed(0)} km</b></div><div><span>Arrives</span><b>${hmin(slow + wait * TICK_SECONDS)}</b><small>at 1:1</small></div><div><span>${wait ? 'Leaves in' : 'Leaves'}</span><b>${wait ? hm((wait * TICK_SECONDS) / 3600) : 'now'}</b>${wait ? '<small>regrouping</small>' : ''}</div></div>${noRoute ? `<div class="knote w"><div>${noRoute} of ${ids.length} found no road and would wait.</div></div>` : ''}`;
+  const leaveAns = [`All ${ids.length} stay as the garrison.`, `About ${Math.ceil(ids.length / 2)} stay, the rest move on.`, `Only enough to meet the Required presence stay; the rest move on.`, 'All move on. The place may rise up until you garrison it.'][leaveShare] as string;
+  const leave = orderIntent === OCCUPY ? `<h5>Leave behind once it is taken</h5><div class="kseg">${LEAVE_NAMES.map((n, k) => `<button class="${k === leaveShare ? 'on' : ''}" data-leave="${k}">${n === 'Required only' ? 'Required' : n}</button>`).join('')}</div><div class="kprev plain"><span>${leaveAns} Unsettled places pay half tax until they are Secured.</span></div>` : '';
+  const war = t.kind === 'enemy' && !t.war ? `<div class="knote w"><div><b>You are not at war with them</b>Attack and Occupy need a war.</div><button class="blow" data-owar="${t.owner}">Declare war…</button></div>` : '';
+  const going = `<div class="krow"><div class="t"><b>${ids.length} unit${ids.length === 1 ? ' goes' : 's go'}</b><span>${addMode ? 'Tap your banners on the map to add or remove them' : 'Tap Add, then tap more of your banners'}</span></div><button data-addmode="1">${addMode ? 'Done' : 'Add'}</button></div>`;
+  showCard(`<h3>${placeName(node) || 'That junction'}${who ? ` <span class="k">${who}</span>` : ''}</h3><div class="klab">What should they do</div><div class="kchips">${chips}</div><div class="k kwhy">${why}</div>${war}${tiles}${leave}${going}`, -1,
+    `<div class="kpin"><button class="kghost" data-orderx="1">Cancel</button><button class="kprim" data-oconfirm="1"${sel?.ok ? '' : ' disabled'}>${sel?.ok ? `${INTENT_NAMES[orderIntent]}${orderIntent === MOVE ? ' to' : ''} ${placeName(node) || 'there'}` : 'Cannot do that here'}</button></div>`);
 }
 function orderDone(): void { orderIntent = 0; sheetNode = -1; const s = snap as Snapshot, i = s.id.indexOf(selUnit); if (selSet.size) multiCard(); else if (i >= 0) unitCard(i); else $('card').hidden = true; dirty = true; }
 /** Toast what the sim says about orders it did not carry out. */
@@ -1899,6 +1903,18 @@ function multiAct(a: string): void {
   else if (a === 'clear') { selSet.clear(); selUnit = -1; addMode = false; xcMode = false; $('card').hidden = true; dirty = true; return; }
   multiCard(); dirty = true;
 }
+/** What the unit is doing and what waits behind it, as numbered steps (the Orders block of the unit card). */
+function ordersBlock(s: Snapshot, i: number): string {
+  if (s.owner[i] !== 0) return '';
+  const id = s.id[i] as number, f = topFormOf(s, id), steps: string[] = [];
+  const step = (n: number, title: string, sub: string): string => `<div class="kstep"><span class="n${n === 1 ? ' now' : ''}">${n}</span><div class="t"><b>${title}</b><span>${sub}</span></div></div>`;
+  const dest = s.dest[i] as number, moving = s.state[i] === 1 && dest >= 0;
+  if (f && f.left > 0) steps.push(step(steps.length + 1, 'Regroup', `Leaves in ${hm((f.left * TICK_SECONDS) / 3600)}${f.pend ? `; ${f.pend} order${f.pend === 1 ? '' : 's'} start then` : ''}`));
+  else if (moving) steps.push(step(steps.length + 1, `Moving to ${placeName(dest) || 'a junction'}`, 'Tap Stop to halt it'));
+  if (f && f.left > 0 && f.pend) steps.push(step(steps.length + 1, `${f.pend} queued order${f.pend === 1 ? '' : 's'}`, 'Cancelled by Stop'));
+  const sn = standNow([id]);
+  return `<div class="klab">Orders</div>${steps.join('') || `<div class="kstep"><span class="n">\u2013</span><div class="t"><b>Waiting for orders</b><span>Tap Order, then a place on the map</span></div></div>`}<div class="kstep"><span class="n">\u21bb</span><div class="t"><b>Standing: ${sn}</b><span>Runs while you are away</span></div></div>`;
+}
 /** The selected unit's card: kept up to date while it is open, so losses and morale show as they happen. */
 function unitCard(i: number): void {
   if (!snap) return;
@@ -1915,7 +1931,7 @@ function unitCard(i: number): void {
   const lead = snap.owner[i] === 0 && gb.lead ? `<span class="k"><b>${gb.lead}</b></span>` : '';
   const eng = snap.eng[i] === 1, hpl = `<div class="hpl"><span class="hp"><i style="width:${Math.max(0, Math.min(100, str))}%;background:${hpColor(str)}"></i></span> <b>${Math.round(str)} %</b> ${hpWord(str)}${eng ? ' <span class="eng">In battle</span>' : ''}</div>`;
   const more = tb.acts + gb.acts + fallBtn(snap, i) + readyBtn(snap, i) + emitBtn(snap, i) + equipBtn(snap, i);
-  showCard(`<h3>${(() => { const fg = foldedGroup(snap, i); return fg ? formName(fg) : unitLabel(snap, i); })()}</h3>${hpl}<table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span><details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : (snap.eng[i] === 1 ? `<button class="msel wd" data-withdraw="1">Withdraw</button> ` : '') + `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + addBtn(snap, i) + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
+  showCard(`<h3>${(() => { const fg = foldedGroup(snap, i); return fg ? formName(fg) : unitLabel(snap, i); })()}</h3>${hpl}<table>${gb.rows}${row('Strength', `${Math.round(str)} %`)}${row('Morale', `${Math.round(mor)} %`)}${supplyWarn(snap, i)}${snap.owner[i] === 0 ? row('Division', snap.divs.find((d) => d.id === snap!.unitDiv[i])?.name ?? '-') : ''}${isAir(k) ? row('Altitude', `${Math.round(snap.alt[i] as number)} m`) : ''}${tb.rows}</table>${lead}<span class="k">${tb.status}${status}</span>${ordersBlock(snap, i)}<details class="more" data-more="1"${moreOpen ? ' open' : ''}><summary>Supplies, posture and terrain</summary><table>${stockRows(snap, i)}${readyRows(snap, i)}${commsRow(snap, i)}${damageRow(snap, i)}${equipRows(snap, i)}${envRow}</table></details><details class="det" data-det="1"${detOpen ? ' open' : ''}><summary>Details</summary><span class="k">${gb.why}${stockWhy(snap, i)}${damageWhy(snap, i)}${commsWhy(snap, i)}Tap a place or junction to send it there by road. Close this card to place more units.</span></details>`, snap.id[i] as number, (snap.carrier[i] as number) >= 0 ? '' : (snap.eng[i] === 1 ? `<button class="msel wd" data-withdraw="1">Withdraw</button> ` : '') + `<button class="msel" data-order="1">Order</button> <button class="blow" data-stop1="1">Stop</button> ` + addBtn(snap, i) + standBtn(snap, i) + xcBtn + (more ? `<details class="moreacts"${actsOpen ? ' open' : ''}><summary>More</summary>${more}</details>` : ''));
 }
 /** Attack with the units picked before the contact was tapped: they drive to where it was seen, follow it, and fight when they meet it. */
 function attackContact(cid: number): void {
