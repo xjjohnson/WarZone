@@ -354,6 +354,10 @@
 #card .info .sbar { display: grid; grid-template-columns: 5.2em 1fr 5em; align-items: center; gap: 8px; margin: 3px 0; font-size: .85rem; }
 #card .info .sbar .tr { height: 8px; border-radius: 4px; background: #fff2; overflow: hidden; } #card .info .sbar .tr i { display: block; height: 100%; background: var(--accent); }
 #card .info .sbar b { text-align: right; font-weight: 600; }
+#card .info.pinfo .sbar { grid-template-columns: 7.5em 1fr 4.5em; }
+#card .pown { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); margin: 0 0 2px; } #card .pown i { width: 9px; height: 9px; border-radius: 50%; background: #8a929c; flex: none; }
+#card .pown.you i { background: #4aa3ff; } #card .pown.enemy i { background: #e0645c; }
+#card .pbtns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } #card .pbtns .blow { margin: 0; } #card .pbtns .tpair { display: inline-flex; gap: 2px; }
 #card .isec { margin: 8px 0 0; } #card .isec .ch { display: block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
 #card .info .chip { display: inline-block; margin: 0 4px 4px 0; padding: 3px 9px; border-radius: 12px; font-size: .8rem; border: 1px solid var(--line); }
 #card .info .chip.up { border-color: #5fd0a0; color: #5fd0a0; } #card .info .chip.dn { border-color: #ff8a78; color: #ff8a78; }

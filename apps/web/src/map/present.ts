@@ -161,6 +161,25 @@ export function drawFigures(c: CanvasRenderingContext2D, x: number, y: number, k
   return n;
 }
 
+/** What the restyled place card shows (2026-12-03, to match the unit card): a header with an integrity bar and who holds it, a one-line role, then Info and Status tabs. */
+export interface PlaceCardParts {
+  name: string; enter: string; integrity: number; /** Troops are taking it now. */ taking: boolean;
+  holder: 'you' | 'enemy' | 'none'; holderText: string; role: string; tab: 'info' | 'status';
+  /** Info: stat bars [label, value 0..100, text], fact rows (table HTML) and the plain notes. */ bars: [string, number, string][]; infoRows: string; infoNote: string;
+  /** Status: rows (table HTML), button groups [heading, buttons HTML] shown inside the pane, and a note. */ statusRows: string; groups: [string, string][]; statusNote: string;
+}
+/** A short word for a place's integrity. */
+export const placeWord = (v: number): string => (v >= 95 ? 'Whole' : v > 60 ? 'Damaged' : v > 25 ? 'Badly damaged' : 'In ruins');
+export function placeCardHtml(p: PlaceCardParts): string {
+  const v = Math.max(0, Math.min(100, p.integrity));
+  const hpl = `<div class="hpl"><span class="hp"><i style="width:${Math.round(v)}%;background:${hpColor(v)}"></i></span> <b>${Math.round(v)} %</b> ${placeWord(v)}${p.taking ? ' <span class="eng">Being taken</span>' : ''}</div>`;
+  const who = `<div class="pown ${p.holder}"><i></i>${p.holderText}</div>`;
+  const tabs = `<div class="ctabs"><button class="${p.tab === 'info' ? 'on' : ''}" data-ptab="info">Info</button><button class="${p.tab === 'status' ? 'on' : ''}" data-ptab="status">Status</button></div>`;
+  const bar = ([l, x, t]: [string, number, string]): string => `<div class="sbar"><span>${l}</span><span class="tr"><i style="width:${Math.max(4, Math.min(100, x))}%"></i></span><b>${t}</b></div>`;
+  const info = `<div class="info pinfo">${p.bars.map(bar).join('')}</div>${p.infoRows ? `<table>${p.infoRows}</table>` : ''}${p.infoNote ? `<span class="k">${p.infoNote}</span>` : ''}`;
+  const status = `${p.statusRows ? `<table>${p.statusRows}</table>` : ''}${p.groups.filter((g) => g[1]).map(([h, b]) => `<div class="isec"><b class="ch">${h}</b><div class="pbtns">${b}</div></div>`).join('')}${p.statusNote ? `<span class="k">${p.statusNote}</span>` : ''}`;
+  return `<h3>${p.name}</h3>${hpl}${who}<div class="role">${p.role}</div>${p.enter ? `<div class="pri">${p.enter}</div>` : ''}${tabs}${p.tab === 'info' ? info : status}`;
+}
 /** A place card's body: the way into the compound sits right under the name, so a long card never pushes it off the screen. */
 export function placeCardBody(name: string, enter: string, table: string, notes: string): string {
   return `<h3>${name}</h3>${enter ? `<div class="pri">${enter}</div>` : ''}<table>${table}</table><span class="k">${notes}</span>`;
