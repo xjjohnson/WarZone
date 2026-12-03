@@ -32,3 +32,22 @@
 #report table { width: 100%; border-collapse: collapse; }
 #report td { padding: 3px 2px; border-top: 1px solid var(--line); vertical-align: top; }
 #report .own { color: #2a6fb0; } #report .foe { color: #c0392b; }
+
+/* round two: the battle view uses the map's dark glass and brass; bottom bar is a dock, selection and report are sheets */
+.bfbody { --hud: rgba(16, 27, 24, .92); --hudfg: #e8ede9; --glass: rgba(16, 27, 24, .92); --edge: rgba(255, 255, 255, .16); --brass: #d9b04a; }
+#obj b { color: var(--brass); }
+#obj, #clk, #band, #hint { border: 1px solid var(--edge); backdrop-filter: blur(6px); }
+#spd button, #cmd button, #cmd a { background: var(--glass); color: #e8ede9; border: 1px solid var(--edge); border-radius: 12px; min-height: 44px; }
+#spd button.on { background: rgba(217, 176, 74, .18); color: var(--brass); border-color: var(--brass); }
+#speedmenu { background: var(--glass); border-color: var(--edge); }
+#cmd { left: 0; right: 0; bottom: 0; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); background: var(--glass); border-top: 1px solid var(--edge); backdrop-filter: blur(8px); gap: 6px; }
+#cmd button, #cmd a { min-height: 48px; border-color: transparent; background: transparent; }
+#cmd #all { background: var(--brass); color: #1a1405; border-color: var(--brass); }
+#hint { bottom: calc(76px + env(safe-area-inset-bottom)); }
+#sel, #report { background: var(--glass); color: #e8ede9; border: 1px solid var(--edge); border-radius: 20px 20px 12px 12px; backdrop-filter: blur(8px); }
+#sel { left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; }
+#sel .k, #report .x { color: #98a79f; }
+#sel .bar { background: rgba(255, 255, 255, .14); }
+#report td { border-top-color: var(--edge); }
+#report .own { color: #7fb8ff; } #report .foe { color: #ff7d70; }
+#report button:not(.x) { background: transparent; color: var(--brass); border: 1px solid var(--brass); border-radius: 12px; min-height: 44px; padding: 0 14px; font: inherit; }
