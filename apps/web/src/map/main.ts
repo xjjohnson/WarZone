@@ -537,6 +537,8 @@ $('card').addEventListener('click', (e) => {
   if (en) { void openCity(Number(en.dataset['enter'])); return; }
   const sb = (e.target as HTMLElement).closest<HTMLElement>('[data-struct]');
   if (sb) { const [n, k] = (sb.dataset['struct'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'build', owner: 0, node: n as number, structure: k as number } }); setTimeout(() => placeCard(n as number), 400); return; }
+  { const ui = (e.target as HTMLElement).closest<HTMLElement>('[data-uinfo]'); if (ui) { const [n, k] = (ui.dataset['uinfo'] as string).split(':').map(Number) as [number, number]; showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><div class="role">${unitInfo(k)?.role ?? ''}</div>${infoHtml(k)}`, -1, `<button class="blow" data-uback="${n}">Back</button>`); applyStop('half'); return; } }
+  { const ub = (e.target as HTMLElement).closest<HTMLElement>('[data-uback]'); if (ub) { placeCard(Number(ub.dataset['uback'])); return; } }
   const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-train]');
   if (tr) { const [n, k] = (tr.dataset['train'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'train', owner: 0, node: n as number, kind: k as number } }); setTimeout(() => placeCard(n as number), 400); return; }
   const cx = (e.target as HTMLElement).closest<HTMLElement>('[data-untrain]');
@@ -1263,7 +1265,7 @@ function industryHtml(n: number, tier: number): { rows: string; acts: string; no
     const [st, need] = NEEDS[kind] as [number, number];
     if ((levels[st] ?? 0) < need || !kindUnlocked(s.research.done, kind)) continue;
     const full = (ind?.queues.find((q) => q[0] === st)?.[1].length ?? 0) >= QUEUE_MAX;
-    acts += `<button class="blow" data-train="${n}:${kind}"${full || s.funds < unitCost(kind) ? ' disabled' : ''}>Train ${KINDS[kind]?.name}: $${unitCost(kind)}M</button> `;
+    acts += `<button class="blow" data-train="${n}:${kind}"${full || s.funds < unitCost(kind) ? ' disabled' : ''}>Train ${KINDS[kind]?.name}: $${unitCost(kind)}M</button> <button class="blow i" data-uinfo="${n}:${kind}" aria-label="About ${KINDS[kind]?.name}" title="What is it for?">i</button> `;
   }
   for (const [st, jobs] of ind?.queues ?? []) jobs.forEach(([kind, hrs], i) => { rows += row(`${(STRUCTURES[st] as { name: string }).name} queue`, `${KINDS[kind]?.name}, ${hrs.toFixed(1)} h`) ; acts += `<button class="blow" data-untrain="${n}:${st}:${i}">Cancel ${KINDS[kind]?.name} (half back)</button> `; });
   note = `Structures are built one at a time and units wait in a queue for each producing structure. Money is paid now. Work pauses while troops are taking the place or while your bills are unpaid. Level ${cap} is the most a ${TIER_NAMES[tier]?.toLowerCase()} takes.`;
