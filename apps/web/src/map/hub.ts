@@ -16,8 +16,8 @@ export const HUB_SCREENS: { id: HubScreen; name: string; tabs: HubTab[] }[] = [
 export const hubScreenOf = (t: HubTab): HubScreen => (HUB_SCREENS.find((s) => s.tabs.includes(t)) as typeof HUB_SCREENS[number]).id;
 export const hubTabName = (t: HubTab): string => (HUB_TABS.find((x) => x[0] === t) as [HubTab, string])[1];
 /** What the Spies and Forces tabs have open: the plant-agent steps and the roster pick. */
-export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number; /** Organise: groups ticked to link into a bigger one. */ linkPick: number[]; /** Extra picked units (Pick several), the last division move for Undo. */ orgMore: number[]; orgMulti: boolean; orgUndo: { unit: number; prev: number; tick: number } | null; /** Market: the trade sheet (resource, amount, selling) or null. */ trade: { res: number; qty: number; sell: boolean } | null }
-export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1, orgMore: [], orgMulti: false, orgUndo: null, linkPick: [], trade: null });
+export interface HubUi { spyTarget: number; spyNode: number; spyMode: number; forcesSub: 'roster' | 'armies'; rosterCat: number; rosterKind: number; /** Organise: the unit picked to move. */ orgPick: number; /** Organise: groups ticked to link into a bigger one. */ linkPick: number[]; /** Extra picked units (Pick several), the last division move for Undo. */ orgMore: number[]; orgMulti: boolean; orgUndo: { unit: number; prev: number; tick: number } | null; /** Market: the trade sheet (resource, amount, selling) or null. */ trade: { res: number; qty: number; sell: boolean } | null; /** Nations: the deal sheet (nation, chosen deal code such as p:3, a:25, u:4, b) or null. */ deal: { nation: number; pick: string } | null }
+export const hubUi0 = (): HubUi => ({ spyTarget: -1, spyNode: -1, spyMode: 1, forcesSub: 'roster', rosterCat: 0, rosterKind: -1, orgPick: -1, orgMore: [], orgMulti: false, orgUndo: null, linkPick: [], trade: null, deal: null });
 export interface HubCtx { /** Names for the Organise tab. */ unitName?: (i: number) => string; formName?: (f: Snapshot['forms'][number]) => string; s: Snapshot; states: string[]; placeName: (n: number) => string; tier: (n: number) => number; /** Ticks per game hour. */ hour: number; /** Depot chosen for trading (index into the snapshot's depots). */ depot?: number; ui?: HubUi }
 
 export const STEP_TXT = ['Calm', 'Tension', 'Mobilizing', 'Ultimatum', 'Border incident', 'At war'];
@@ -84,9 +84,29 @@ export function nationsTab(c: HubCtx): string {
   return hdr + `<div class="list">${cards}</div>` + why('How to read these', 'Intent is how close a nation is to attacking you, 0 to 100. It climbs a ladder (tension, mobilizing, ultimatum, border incident, war) with at least 12 game hours of warning. It weighs what it can see of your forces near its border, your allies, its own personality and what it would gain. Show enough strength and it backs down; that is deterrence. With no contacts or spies you know only the public steps.');
 }
 
+/** The deal sheet: step one lists what you can offer, step two shows what it means for the pick, Cancel and Send pinned. */
+function dealSheet(c: HubCtx, n: number, name: string, pick: string, at: boolean, have: number | undefined, inf: number | undefined, op: number | undefined): string {
+  const s = c.s, held = have ?? 0, opts: { code: string; title: string; why: string; cost?: number }[] = [];
+  if (at) opts.push({ code: 'p:4', title: 'Ask for a ceasefire', why: 'Stops the shooting for now. It accepts when it is losing or tired of the war.' });
+  else {
+    for (const k of [1, 2, 3]) if (k > held) opts.push({ code: 'p:' + k, title: 'Propose ' + (TREATY_NAMES[k] as string).toLowerCase(), why: ['', 'Neither side attacks the other. Cheap, and it lifts opinion a little.', 'Trade between you. Warms ties and helps the market.', 'You fight each other’s wars. It needs an older pact first and it asks a lot of trust.'][k] as string });
+    for (const m of [10, 25, 50]) if (inf !== undefined) opts.push({ code: 'a:' + m, title: `Send aid $${m}M`, why: 'Raises its opinion and your influence. Aid never buys military power.', cost: m });
+    const join = inf !== undefined && inf >= UNION_AT && held === 3 ? s.holders.filter((x) => x[1] === n).map((x) => x[0] as number) : [];
+    if (join.length > 1) for (const st of join) opts.push({ code: 'u:' + st, title: `Unite ${c.states[st] ?? st}`, why: 'The state joins you peacefully. Only possible at high influence with an alliance.' });
+    if (held) opts.push({ code: 'b', title: 'Break the treaty', why: 'Ends it at once. It remembers the broken promise and trusts you less, and others may notice.' });
+  }
+  const sel = opts.find((o) => o.code === pick), poor = !!sel?.cost && sel.cost > s.funds;
+  let h = `<button class="back" data-h="dealclose">‹ ${esc(name)}</button><h3>Make a deal with ${esc(name)}</h3><div class="klab">1 · What do you offer?</div>`;
+  h += opts.length ? `<div class="list">${opts.map((o) => `<button class="crow${o.code === pick ? ' on' : ''}" data-h="dealpick:${o.code}" aria-pressed="${o.code === pick}"><b>${esc(o.title)}</b><span class="muted">${esc(o.why)}</span></button>`).join('')}</div>` : empty('Nothing to offer right now.');
+  h += `<div class="klab">2 · What it means</div>` + (sel ? `<div class="ktiles"><div><span>It thinks of you</span><b>${op ?? '?'}</b><small>below 0 cool, 40 warm</small></div><div><span>Treaty now</span><b>${held ? esc(TREATY_NAMES[held] as string) : 'None'}</b></div><div><span>Cost</span><b>${sel.cost ? money(sel.cost) : 'Free'}</b><small>treasury ${money(s.funds)}</small></div></div>` + (sel.code === 'b' ? `<div class="knote w"><span><b>Breaking a treaty costs trust.</b> It may turn hostile. In a Peaceful game it counts as provocation.</span></div>` : '') + (poor ? `<div class="knote w"><span>Not enough money for this.</span></div>` : '') : `<p class="muted">Pick an offer above.</p>`);
+  const code = sel?.code.split(':') ?? [];
+  const deal = !sel ? '' : sel.code === 'b' ? `b:${n}` : `${code[0]}:${n}:${code[1]}`;
+  return h + `<div class="kpin"><button class="kghost" data-h="dealclose">Cancel</button><button class="kprim" ${deal ? `data-deal="${deal}"` : ''} ${!deal || poor ? 'disabled' : ''}>${sel?.code === 'b' ? 'Break it' : 'Send'}</button></div>`;
+}
 export function nationView(c: HubCtx, n: number): string {
   const s = c.s, it = s.intent.find((x) => x.nation === n), tr = s.treaties.find((t) => t[0] === n), op = s.opinions.find((o) => o[0] === n), inf = s.influence.find((x) => x[0] === n);
   const at = s.wars.includes(n), step = at ? 5 : it?.step ?? 0, name = nationName(s, n, c.states);
+  if (c.ui?.deal && c.ui.deal.nation === n) return dealSheet(c, n, name, c.ui.deal.pick, at, tr?.[1] as number | undefined, inf?.[1] as number | undefined, op?.[1] as number | undefined);
   let h = `<button class="back" data-h="back">‹ Nations</button><h3>${esc(name)}</h3>`;
   if (it) {
     h += meter(it.meter, 100, `Intent ${it.meter} of 100, ${STEP_TXT[step]}`, step) + `<p class="big"><b>${STEP_TXT[step]}</b> · intent ${it.meter} / 100</p>` + ladder(step);
@@ -107,21 +127,12 @@ export function nationView(c: HubCtx, n: number): string {
   for (const p of s.proposals.filter((x) => x[0] === n)) h += `<div class="alert"><b>Offer: ${TREATY_NAMES[p[1] as number]}</b>, ${hrs(p[2] as number, c.hour)} left<div class="row"><button class="btn" data-deal="r:${n}:${p[1]}:1">Accept</button><button class="btn ghost" data-deal="r:${n}:${p[1]}:0">Decline</button></div></div>`;
   const ans = [...s.answers].reverse().find((a) => a[1] === n);
   if (ans) h += `<p class="muted">Last answer: ${TREATY_NAMES[ans[2] as number] ?? ''} ${ans[3] ? 'accepted' : 'refused'} (${REASONS[ans[4] as number]}).</p>`;
-  const btn = (k: number, label: string): string => `<button class="btn" data-deal="p:${n}:${k}">${label}</button>`;
-  let acts = '';
-  if (at) acts = btn(4, 'Ask for a ceasefire');
-  else { const have = (tr?.[1] as number) ?? 0; for (const k of [1, 2, 3]) if (k > have) acts += btn(k, 'Propose ' + (TREATY_NAMES[k] as string).toLowerCase()); if (have) acts += `<button class="btn ghost" data-deal="b:${n}">Break treaty</button>`; }
-  h += `<div class="row">${acts}</div>`;
+  h += `<div class="row"><button class="btn" data-h="dealopen:${n}">Make a deal…</button></div>`;
   // influence
   if (inf) {
     const terms = []; for (let i = 2; i + 1 < inf.length; i += 2) terms.push(`${INFLUENCE_NAMES[inf[i] as number]} +${inf[i + 1]}`);
     h += `<h4>Your influence</h4>` + meter(inf[1] as number, 100, `Your influence ${inf[1]} of 100`, 1) + `<p class="big"><b>${inf[1]}</b> / 100${terms.length ? ' · ' + terms.join(', ') : ''}</p>`;
     h += why('Influence', `Aid, treaties, a shared enemy and long friendship raise it. At ${UNION_AT} with an alliance, a state of theirs may join you peacefully. Aid never buys military power.`);
-    if (!at) {
-      h += `<div class="row">${[10, 25, 50].map((m) => `<button class="btn" data-deal="a:${n}:${m}">Aid $${m}M</button>`).join('')}</div>`;
-      const join = (inf[1] as number) >= UNION_AT && (tr?.[1] as number) === 3 ? s.holders.filter((x) => x[1] === n).map((x) => x[0] as number) : [];
-      if (join.length > 1) h += `<div class="row">${join.map((st) => `<button class="btn" data-deal="u:${n}:${st}">Unite ${esc(c.states[st] ?? String(st))}</button>`).join('')}</div>`;
-    }
   }
   return h;
 }

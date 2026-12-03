@@ -2383,7 +2383,7 @@ $('hub').addEventListener('click', (e) => {
   const t = e.target as HTMLElement, send = (command: Command): void => post({ kind: 'command', command }), again = (): void => { setTimeout(() => renderHub(true), 450); };
   const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; lastTab[hubScreenOf(hubTab)] = hubTab; hubNation = -1; hubPlace = -1; hubUi.spyTarget = -1; hubUi.spyNode = -1; hubUi.rosterKind = -1; hubUi.trade = null; renderHub(true); return; }
   const dl = t.closest<HTMLElement>('[data-deal]');
-  if (dl) { const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
+  if (dl) { hubUi.deal = null; const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
   const ul = t.closest<HTMLElement>('[data-ult]'); if (ul) { const [from, pay] = (ul.dataset['ult'] as string).split(':').map(Number) as [number, number]; send({ type: 'answer', owner: 0, from, pay: !!pay }); again(); return; }
   const po = t.closest<HTMLElement>('[data-posture]'); if (po) { send({ type: 'alert', owner: 0, level: Number((po.dataset['posture'] as string).split(':')[1]) }); again(); return; }
   const h = t.closest<HTMLElement>('[data-h]'); if (!h) return;
@@ -2409,8 +2409,11 @@ $('hub').addEventListener('click', (e) => {
   else if (kind === 'orgpick') { const id = Number(a); if (hubUi.orgPick >= 0 && id >= 0 && id !== hubUi.orgPick) hubUi.orgMore = hubUi.orgMore.includes(id) ? hubUi.orgMore.filter((u) => u !== id) : [...hubUi.orgMore, id]; else if (id >= 0 && id === hubUi.orgPick) { const nx = hubUi.orgMore[0]; hubUi.orgPick = nx ?? -1; hubUi.orgMore = hubUi.orgMore.slice(1); } else { hubUi.orgPick = id; if (id < 0) { hubUi.orgMore = []; hubUi.orgMulti = false; } } renderHub(true); }
   else if (kind === 'orgout') { if (hubUi.orgPick >= 0) { send({ type: 'assign', owner: 0, unit: hubUi.orgPick, to: -1 }); hubUi.orgPick = -1; again(); } }
   else if (kind === 'orgto') { if (hubUi.orgPick >= 0) { joinCompany(hubUi.orgPick, Number(a), true); hubUi.orgPick = -1; again(); } }
-  else if (kind === 'nation') { hubNation = Number(a); renderHub(true); }
-  else if (kind === 'back') { hubNation = -1; hubPlace = -1; renderHub(true); }
+  else if (kind === 'nation') { hubNation = Number(a); hubUi.deal = null; renderHub(true); }
+  else if (kind === 'dealopen') { hubUi.deal = { nation: Number(a), pick: '' }; renderHub(true); }
+  else if (kind === 'dealclose') { hubUi.deal = null; renderHub(true); }
+  else if (kind === 'dealpick' && hubUi.deal) { hubUi.deal.pick = b === undefined ? (a as string) : a + ':' + b; renderHub(true); }
+  else if (kind === 'back') { hubUi.deal = null; hubNation = -1; hubPlace = -1; renderHub(true); }
   else if (kind === 'tax') { const r = TAX_RATES[Number(a)]; if (r !== undefined) { send({ type: 'taxRate', owner: 0, rate: r }); again(); } }
   else if (kind === 'research') { send({ type: 'research', owner: 0, tech: Number(a) }); again(); }
   else if (kind === 'skip') { send({ type: 'skipMission', owner: 0, index: Number(a) }); again(); }
