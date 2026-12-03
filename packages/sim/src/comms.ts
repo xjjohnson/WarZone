@@ -5,6 +5,7 @@ import { KINDS, SAM, GROUND_RADAR, AWACS, DESTROYER, FIGHTER, MOBILE_RADAR, SURV
 import type { World } from './world.js';
 import type { Contact } from './sense.js';
 import { fxOf } from './research.js';
+import { spreadOf } from './spread.js';
 import { workSenses } from './fieldworks.js';
 import { READY_SIGNATURE } from './economy.js';
 import { isOut, SENSORS, COMMS, BLIND_M } from './systems.js';
@@ -47,7 +48,7 @@ const live = (w: World, i: number): boolean => (w.str[i] as number) > 0 && (w.ca
 /** Sight radius after posture: a radar off on Silent sees only with eyes, on Active it reaches farther. */
 export function sightOf(w: World, i: number): number {
   const k = w.kind[i] as number, s0 = (KINDS[k]?.sight ?? 0) * sightMul(w, i) * fxOf(w, w.owner[i] as number, 'sight') * (RADAR.has(k) ? fxOf(w, w.owner[i] as number, 'radar') : 1), s = isOut(w, i, SENSORS) ? Math.min(s0, BLIND_M) : s0;
-  if (!RADAR.has(k)) return s;
+  if (!RADAR.has(k)) return s * spreadOf(w, i).sight; // a bigger group spreads out and sees more (spread.ts)
   if (k === MOBILE_RADAR && deployLeft(w, i) > 0) return Math.min(s, EYE_M);
   const sc = k === AWACS || k === SURVEILLANCE ? Math.min(s, AIRBORNE_CAP_M) : s, sj = radarJammed(w, i) ? sc * JAM_RADAR_SHARE : sc;
   const e = w.emit[i] as number;

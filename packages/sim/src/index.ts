@@ -97,3 +97,4 @@ export { AIR_ECH, SEA_ECH, LAND_D, AIR_D, SEA_D, echNames, echName, domOf } from
 export { BLOCKADE_TAX } from './economy.js';
 export { shipHits, SHIP_SEEN_TICKS } from './combat.js';
 export { postFeed, feedTick, FEED_MAX, F_BUILT, F_TRAINED, F_RESEARCHED, F_MISSION, F_GAINED, F_LOST, F_BATTLE, type FeedItem } from './feed.js';
+export { GROUP_SPREAD, SPOTTERS, spreadOf, type Spread } from './spread.js';

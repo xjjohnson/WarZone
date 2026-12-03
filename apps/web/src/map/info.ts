@@ -1,5 +1,5 @@
 /** Unit info for the card: role, stat bars from the real tables, strengths, weaknesses, counters and a how-to-use tip (design: unit card Info section). Pure, so it is tested. */
-import { KINDS, ATK, DEF, unitCost, upkeepKind, attackReach } from '@frontline/sim';
+import { KINDS, ATK, DEF, unitCost, upkeepKind, attackReach, GROUP_SPREAD } from '@frontline/sim';
 
 export interface Bar { name: string; value: number; of: number; text: string }
 export interface UnitInfo { role: string; bars: Bar[]; strong: string[]; weak: string[]; abilities: string[]; counters: string[]; tip: string; cost: string }
@@ -73,7 +73,13 @@ export function infoHtml(kind: number): string {
 }
 
 /** The combined Info of a group: what it is made of, summed firepower and toughness, the weakest link, and the union of weaknesses and counters. */
-export function groupInfoHtml(kinds: number[]): string {
+/** The group-spread line (spread.ts): how many stand close, the sight and reach it adds, and the spotter buff. */
+export function spreadLine(n: number, sensor: boolean): string {
+  const G = GROUP_SPREAD, sight = Math.min(G.sightMax, 1 + G.sightPerUnit * (n - 1)) * (sensor ? G.sensorSight : 1), reach = Math.min(G.reachMax, 1 + G.reachPerUnit * (n - 1)) * (sensor ? G.sensorReach : 1);
+  if (n < 2 && !sensor) return 'Spread: alone, no bonus. Each unit close by (within 4 km) adds sight and reach.';
+  return `Spread: ${n} unit${n === 1 ? '' : 's'} close together${sensor ? ' with a spotter (recon, sensor team or radar)' : ''}: sight +${Math.round((sight - 1) * 100)} %, direct-fire reach +${Math.round((reach - 1) * 100)} %. More units spread out and hold more ground (up to +${Math.round((G.sightMax - 1) * 100)} % sight, +${Math.round((G.reachMax - 1) * 100)} % reach); a spotter adds +${Math.round((G.sensorSight - 1) * 100)} % sight and +${Math.round((G.sensorReach - 1) * 100)} % reach on top.`;
+}
+export function groupInfoHtml(kinds: number[], spread?: { n: number; sensor: boolean }): string {
   if (kinds.length < 2) return '';
   const count = new Map<number, number>(); for (const k of kinds) count.set(k, (count.get(k) ?? 0) + 1);
   const name = (k: number): string => KINDS[k]?.name ?? '?';
@@ -85,7 +91,7 @@ export function groupInfoHtml(kinds: number[]): string {
   const weak = new Set<string>(), ctr = new Set<string>(); for (const k of count.keys()) { for (const w of T[k]?.weak ?? []) weak.add(w); for (const c of T[k]?.counters ?? []) ctr.add(c); }
   const chips = (a: Iterable<string>, c: string): string => [...a].slice(0, 8).map((x) => `<span class="chip ${c}">${x}</span>`).join('');
   const reaches = [...count.keys()].map((k) => ({ k, r: attackReach(k) })).filter((x) => x.r.m > 0).sort((a, b) => b.r.m - a.r.m), eyes = [...count.keys()].reduce((a, k) => ((KINDS[k]?.sight ?? 0) > (KINDS[a]?.sight ?? 0) ? k : a), kinds[0] as number);
-  const reachLines = [reaches.length ? `Attack range: up to ${km((reaches[0] as { r: { m: number } }).r.m)} (${name((reaches[0] as { k: number }).k)}), down to ${km((reaches[reaches.length - 1] as { r: { m: number } }).r.m)} (${name((reaches[reaches.length - 1] as { k: number }).k)})` : 'Attack range: none, nothing in it can attack', `Sight: up to ${km(KINDS[eyes]?.sight ?? 0)} (${name(eyes)})`];
+  const reachLines = [reaches.length ? `Attack range: up to ${km((reaches[0] as { r: { m: number } }).r.m)} (${name((reaches[0] as { k: number }).k)}), down to ${km((reaches[reaches.length - 1] as { r: { m: number } }).r.m)} (${name((reaches[reaches.length - 1] as { k: number }).k)})` : 'Attack range: none, nothing in it can attack', `Sight: up to ${km(KINDS[eyes]?.sight ?? 0)} (${name(eyes)})`, ...(spread ? [spreadLine(spread.n, spread.sensor)] : [])];
   const links = [moving.length ? `Slowest: ${name(slow)} (${KINDS[slow]?.kmh} km/h) sets the pace` : '', `Most fragile: ${name(frail)} (toughness ${(DEF[frail] ?? 1).toFixed(1)})`, fuel.length ? `Shortest fuel range: ${name(short)} (${KINDS[short]?.rangeKm} km)` : ''].filter(Boolean);
   const maxF = MAX.atk * kinds.length, maxT = MAX.def * kinds.length;
   return `<div class="info ginfo"><div class="isec"><b class="ch">Whole group, ${kinds.length} units</b><span class="k">${made}</span></div><div class="sbar"><span>Firepower</span><span class="tr"><i style="width:${Math.max(4, (fire / maxF) * 100)}%"></i></span><b>${fire.toFixed(1)}</b></div><div class="sbar"><span>Toughness</span><span class="tr"><i style="width:${Math.max(4, (tough / maxT) * 100)}%"></i></span><b>${tough.toFixed(1)}</b></div><div class="isec"><b class="ch">Reach of the group</b>${reachLines.map((l) => `<div class="k">${l}</div>`).join('')}</div><div class="isec"><b class="ch">Weakest links</b>${links.map((l) => `<div class="k">${l}</div>`).join('')}</div><div class="isec"><b class="ch">Weaknesses</b>${chips(weak, 'dn')}</div><div class="isec"><b class="ch">Countered by</b>${chips(ctr, 'dn')}</div><div class="k">Below: this unit on its own.</div></div>`;

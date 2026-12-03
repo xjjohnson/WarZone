@@ -184,6 +184,8 @@ export interface Snapshot {
   id: Int32Array;
   /** Sight radius in metres per unit (already reduced when standing still); the fog is drawn from these. */
   sight: Float32Array;
+  /** Group spread per unit (spread.ts), 3 numbers each: members close together, 1 when a spotter is among them, direct-fire reach multiplier. */
+  spread: Float32Array;
   /** Enemy units the viewer's sensors know about. */
   contacts: Contact[];
   /** March guide per unit (4B.5): seconds left at today's speed (0 idle), the road edges still ahead (`rtEdges` from `rtOff[i]` to `rtOff[i + 1]`, the first part-driven) and the goal point x,y of free movers (NaN otherwise). */
