@@ -19,7 +19,7 @@ const LOOK: [string, string][] = [
 const ORDER = [0, 1, 2, 3, 4, 11, 12, 9, 10, 5, 7, 13, 14, 15, 6, 21, 16, 17, 18, 19, 20];
 
 /** The chips for a place: its built structures in drawing order (the command post is left out), no empty ones. */
-export function chipsOf(ind: Industry): Chip[] {
+export function chipsOf(ind: Pick<Industry, 'levels'>): Chip[] {
   const out: Chip[] = [];
   for (const s of ORDER) {
     if (s === COMMAND) continue;
@@ -29,7 +29,7 @@ export function chipsOf(ind: Industry): Chip[] {
   return out;
 }
 /** The build under way: how far along it is (from the hours left against the full time of that level) and how many jobs wait behind it. */
-export function diggingOf(ind: Industry): Digging | null {
+export function diggingOf(ind: Pick<Industry, 'levels' | 'building' | 'waiting'>): Digging | null {
   if (!ind.building) return null;
   const [s, left] = ind.building, have = ind.levels[s] ?? 0, total = buildHours(s, have + 1) || 1;
   return { s, ch: (LOOK[s] as [string, string] | undefined)?.[0] ?? '?', frac: Math.max(0, Math.min(1, 1 - left / total)), more: ind.waiting.length };
@@ -38,7 +38,7 @@ export function diggingOf(ind: Industry): Digging | null {
 export type Mode = 'none' | 'count' | 'few' | 'all';
 export function modeAt(z: number): Mode { return z < 0.9 ? 'none' : z < 1.6 ? 'count' : z < 3 ? 'few' : 'all'; }
 /** Things to say about a place in words (tooltips and tests): "Barracks 2, Radar post 1; building Motor pool". */
-export function summary(ind: Industry): string {
+export function summary(ind: Pick<Industry, 'levels' | 'building' | 'waiting'>): string {
   const have = chipsOf(ind).map((c) => `${(STRUCTURES[c.s] as { name: string }).name} ${c.n}`), d = diggingOf(ind);
   return (have.join(', ') || 'Nothing built') + (d ? `; building ${(STRUCTURES[d.s] as { name: string }).name}` : '');
 }
@@ -50,7 +50,7 @@ function chip(c: CanvasRenderingContext2D, x: number, y: number, ch: string, col
   if (n > 1) { c.font = '700 8px ui-monospace, monospace'; c.fillStyle = '#fff'; c.strokeStyle = '#000c'; c.lineWidth = 2.5; c.textAlign = 'right'; c.strokeText(String(n), x + CW + 2, y + CW - 1); c.fillText(String(n), x + CW + 2, y + CW - 1); c.textAlign = 'center'; }
 }
 /** The row under a place at (x, y). Returns the pixel box it covered ([left, top, right, bottom]) so labels can keep clear, or null when it drew nothing. */
-export function drawStructs(c: CanvasRenderingContext2D, x: number, y: number, ind: Industry | undefined, mode: Mode, dark: boolean): [number, number, number, number] | null {
+export function drawStructs(c: CanvasRenderingContext2D, x: number, y: number, ind: Pick<Industry, 'levels' | 'building' | 'waiting'> | undefined, mode: Mode, dark: boolean): [number, number, number, number] | null {
   if (mode === 'none') return null;
   const chips = ind ? chipsOf(ind) : [], dig = ind ? diggingOf(ind) : null;
   c.save();
@@ -86,4 +86,26 @@ export function drawStructs(c: CanvasRenderingContext2D, x: number, y: number, i
 function ring(c: CanvasRenderingContext2D, x: number, y: number, r: number, frac: number): void {
   c.lineWidth = 2.4; c.strokeStyle = '#8886'; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
   c.strokeStyle = '#ffd24a'; c.beginPath(); c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.max(0.04, frac)); c.stroke();
+}
+
+/** What you have scouted of an enemy place. `now` is false when it is a memory (the sensor has moved on); `age` is game seconds since it was seen. */
+export interface Seen { level: number; levels: number[]; total: number; seen: number }
+/** A scouted enemy place: identified shows its chips (dimmed and dashed-edged when only remembered); classified shows a "?" pill with how much is built. */
+export function drawSeen(c: CanvasRenderingContext2D, x: number, y: number, s: Seen, now: boolean, mode: Mode, dark: boolean): void {
+  if (mode === 'none') return;
+  c.save(); if (!now) c.globalAlpha = 0.55;
+  if (s.level >= 3 && s.levels.length) { drawStructs(c, x, y, { levels: s.levels, building: null, waiting: [] }, mode === 'count' ? 'count' : mode, dark); }
+  else {
+    const t = s.total > 0 ? `?${s.total}` : '?'; c.font = '700 10px ui-monospace, monospace'; const w = Math.max(18, c.measureText(t).width + 10), y0 = y + 8;
+    c.beginPath(); c.roundRect(x - w / 2, y0, w, 14, 7); c.fillStyle = dark ? '#101820ee' : '#fffffff0'; c.fill(); c.strokeStyle = '#c0453a'; c.lineWidth = 1.5; c.setLineDash([3, 2]); c.stroke(); c.setLineDash([]);
+    c.fillStyle = dark ? '#fff' : '#12202e'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y0 + 7.5);
+  }
+  c.restore();
+}
+/** A line for a place card: what you know of an enemy place and how fresh it is. */
+export function seenLine(s: Seen, nowSec: number, now: boolean): string {
+  const age = Math.max(0, nowSec - s.seen), when = now ? 'in view now' : age < 5400 ? `seen ${Math.round(age / 60)} min ago` : age < 172800 ? `seen ${Math.round(age / 3600)} h ago` : `seen ${Math.round(age / 86400)} d ago`;
+  if (s.level < 3 || !s.levels.length) return `Rough look (${when}): about ${s.total} levels built. Get a recon unit, drone or agent closer for the list.`;
+  const ch = chipsOf({ levels: s.levels }).map((c) => `${(STRUCTURES[c.s] as { name: string }).name} ${c.n}`);
+  return `${ch.length ? ch.join(', ') : 'Nothing built'} (${when}).`;
 }

@@ -9,7 +9,7 @@ import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, A
 import { Saves } from '../saves';
 import { MODES, AGENT_COVER, type Mode, chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM, drawBattle, drawFallen, FALLEN_TICKS, hpColor, hpWord } from './present';
-import { drawStructs, modeAt } from './structs';
+import { drawStructs, drawSeen, seenLine, modeAt, type Seen } from './structs';
 import { BUILD_QUEUE_MAX, unitSheet, ROE_NAMES, PRIO_NAMES, corpsKey, domainOf, KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, ATTACK, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
@@ -129,6 +129,8 @@ let addMode = false, boxFrom: [number, number] | null = null, boxTo: [number, nu
 let supplyKey = '', supplyEdges: number[] = [];
 /** Intel mode, and who holds each place (design 6.0c), drawn as rings in Intel mode. */
 let showStructs = true;
+/** What you have scouted of enemy places: the best reading seen this session (a memory once the sensor leaves) and which are in view now. */
+const seenPlaces = new Map<number, Seen>(); let nowSeen = new Set<number>();
 let intelMode = false, placeOwner = new Map<number, number>();
 const PLACE_CARD = 1 << 20, START_FUNDS = 2000;
 let routeMode = false, routeFrom = -1, route: Route | null = null;
@@ -265,7 +267,11 @@ function draw(): void {
       const w = ctx.measureText(nm).width + 48; if (free(x, y - 16, w)) { const pw = drawPlate(ctx, x, y - 17, nm, placeLevel(mine), mine.cap === 1, OWNER_COL[0] as string, css().dark); placed.push([x - pw / 2, y - 27, x + pw / 2, y - 7]); ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif'; ctx.textAlign = 'center'; }
     }
     else if (showLabel) { const w = ctx.measureText(nm).width + 6; if (free(x, y - 12, w)) { label(nm, x, y - 12, 1); placed.push([x - w / 2, y - 20, x + w / 2, y - 4]); } }
-    if (showStructs && snap && kind !== NODE_KIND.pass && placeOwner.get(i) === 0) drawStructs(ctx, x, y, indOf(snap).get(i), structMode, dark); // what you have built here, at a glance
+    if (showStructs && snap && kind !== NODE_KIND.pass) {
+      const po = placeOwner.get(i);
+      if (po === 0) drawStructs(ctx, x, y, indOf(snap).get(i), structMode, dark); // what you have built here, at a glance
+      else if (po !== undefined && po > 0) { const sn = seenPlaces.get(i); if (sn) drawSeen(ctx, x, y, sn, nowSeen.has(i), structMode, dark); } // enemy places: only what you have scouted
+    }
     if (intelMode && kind !== NODE_KIND.pass) { const o = placeOwner.get(i); if (o !== undefined) { ctx.strokeStyle = o === 0 ? '#1e90ff' : '#d33'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, kind === NODE_KIND.city ? 11 : 8, 0, 7); ctx.stroke(); } }
     if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
     if (snap && snap.assaults.some((a) => a.node === i)) { // a compound under assault: a red ring that breathes, and the word
@@ -683,6 +689,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0, seed = 1): void {
     snap = ev.data.snapshot; dirty = true; if (selContact >= 0) renderContactCard(); cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
     $('selall').hidden = myUnitIdx().length < 2 || selUnit >= 0 || selSet.size > 0; gatherTick(snap); joinTick(snap); refusalTick(snap); hintTick(); battleNotes(snap); if (selBattle >= 0 && !$('card').hidden && $('card').dataset['battle'] === String(selBattle)) battleCard(selBattle);
     { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
+    nowSeen = new Set(); for (const sc of snap.scouted) { nowSeen.add(sc.node); const old = seenPlaces.get(sc.node); if (!old || sc.level >= old.level || old.seen < snap.seconds) seenPlaces.set(sc.node, sc.level >= 3 || !old || old.level < 3 ? { level: sc.level, levels: sc.levels, total: sc.total, seen: snap.seconds } : { ...old, seen: snap.seconds }); }
     placeOwner = new Map(); for (let k = 0; k + 5 < snap.places.length; k += 6) placeOwner.set(snap.places[k] as number, snap.places[k + 1] as number);
     if (selSet.size) { for (const id of [...selSet]) if (snap.id.indexOf(id) < 0 || snap.owner[snap.id.indexOf(id)] !== 0) selSet.delete(id); if (snap.id.indexOf(selUnit) < 0 && selSet.size) { selUnit = [...selSet][0] as number; selSet.delete(selUnit); } }
     if (cardFor >= PLACE_CARD && !$('card').hidden) placeCard(cardFor - PLACE_CARD);
@@ -1200,8 +1207,9 @@ function placeCard(n: number): void {
   const why = saleWhy({ tier: t, owner, buyer: 0, buyerRep: myRep, holderRep: p ? p.holderRep : 100, funds: snap.funds, price, occ: p ? p.occ : 0 });
   const sh = snap.holders.find((h) => h[0] === st), outpost = owner === 0 && sh !== undefined && sh[1] !== 0;
   const who = owner < 0 ? 'Nobody yet (its state is unclaimed)' : owner === 0 ? (outpost ? `You (an outpost: the rest of ${g.header.states[st] as string} is held by the enemy)` : 'You') : 'The enemy';
+  const sn = owner > 0 ? seenPlaces.get(n) : undefined;
   const rows = row('Kind', TIER_NAMES[t] ?? 'Place') + countyRows(n) + row('State', st !== NO_STATE ? (g.header.states[st] as string) : '?') + (pop ? row('Population', pop.toLocaleString()) : '') + row('Held by', who)
-    + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '') + unrestRows(snap, n)
+    + (sn ? row('Built here', seenLine(sn, snap.seconds, nowSeen.has(n))) : owner > 0 ? row('Built here', 'Unknown. Move a unit close (a recon unit or drone sees most), or plant an agent there.') : '') + (p ? row('Integrity', `${p.integrity} %${p.occ ? ', troops are taking it' : ''}`) : '') + unrestRows(snap, n)
     + row('Locals’ view of you', `${myRep} / 100`) + (p && owner !== 0 ? row('Their view of the holder', `${p.holderRep} / 100`) : '')
     + (owner !== 0 && t !== CORE ? row('Price', `$${price}M`) : '') + row('Your treasury', `$${Math.round(snap.funds).toLocaleString()}M`);
   const note = owner === 0
