@@ -77,11 +77,23 @@ export function nationsTab(c: HubCtx): string {
     const treaty = tr ? `<span class="chip">${TREATY_NAMES[tr[1] as number]}</span>` : '';
     const prop = s.proposals.some((p) => p[0] === n) ? '<span class="chip hot">Offer waiting</span>' : '';
     const ult = it?.ultimatum === 1 ? '<span class="chip hot">Ultimatum</span>' : '';
-    return `<button class="ncard" data-h="nation:${n}"><span class="nh"><b>${esc(nationName(s, n, c.states))}</b>${treaty}${prop}${ult}</span>`
-      + (it ? meter(it.meter, 100, `${nationName(s, n, c.states)} intent ${it.meter} of 100, ${STEP_TXT[st]}`, st) + `<span class="nl"><b>${STEP_TXT[st]}</b> · intent ${it.meter}/100${op ? ` · thinks of you ${op[1]}` : ''}</span>` : `<span class="nl">Intent unknown: no intelligence yet</span>`)
+    const tv = trustOf(s, n), ally = alliesOfNation(s, n).filter((a) => a !== 0).map((a) => `<span class="chip">Ally of ${esc(nationName(s, a, c.states))}</span>`).join('');
+    return `<button class="ncard" data-h="nation:${n}"><span class="nh"><b>${esc(nationName(s, n, c.states))}</b>${treaty}${ally}${prop}${ult}</span>`
+      + (it ? meter(it.meter, 100, `${nationName(s, n, c.states)} intent ${it.meter} of 100, ${STEP_TXT[st]}`, st) + `<span class="nl"><b>${STEP_TXT[st]}</b> · intent ${it.meter}/100${op ? ` · thinks of you ${op[1]}` : ''}${tv !== undefined ? ` · trusts you ${tv}` : ''}</span>` : `<span class="nl">Intent unknown: no intelligence yet${tv !== undefined ? ` · trusts you ${tv}` : ''}</span>`)
       + `<span class="nl muted">${esc(capLine(s, n))}</span></button>`;
   }).join('');
-  return hdr + `<div class="list">${cards}</div>` + why('How to read these', 'Intent is how close a nation is to attacking you, 0 to 100. It climbs a ladder (tension, mobilizing, ultimatum, border incident, war) with at least 12 game hours of warning. It weighs what it can see of your forces near its border, your allies, its own personality and what it would gain. Show enough strength and it backs down; that is deterrence. With no contacts or spies you know only the public steps.');
+  return hdr + `<div class="list">${cards}</div>` + alliancesList(c) + why('How to read these', 'Intent is how close a nation is to attacking you, 0 to 100. It climbs a ladder (tension, mobilizing, ultimatum, border incident, war) with at least 12 game hours of warning. It weighs what it can see of your forces near its border, your allies, its own personality and what it would gain. Show enough strength and it backs down; that is deterrence. With no contacts or spies you know only the public steps.');
+}
+
+/** Trust a computer nation has in you, 0 to 100 (undefined when the snapshot has none). */
+const trustOf = (s: Snapshot, n: number): number | undefined => (s.trust ?? []).find((x) => x[0] === n)?.[1];
+/** Who `n` is allied with, from the public alliance list. */
+const alliesOfNation = (s: Snapshot, n: number): number[] => (s.alliances ?? []).filter((a) => a[0] === n || a[1] === n).map((a) => (a[0] === n ? a[1] : a[0]) as number);
+/** Every alliance in the world: they are public, so you always see them. */
+function alliancesList(c: HubCtx): string {
+  const l = c.s.alliances ?? [];
+  const rows = l.length ? l.map((a) => `<div class="lrow"><b>${esc(nationName(c.s, a[0] as number, c.states))} and ${esc(nationName(c.s, a[1] as number, c.states))}</b><span class="muted">Allied since day ${dayOf(a[2] as number)}</span></div>`).join('') : '<p class="muted">No alliances yet.</p>';
+  return `<h4>Alliances in the world</h4><div class="list">${rows}</div>` + why('Alliances are public', 'Everyone sees who is allied with whom, you included. An alliance warns a would-be attacker that the other side may not stand alone, and it is the first thing a nation checks before it picks a fight. Asking an ally for help is done on its nation screen.');
 }
 
 /** The deal sheet: step one lists what you can offer, step two shows what it means for the pick, Cancel and Send pinned. */
@@ -115,6 +127,14 @@ export function nationView(c: HubCtx, n: number): string {
     if (s.scn?.provoked && step === 0 && !s.scn.prov.includes(n)) h += `<p class="muted"><b>Calm: not provoked.</b> In the Peaceful sandbox a neighbour acts against you only if you attack it, break a treaty with it, take its places, send troops onto its land, are caught spying on it, or grow into a great power.</p>`;
     if (it.ultimatum === 1) h += `<div class="alert"><b>Ultimatum:</b> pay ${money(it.demand)} within ${hrs(it.left, c.hour)}.<div class="row"><button class="btn" data-ult="${n}:1">Pay ${money(it.demand)}</button><button class="btn ghost" data-ult="${n}:0">Refuse</button></div>${why('Paying or refusing', 'Paying avoids the war for now but shows weakness. Refusing keeps your pride and lets the ladder go on to a border incident unless your visible strength makes it back down.')}</div>`;
   } else h += empty('You have no intelligence on this nation. Put a radar or scouts near its border, or plant a spy.');
+  // trust
+  const tv = trustOf(s, n);
+  if (tv !== undefined) {
+    const kept = alliesOfNation(s, n).filter((a) => a !== 0);
+    h += '<h4>Trust in you</h4>' + meter(tv, 100, `Trust in you ${tv} of 100`, tv >= 60 ? 1 : tv >= 30 ? 2 : 4) + `<p class="big"><b>${tv}</b> / 100 <span class="muted">${tv >= 60 ? 'trusts your word' : tv >= 30 ? 'wary' : 'does not trust you: it refuses new treaties'}</span></p>`
+      + (kept.length ? `<p class="muted">Allied with ${kept.map((a) => esc(nationName(s, a, c.states))).join(', ')}.</p>` : '')
+      + why('Trust', 'Trust starts at 50. Every day you keep a treaty raises it a little. Breaking a treaty, or attacking a treaty partner, drops other nations’ trust in you too, most for the nation you betrayed and for nations that keep their word. A nation that is a close friend of yours (an ally, or opinion 40 or more) barely cares. Under 30 a nation refuses new treaties; an alliance needs 60. It recovers slowly when you behave.');
+  }
   // opinion
   h += '<h4>What it thinks of you</h4>';
   if (op) {

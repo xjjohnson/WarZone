@@ -214,6 +214,8 @@ export interface Snapshot {
   treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][];
   /** Your influence over each computer nation as [nation, total, ...[term, value]]. */
   influence: number[][];
+  /** Trust each computer nation has in you, [nation, 0 to 100], and every alliance in the world as [nation, nation, since tick] (alliances are public). */
+  trust: number[][]; alliances: number[][];
   /** Your parade as [node, ticks left] (empty when none) and your alert level (0 to 2). */
   parade: number[]; alert: number;
   /** Nations at war with you. */
