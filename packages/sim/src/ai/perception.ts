@@ -6,6 +6,8 @@ import type { Diplo } from './diplomacy.js';
 /** One contact as the nation sees it. `nation` is who it belongs to as far as the nation can tell (-1 when it cannot). */
 export interface Sighting {
   x: number; y: number; age: number; level: number; cat: number; kind: number; nation: number;
+  /** The contact's track number in the nation's own list (what an order aims at). */
+  id?: number;
 }
 /** Price and speed tables by kind and the value range of each category (a unit's worth is its price). */
 export interface Tables {
@@ -13,9 +15,17 @@ export interface Tables {
   /** Value range [low, high] of a Classified contact by category index, and of a bare blip. */
   cat: [number, number][]; blip: [number, number];
 }
-export interface OwnUnit { id: number; kind: number; x: number; y: number; node: number; str: number; moving: boolean; fallback: number }
+export interface OwnUnit {
+  id: number; kind: number; x: number; y: number; node: number; str: number; moving: boolean; fallback: number;
+  /** Stocks in percent, and whether it is in a fight now. */
+  fuel?: number; ammo?: number; engaged?: boolean;
+  /** A based aircraft: sortie state (0 parked), mission and the unit or contact it is aimed at. */
+  air?: { st: number; m: number; tgt: number };
+  /** A ship: its naval order (0 none) and the harbour it lies docked at (-1 at sea). */
+  naval?: number; docked?: number;
+}
 export interface OwnPlace { node: number; x: number; y: number; tier: number; levels: number[]; building: boolean; queued: number; integrity: number; /** 6.7: Unrest of a place it took (undefined once Secured or if never taken) and the ground strength it needs (a full foot unit is 25). */ unrest?: number; need: number }
-export interface Own { units: OwnUnit[]; places: OwnPlace[]; funds: number; depots: number[]; techOptions: number[]; researching: boolean; taxRate: number; broke: boolean }
+export interface Own { units: OwnUnit[]; places: OwnPlace[]; funds: number; depots: number[]; techOptions: number[]; researching: boolean; taxRate: number; broke: boolean; /** Kinds its research has unlocked (for the air and sea layer; absent means all). */ unlocked?: number[] }
 export interface Knowledge {
   me: number; tick: number;
   /** Nations that hold land (public knowledge), and where this nation's own places and units are. */

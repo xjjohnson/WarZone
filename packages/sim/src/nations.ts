@@ -3,6 +3,9 @@
 // climbs and falls back along the escalation ladder, issues ultimatums, records near-misses and declares war.
 import { makePersonality, drifted, neededRatio, ARCHETYPES, PRIDE, HONOR } from './ai/personality.js';
 import { plan, OP_TICKS, type Posture } from './ai/operations.js';
+import { planAirSea } from './ai/airsea.js';
+import { sortieWhy } from './sortie.js';
+import { navalWhy } from './harbour.js';
 import { buildWhy, trainWhy } from './production.js';
 import { knowledgeOf, WORTH } from './ai/knowledge.js';
 import { perceiveAs, ratio, type Perceived } from './ai/perception.js';
@@ -447,7 +450,8 @@ function postureOf(w: World, a: number): Posture {
 export function operate(w: World, a: number): void {
   const n = w.nations.get(a); if (!n) return;
   const k = knowledgeOf(w, a);
-  for (const o of plan(k, n.t, postureOf(w, a), neededRatio(n.t))) {
+  const post = postureOf(w, a);
+  for (const o of [...plan(k, n.t, post, neededRatio(n.t)), ...planAirSea(k, n.t, post)]) {
     if (o.t === 'build') { if (!buildWhy(w, a, o.node, o.structure)) w.queue.push({ type: 'build', owner: a, node: o.node, structure: o.structure }); }
     else if (o.t === 'train') { if (!trainWhy(w, a, o.node, o.kind)) w.queue.push({ type: 'train', owner: a, node: o.node, kind: o.kind }); }
     else if (o.t === 'move') w.queue.push({ type: 'moveTo', unit: o.unit, node: o.node });
@@ -455,6 +459,8 @@ export function operate(w: World, a: number): void {
     else if (o.t === 'fallback') w.queue.push({ type: 'fallback', unit: o.unit, percent: o.pct });
     else if (o.t === 'tax') w.queue.push({ type: 'taxRate', owner: a, rate: o.rate });
     else if (o.t === 'research') w.queue.push({ type: 'research', owner: a, tech: o.tech });
+    else if (o.t === 'sortie') { const tg = { x: o.x, y: o.y, unit: o.target, node: o.node }; if (!sortieWhy(w, o.unit, o.mission, tg)) w.queue.push({ type: 'sortie', owner: a, unit: o.unit, mission: o.mission, x: o.x, y: o.y, target: o.target, node: o.node }); }
+    else if (o.t === 'naval') { if (!navalWhy(w, a, o.unit, o.mission, o.node)) w.queue.push({ type: 'naval', owner: a, unit: o.unit, mission: o.mission, node: o.node }); }
   }
 }
 
