@@ -308,14 +308,6 @@ export class CityView {
     const a = this.scene.ghostAnchor; this.pair.hidden = !a;
     if (a) { this.pair.style.left = a[0] + 'px'; this.pair.style.top = a[1] - 6 + 'px'; this.ok.disabled = !this.scene.ghostInfo?.valid; }
     this.rad.classList.toggle('on', !!this.sel && !this.sheet && !this.scene.ghostInfo);
-    const k = this.selIndex(i), l = k >= 0 ? i.lay[k] : undefined;
-    if (l) {
-      let [ax, ay] = this.scene.anchorOf(l[0], l[1], l[2]); const W = this.root.clientWidth, flip = ay < 210; ax = Math.max(84, Math.min(W - 84, ax)); ay = Math.max(70, ay);
-      this.rad.style.transform = `translate(${ax}px, ${ay}px)`;
-      const btns = this.rad.querySelectorAll<HTMLElement>('button'), n = btns.length;
-      btns.forEach((b, j) => { const th = ((j - (n - 1) / 2) * 50 * Math.PI) / 180, R = 78; b.style.left = Math.sin(th) * R + 'px'; b.style.top = (flip ? 1 : -1) * Math.cos(th) * R + (flip ? 30 : 0) + 'px'; });
-      const lab = this.rad.querySelector<HTMLElement>('.lab'); if (lab) { lab.style.marginTop = flip ? '168px' : '-122px'; lab.style.transform = `translate(-50%, ${flip ? '0' : '-100%'})`; }
-    }
     this.bubs.querySelectorAll<HTMLElement>('.cv-bub').forEach((b) => { const it = i.lay[Number(b.dataset['k'])]; if (!it) return; const [bx, by] = this.scene.anchorOf(it[0], it[1], it[2]); b.style.left = bx + 'px'; b.style.top = by - 4 + 'px'; });
     if (i.building) {
       let cx = this.root.clientWidth / 2, cy = this.root.clientHeight / 2;

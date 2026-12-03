@@ -101,3 +101,10 @@
 .cv-dock button { border-color: transparent; font-weight: 600; } .cv-dock button.on { box-shadow: inset 0 3px 0 var(--cv-accent); background: rgba(217, 176, 74, .16); color: var(--cv-accent); border-color: transparent; } .cv-dock button.on small { color: var(--cv-muted); opacity: 1; }
 .cv-sheet { border-radius: 20px 20px 12px 12px; box-shadow: 0 -4px 24px #0008; backdrop-filter: blur(6px); }
 .cv-row button, .cv-act { border-color: var(--cv-accent); color: var(--cv-accent); min-height: 48px; border-radius: 12px; }
+
+/* round two: a tapped structure opens an action sheet above the dock (was a radial menu around the building) */
+.cv-rad { position: absolute; left: 0; right: 0; bottom: calc(64px + max(0px, env(safe-area-inset-bottom))); width: auto; height: auto; padding: 12px 12px 10px; background: var(--cv-panel); border: 1px solid var(--cv-edge); border-bottom: 0; border-radius: 20px 20px 0 0; box-shadow: 0 -4px 24px #0008; backdrop-filter: blur(8px); }
+.cv-rad.on { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; }
+.cv-rad .lab { position: static; transform: none; margin: 0; grid-column: 1 / -1; background: none; border: 0; padding: 0 2px 2px; font-size: 1rem; white-space: normal; }
+.cv-rad button { position: static; width: auto; height: auto; min-height: 56px; margin: 0; border-radius: 12px; border: 1px solid var(--cv-accent); color: var(--cv-accent); background: rgba(217, 176, 74, .10); font-size: 14px; padding: 6px; animation: none; box-shadow: none; }
+.cv-rad button small { color: var(--cv-fg); font-size: 12px; }
