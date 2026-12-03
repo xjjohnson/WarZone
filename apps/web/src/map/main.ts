@@ -23,7 +23,7 @@ import { newsRowsOf } from './hub';
 import { unseen, awaySummary } from './news';
 import { hubHtml, HUB_SCREENS, hubScreenOf, hubTabName, hubUi0, nationName as hubNationName, type HubTab, type HubScreen, type HubCtx } from './hub';
 import { profiles, adjacency, defaultChoice, pickMode, toCfg, startHtml, PEACE_STEPS, type StartChoice, type StateProfile } from './onboarding';
-import { GUIDED_HINTS, HELP_TOPICS, advanceHints, initialHints, type HintState } from './hints';
+import { GUIDED_HINTS, HELP_TOPICS, DAY_TITLES, advanceHints, initialHints, tutorialReport, tutorialRows, type HintState, type Mark } from './hints';
 
 // The OpenStreetMap pack (built in CI) is preferred when the site has it; the committed prototype pack is the fallback.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => { const urls = [location.href, ...performance.getEntriesByType('resource').map((r) => r.name)]; reg.active?.postMessage({ cache: urls }); }).catch(() => {});
@@ -2636,30 +2636,50 @@ let hintState: HintState = (() => { try { return { ...initialHints(), ...(JSON.p
 const clicked = new Set<string>();
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement | null; if (!t?.closest) return;
-  const r = t.closest<HTMLElement>('[data-r]'), tab = t.closest<HTMLElement>('[data-tab]'), id = t.closest<HTMLElement>('button[id]');
-  if (r?.dataset['r']) clicked.add('speed:' + r.dataset['r']); if (tab?.dataset['tab']) clicked.add('tab:' + tab.dataset['tab']); if (id) clicked.add(id.id);
+  const r = t.closest<HTMLElement>('[data-r]'), tab = t.closest<HTMLElement>('[data-tab]'), id = t.closest<HTMLElement>('button[id]'), scr = t.closest<HTMLElement>('[data-screen]');
+  if (r?.dataset['r']) clicked.add('speed:' + r.dataset['r']); if (tab?.dataset['tab']) clicked.add('tab:' + tab.dataset['tab']); if (id) clicked.add(id.id); if (scr?.dataset['screen']) clicked.add('screen:' + scr.dataset['screen']);
+  // every data-* attribute on the tapped control and its parents: the tutorial notices "d:struct", "d:h=tax" and so on
+  for (let el: HTMLElement | null = t, n = 0; el && n < 4; el = el.parentElement, n++) for (const k of Object.keys(el.dataset)) { if (k === 'hint' || k === 'hintswitch' || k === 'tut') continue; clicked.add('d:' + k); const v = el.dataset[k]; if (v && k === 'h') clicked.add('d:h=' + v); if (v && k === 'deal') clicked.add('d:deal=' + v.split(':')[0]); }
 }, true);
+const saveHints = (): void => safeSet(HINTS_KEY, JSON.stringify(hintState));
+const tutorialOn = (s: Snapshot): boolean => !!s.scn && (s.scn.hints === 2 || !!hintState.on) && !hintState.off;
 function hintTick(): void {
-  const s = snap, el = $('hint'); if (!s?.scn || s.scn.hints !== 2 || hintState.off) { el.hidden = true; return; }
-  const ctx = { s, clicked, homeName: stateName(s.scn.home), coachName: s.scn.coach >= 0 ? nationName(s, s.scn.coach) : 'A neighbour' };
+  const s = snap, el = $('hint'); if (!s || !tutorialOn(s)) { el.hidden = true; return; }
+  const ctx = { s, clicked, homeName: s.scn ? stateName(s.scn.home) : 'your state', coachName: s.scn && s.scn.coach >= 0 ? nationName(s, s.scn.coach) : 'A neighbour' };
   const next = advanceHints(hintState, ctx);
-  if (next !== hintState) { hintState = next; safeSet(HINTS_KEY, JSON.stringify(hintState)); }
+  if (next !== hintState) { hintState = next; saveHints(); }
   const h = GUIDED_HINTS[hintState.i];
   if (!h) { el.hidden = true; return; }
-  const html = `<b>${h.title}</b> <span class="k">${hintState.i + 1} of ${GUIDED_HINTS.length}</span><p>${h.body(ctx)}</p><div class="row">${h.done ? '' : `<button data-hint="next">${hintState.i === GUIDED_HINTS.length - 1 ? 'Done' : 'Next'}</button>`}<button data-hint="skip">Skip step</button><button data-hint="off">Hide hints</button></div>`;
-  if (el.dataset['h'] !== html) { el.dataset['h'] = html; el.innerHTML = html; }
+  const m = hintState.marks?.[h.id], last = hintState.i === GUIDED_HINTS.length - 1;
+  const html = `<b>${h.title}</b> <span class="k">${DAY_TITLES[h.day]?.split(':')[0] ?? ''} · step ${hintState.i + 1} of ${GUIDED_HINTS.length}</span><p>${h.body(ctx)}</p>`
+    + `<details class="more"><summary>Design and test</summary><p class="k"><b>Why:</b> ${h.intent}</p><p class="k"><b>Should happen:</b> ${h.expect}</p><div class="row"><button data-hint="ok" class="${m === 'ok' ? 'on' : ''}">✓ Works</button><button data-hint="bad" class="${m === 'bad' ? 'on' : ''}">✗ Problem</button></div></details>`
+    + `<div class="row">${h.done ? '' : `<button data-hint="next">${last ? 'Done' : 'Next'}</button>`}${h.id === 'week' ? '<button data-hint="day">Skip a day</button>' : ''}<button data-hint="skip">Skip step</button><button data-hint="steps">All steps</button><button data-hint="off">Hide</button></div>`;
+  if (el.dataset['h'] !== html) { el.dataset['h'] = html; const open = el.querySelector('details')?.open; el.innerHTML = html; if (open) { const d = el.querySelector('details'); if (d) d.open = true; } }
   el.hidden = false;
+}
+function tutorialSheet(): void {
+  const rows = tutorialRows(hintState); let day = 0, out = '';
+  for (const r of rows) { if (r.day !== day) { day = r.day; out += `<h4>${DAY_TITLES[day] ?? ''}</h4>`; } out += `<button class="blow${r.state === 'now' ? ' on' : ''}" data-tut="go:${r.id}">${r.state === 'done' ? '✓ ' : r.state === 'now' ? '▶ ' : ''}${r.title}${r.mark === 'ok' ? ' · works' : r.mark === 'bad' ? ' · problem' : ''}</button> `; }
+  showCard(`<h3>First-week tutorial</h3><span class="k">Seven days of steps that teach the game and double as a test script. Tap a step to jump to it.</span>${out}<div class="row"><button class="blow" data-tut="restart">Restart</button><button class="blow" data-tut="report">Copy test report</button><button class="blow" data-tut="${hintState.off ? 'show' : 'hide'}">${hintState.off ? 'Show' : 'Hide'} the tutorial card</button></div>`);
 }
 $('hint').addEventListener('click', (e) => {
   const k = (e.target as HTMLElement).closest<HTMLElement>('[data-hint]')?.dataset['hint']; if (!k) return;
-  if (k === 'off') hintState = { ...hintState, off: true }; else hintState = { ...hintState, i: hintState.i + 1 };
-  safeSet(HINTS_KEY, JSON.stringify(hintState)); hintTick();
+  const cur = GUIDED_HINTS[hintState.i];
+  if (k === 'off') hintState = { ...hintState, off: true };
+  else if (k === 'steps') { tutorialSheet(); return; }
+  else if (k === 'day') { for (const t of skipChunks(14400)) post({ kind: 'advance', ticks: t }); toast('Skipped ahead one game day.'); return; }
+  else if ((k === 'ok' || k === 'bad') && cur) { const marks = { ...(hintState.marks ?? {}) }; if (marks[cur.id] === k) delete marks[cur.id]; else marks[cur.id] = k as Mark; hintState = { ...hintState, marks }; saveHints(); const el = $('hint'), open = el.querySelector('details')?.open; el.dataset['h'] = ''; hintTick(); if (open) { const d = el.querySelector('details'); if (d) d.open = true; } return; }
+  else hintState = { ...hintState, i: hintState.i + 1 };
+  saveHints(); hintTick();
 });
 $('howto').addEventListener('click', () => {
-  const guided = snap?.scn?.hints === 2;
-  showCard(`<h3>How to play</h3>${HELP_TOPICS.map(([q, a]) => `<details class="more"><summary>${q}</summary><p class="k">${a}</p></details>`).join('')}${guided ? `<button class="blow" data-hintswitch="1">${hintState.off ? 'Show' : 'Hide'} the step-by-step hints</button>` : ''}`);
+  showCard(`<h3>How to play</h3>${HELP_TOPICS.map(([q, a]) => `<details class="more"><summary>${q}</summary><p class="k">${a}</p></details>`).join('')}${snap?.scn ? `<button class="blow" data-tut="open">${tutorialOn(snap) ? 'First-week tutorial: all steps' : hintState.off ? 'Show the first-week tutorial' : 'Play the first-week tutorial'}</button>` : ''}`);
 });
 $('card').addEventListener('click', (e) => {
-  if (!(e.target as HTMLElement).closest('[data-hintswitch]')) return;
-  hintState = { ...hintState, off: !hintState.off }; safeSet(HINTS_KEY, JSON.stringify(hintState)); hintTick(); $('card').hidden = true;
+  const k = (e.target as HTMLElement).closest<HTMLElement>('[data-tut]')?.dataset['tut']; if (!k) return;
+  if (k === 'open') { if (!tutorialOn(snap as Snapshot)) hintState = { ...hintState, on: true, off: false }; saveHints(); hintTick(); tutorialSheet(); return; }
+  if (k === 'restart') { hintState = { i: 0, off: false, on: true, marks: {} }; clicked.clear(); saveHints(); $('hint').dataset['h'] = ''; hintTick(); toast('Tutorial restarted.'); $('card').hidden = true; return; }
+  if (k === 'show' || k === 'hide') { hintState = { ...hintState, off: k === 'hide', on: true }; saveHints(); hintTick(); $('card').hidden = true; return; }
+  if (k === 'report') { const text = tutorialReport(hintState); if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Test report copied.'), () => toast('Could not copy.')); else toast('Could not copy.'); return; }
+  if (k.startsWith('go:')) { const i = GUIDED_HINTS.findIndex((x) => x.id === k.slice(3)); if (i >= 0) { hintState = { ...hintState, i, off: false, on: true }; saveHints(); $('hint').dataset['h'] = ''; hintTick(); $('card').hidden = true; } }
 });
