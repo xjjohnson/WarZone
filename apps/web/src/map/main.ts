@@ -19,6 +19,8 @@ import { paintRelief } from './terrain.js';
 import { contactAt, contactCard, contactTrack, drawContactSel } from './contact';
 import { intentOptions, type Tgt } from './orders';
 import { tapStop, dragStop, openStop, type Stop } from './sheet';
+import { newsRowsOf } from './hub';
+import { unseen, awaySummary } from './news';
 import { hubHtml, HUB_SCREENS, hubScreenOf, hubTabName, hubUi0, nationName as hubNationName, type HubTab, type HubScreen, type HubCtx } from './hub';
 import { profiles, adjacency, defaultChoice, pickMode, toCfg, startHtml, PEACE_STEPS, type StartChoice, type StateProfile } from './onboarding';
 import { GUIDED_HINTS, HELP_TOPICS, DAY_TITLES, advanceHints, initialHints, tutorialReport, tutorialRows, type HintState, type Mark } from './hints';
@@ -428,6 +430,7 @@ function showCard(html: string, unit = -1, acts = ''): void {
   card.addEventListener('click', (e) => { const h = (e.target as HTMLElement).closest('.body > h3:first-child'); if (h && card.dataset['stop'] === 'peek') applyStop(tapStop('peek')); });
 }
 $('card').addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('[data-opennews]')) { $('card').hidden = true; openHub('news'); return; }
   if ((e.target as HTMLElement).closest('.x')) { orderIntent = 0; sheetNode = -1; }
   if ((e.target as HTMLElement).closest('summary')) { setTimeout(() => { const d = $('card').querySelector<HTMLDetailsElement>('details.more'), t = $('card').querySelector<HTMLDetailsElement>('details.det'), m = $('card').querySelector<HTMLDetailsElement>('details.moreacts'); if (d) moreOpen = d.open; if (t) detOpen = t.open; if (m) actsOpen = m.open; }, 0); return; }
   { const t0 = e.target as HTMLElement, tab = t0.closest<HTMLElement>('[data-itab]'), kd = t0.closest<HTMLElement>('[data-ikind]'), dn = t0.closest<HTMLElement>('[data-ndone]');
@@ -644,7 +647,7 @@ function inboxCard(): void {
   for (const n of rows) { if (inboxTab === 'all') { const d = dayLabel(n.at, now); if (d !== day) { day = d; list += `<div class="klab">${d}</div>`; } } list += row(n); }
   const empty = inboxTab === 'needs' ? 'Nothing needs you. Enemy contacts, fights and assaults on your places show up here.' : 'Nothing yet.';
   const chips = inboxTab === 'all' ? `<div class="kchips">${KIND_FILTERS.map((f, k) => `<button class="kchip${k === inboxKind ? ' on' : ''}" data-ikind="${k}">${f.name}</button>`).join('')}</div>` : '';
-  showCard(`<h3>Inbox</h3><div class="kseg"><button class="${inboxTab === 'needs' ? 'on' : ''}" data-itab="needs">Needs you${needN ? ` \u00b7 ${needN}` : ''}</button><button class="${inboxTab === 'all' ? 'on' : ''}" data-itab="all">Everything \u00b7 ${inbox.notes.length}</button></div>${chips}${list || `<span class="k">${empty}</span>`}`, -1,
+  showCard(`<h3>Inbox</h3><div class="kseg"><button class="${inboxTab === 'needs' ? 'on' : ''}" data-itab="needs">Needs you${needN ? ` \u00b7 ${needN}` : ''}</button><button class="${inboxTab === 'all' ? 'on' : ''}" data-itab="all">Everything \u00b7 ${inbox.notes.length}</button></div>${chips}${list || `<span class="k">${empty}</span>`}<p><button class="blow" data-opennews>Open the News</button> <span class="k">Routine events (built, trained, researched, places, fights) live there.</span></p>`, -1,
     `<div class="kpin"><button class="kghost" data-iauto="1">Auto-slow: ${autoSlow ? 'on' : 'off'}</button><button class="kprim" data-nall="1"${needN ? '' : ' disabled'}>Mark all done</button></div>`);
 }
 
@@ -2359,13 +2362,19 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { di
 // ---------- the Hub (Phase 6.2): Nations, Intel, Money, Build, Market ----------
 let hubOpen = false, hubTab: HubTab = 'nations', hubNation = -1, hubPlace = -1, hubDepot = 0, hubHtmlLast = '', hubTouch = 0;
 const hubUi = hubUi0();
-const hubCtx = (): HubCtx => ({ unitName: (i) => unitLabel(snap as Snapshot, i), formName, s: snap as Snapshot, states: stateNames(), placeName, tier: placeTierOf, hour: 600, depot: hubDepot, ui: hubUi });
+const NEWS_KEY = 'frontline_news_seen';
+let newsSeen = 0; try { newsSeen = Number(localStorage.getItem(NEWS_KEY)) || 0; } catch { /* storage blocked */ }
+const hubCtx = (): HubCtx => ({ unitName: (i) => unitLabel(snap as Snapshot, i), formName, s: snap as Snapshot, states: stateNames(), placeName, tier: placeTierOf, hour: 600, depot: hubDepot, ui: hubUi, nodeXY: (n) => [g.nodeX[n] as number, g.nodeY[n] as number] });
 function renderHub(force = false): void {
   if (!snap) return;
   const el = $('hub');
   if (!force && performance.now() - hubTouch < 700) return;
   const scr = HUB_SCREENS.find((s) => s.id === hubScreenOf(hubTab)) as (typeof HUB_SCREENS)[number];
-  const tabs = scr.tabs.length < 2 ? '' : scr.tabs.map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === hubTab}" class="${k === hubTab ? 'on' : ''}">${hubTabName(k)}</button>`).join('');
+  // News: remember what you had not seen when the tab opened (so it can say "new"), then count everything as seen
+  if (snap.tick < newsSeen) newsSeen = 0; // a new game starts the clock over
+  if (hubTab === 'news') { if (hubUi.newsMark < 0) hubUi.newsMark = newsSeen; if (snap.tick > newsSeen) { newsSeen = snap.tick; try { localStorage.setItem(NEWS_KEY, String(newsSeen)); } catch { /* storage blocked: it counts as new again next visit */ } } } else hubUi.newsMark = -1;
+  const newsN = hubTab === 'news' ? 0 : unseen(newsRowsOf({ ...hubCtx(), ui: { ...hubUi, newsFilter: 0 } }), newsSeen);
+  const tabs = scr.tabs.length < 2 ? '' : scr.tabs.map((k) => `<button role="tab" data-tab="${k}" aria-selected="${k === hubTab}" class="${k === hubTab ? 'on' : ''}">${hubTabName(k)}${k === 'news' && newsN ? ` \u00b7 ${newsN}` : ''}</button>`).join('');
   const body = hubHtml(hubCtx(), hubTab, hubNation, hubPlace), html = `<div class="hh"><b>${scr.name}</b></div>${tabs ? `<div class="tabs" role="tablist">${tabs}</div>` : ''}<div class="hb">${body}</div>`;
   if (html === hubHtmlLast && !force) return;
   const old = el.querySelector('.hb'), top = old ? old.scrollTop : 0, open = [...el.querySelectorAll('details')].map((d) => d.open);
@@ -2443,6 +2452,7 @@ $('hub').addEventListener('click', (e) => {
   else if (kind === 'placev') { hubPlace = Number(a); renderHub(true); }
   else if (kind === 'struct') { send({ type: 'build', owner: 0, node: Number(a), structure: Number(b) }); again(); }
   else if (kind === 'card') { const n = Number(a); cam.cx = g.nodeX[n] as number; cam.cy = g.nodeY[n] as number; cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); selNode = n; closeHub(); placeCard(n); dirty = true; }
+  else if (kind === 'nfilter') { hubUi.newsFilter = Number(a); renderHub(true); }
   else if (kind === 'look') { cam.cx = Number(a); cam.cy = Number(b); cam.scale = Math.max(cam.scale, coverScale * 12); clampCam(); closeHub(); dirty = true; }
   else if (kind === 'spytarget') { hubUi.spyTarget = Number(a); hubUi.spyNode = -1; renderHub(true); }
   else if (kind === 'spynode') { hubUi.spyNode = Number(a); renderHub(true); }
@@ -2510,7 +2520,7 @@ async function resumeSession(): Promise<void> {
 function onCaughtUp(m: Extract<FromWorker, { kind: 'caughtUp' }>): void {
   for (const a of m.items) { const x = a.node >= 0 ? (g.nodeX[a.node] as number) : undefined, y = a.node >= 0 ? (g.nodeY[a.node] as number) : undefined; inbox.add(m.seconds, a.kind === 'assault' ? 'assault' : a.kind === 'contact' ? 'contact' : a.kind === 'lost' ? 'capital' : 'info', alertText(a, placeName, awayNation), x, y); }
   renderInboxBadge();
-  showCard(briefingHtml(m, placeName, awayNation, resumedCapped), -1, '');
+  showCard(briefingHtml({ ...m, summary: awaySummary(m.feed, placeName) }, placeName, awayNation, resumedCapped), -1, '');
 }
 function onAlerts(m: Extract<FromWorker, { kind: 'alerts' }>): void {
   const due = dueTimes(Date.now(), m.from, m.items, (a) => alertText(a, placeName, awayNation));

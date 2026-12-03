@@ -60,7 +60,7 @@ export class PageScheduler implements Scheduler {
 /** What the web page cannot do with the app closed, shown plainly in the Away card. */
 export const ANDROID_NOTE = 'A web page cannot wake your phone once it is closed. Alerts here arrive only while this page is open in the background. Closed-app alerts are planned for the Android app, which will schedule exact local notifications from this same look-ahead list.';
 
-export interface Brief { ticks: number; items: AlertItem[]; heldFire: number; units: [number, number]; funds: [number, number] }
+export interface Brief { ticks: number; items: AlertItem[]; heldFire: number; units: [number, number]; funds: [number, number]; /** What got done meanwhile (label, text), from the News feed. */ summary?: [string, string][] }
 const hrs = (ticks: number): string => { const h = (ticks * TICK_SECONDS) / 3600; return h >= 48 ? (h / 24).toFixed(1) + ' days' : h >= 1 ? h.toFixed(1) + ' hours' : Math.round(h * 60) + ' minutes'; };
 /** The "While you were away" card: what passed, what was seen, and what held. */
 export function briefingHtml(b: Brief, place: (node: number) => string, nation: (n: number) => string, capped: boolean): string {
@@ -69,6 +69,7 @@ export function briefingHtml(b: Brief, place: (node: number) => string, nation: 
   const rows = '<tr><td>Time passed</td><td>' + hrs(b.ticks) + (capped ? ' (the most Away mode runs)' : '') + '</td></tr>'
     + '<tr><td>Your units</td><td>' + b.units[0] + ' → ' + b.units[1] + (du < 0 ? ' (' + -du + ' lost)' : '') + '</td></tr>'
     + '<tr><td>Treasury</td><td>' + (df >= 0 ? '+' : '-') + '$' + Math.abs(df).toLocaleString() + 'M</td></tr>'
+    + (b.summary ?? []).map(([k, v]) => '<tr><td>' + k + '</td><td>' + v + '</td></tr>').join('')
     + (b.heldFire ? '<tr><td>Attacks held back</td><td>' + b.heldFire + ' (Away rule: no attacks while you are away)</td></tr>' : '');
-  return '<h3>While you were away</h3><table>' + rows + '</table>' + (lines || '<span class="k">Nothing needed you: your standing orders held and nobody moved against you.</span>');
+  return '<h3>While you were away</h3><table>' + rows + '</table>' + (lines || '<span class="k">Nothing needed you: your standing orders held and nobody moved against you.</span>') + '<p><button class="blow" data-opennews>Open the News</button></p>';
 }

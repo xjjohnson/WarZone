@@ -90,3 +90,4 @@ export type { SheetRow } from './sheet.js';
 export { HOLD_FIRE, RETURN_FIRE, FIRE_AT_WILL, ROE_NAMES, ROE_TIPS, roeOf, mayFire, mayBombard, supplyPrioOf, PRIO_NAMES, PRIO_TIPS } from './roe.js';
 
 export { scoutView, type Scouted } from './scout.js';
+export { postFeed, feedTick, FEED_MAX, F_BUILT, F_TRAINED, F_RESEARCHED, F_MISSION, F_GAINED, F_LOST, F_BATTLE, type FeedItem } from './feed.js';
