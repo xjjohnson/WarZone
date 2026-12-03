@@ -90,7 +90,9 @@ export function sightMul(w: World, u: number): number { return fxu(w, u, 'sight'
 export function sigMul(w: World, u: number): number { return fxu(w, u, 'sig'); }
 export const defMul = (w: World, u: number): number => fxu(w, u, 'def');
 export const atkMul = (w: World, u: number): number => fxu(w, u, 'atk');
-export const speedMul = (w: World, u: number): number => fxu(w, u, 'speed') * formSpeed(w, u);
+/** Unpaid bills slow every unit of the nation: 2 % a game hour of bankruptcy, down to half speed (design 11.3, Justin 2026-12-03). */
+export const brokeSpeed = (hours: number): number => (hours > 0 ? Math.max(0.5, 1 - 0.02 * hours) : 1);
+export const speedMul = (w: World, u: number): number => fxu(w, u, 'speed') * formSpeed(w, u) * (w.broke.size ? brokeSpeed(w.broke.get(w.owner[u] as number) ?? 0) : 1);
 export const offroadMul = (w: World, u: number): number => (has(w, u, PLOUGH) ? 1.25 : 1);
 export const burnMul = (w: World, u: number): number => 1 / fxu(w, u, 'range');
 export const moraleMul = (w: World, u: number): number => (has(w, u, MEDIC) ? 0.85 : 1);

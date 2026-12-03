@@ -39,6 +39,11 @@ export const taxRateOf = (w: World, owner: number): number => w.taxRate.get(owne
 
 /** Bankruptcy (design 11.3): after the first hour of unpaid bills, morale falls toward this floor and Alert or Combat is cancelled. */
 export const BROKE_MORALE_FLOOR = 30, BROKE_MORALE_PER_HOUR = 1;
+/**
+ * A long shortfall is the only road to disbanding (Justin, 2026-12-03): the treasury never goes below zero and there are no loans. Unpaid bills first
+ * slow the troops and wear their morale down; only after 7 straight game days broke does the weakest-spirited unit walk off, then one more a day.
+ */
+export const DISBAND_AFTER_HOURS = 168, DISBAND_EVERY_HOURS = 24;
 
 /** What a place pays in taxes per game day at tax rate 1: size, scaled by Integrity and the locals' view of its holder. */
 export function placeTax(w: World, node: number): number {
@@ -109,6 +114,11 @@ export function economyTick(w: World): void {
         if (w.owner[u] !== owner || (w.str[u] as number) <= 0) continue;
         if ((w.ready[u] as number) > READY) w.ready[u] = READY;
         if ((w.mor[u] as number) > BROKE_MORALE_FLOOR) w.mor[u] = Math.max(BROKE_MORALE_FLOOR, (w.mor[u] as number) - BROKE_MORALE_PER_HOUR);
+      }
+      const hrs = w.broke.get(owner) as number;
+      if (hrs >= DISBAND_AFTER_HOURS && (hrs - DISBAND_AFTER_HOURS) % DISBAND_EVERY_HOURS === 0) {
+        let worst = -1; for (let u = 0; u < w.count; u++) if (w.owner[u] === owner && (w.str[u] as number) > 0 && (worst < 0 || (w.mor[u] as number) < (w.mor[worst] as number))) worst = u;
+        if (worst >= 0) w.str[worst] = 0;
       }
     }
   }

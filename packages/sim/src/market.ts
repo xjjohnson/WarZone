@@ -32,7 +32,27 @@ export function trade(w: World, owner: number, node: number, res: number, qty: n
   s[res] = (s[res] as number) + qty;
   w.market[res] = Math.max(IDX_MIN, Math.min(IDX_MAX, (w.market[res] as number) * Math.exp(qty / MARKET_DEPTH)));
 }
+/** Stock a depot keeps for its own units before the sheet counts the rest as surplus to sell. */
+export const MARKET_KEEP = 1000;
+/** Points each computer nation trades in a resource in an hour it is in the market, and how far demand swings the price the market settles to. */
+export const AI_LOT = 60, DEMAND_SWING = 0.25;
+const fold = (a: number, b: number, c: number): number => { let h = (a * 73856093) ^ (b * 19349663) ^ (c * 83492791); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; };
+/** Where demand pulls the price this day (design 11.3): each resource has its own slow cycle of about two weeks, so prices rise and fall without anyone trading. */
+export const demandTarget = (day: number, res: number): number => 1 + DEMAND_SWING * Math.sin((2 * Math.PI * day) / (11 + 3 * res) + res * 1.7);
+/**
+ * Every game hour the index drifts toward what demand wants, and each computer nation that is in the market buys or sells a lot of some
+ * resources (deterministic from the nation, hour and resource, no dice). Heavy selling by the AIs pushes a price down, heavy buying pushes it up,
+ * so the player sees the market move on its own and cannot flip the same goods for free (the fee and the spread see to that).
+ */
 export function marketTick(w: World): void {
   if (w.tick % HOUR !== 0 || w.tick === 0) return;
-  for (let k = 0; k < 4; k++) w.market[k] = (w.market[k] as number) + (1 - (w.market[k] as number)) * DRIFT_PER_HOUR;
+  const hour = w.tick / HOUR, day = hour / 24, nations = [...w.nations.keys()].sort((a, b) => a - b);
+  for (let k = 0; k < 4; k++) {
+    let idx = (w.market[k] as number) + (demandTarget(day, k) - (w.market[k] as number)) * DRIFT_PER_HOUR;
+    for (const n of nations) {
+      const r = fold(n, k, Math.floor(hour / 6)) % 5; // a nation stays on one side for six hours: 0 sells, 1 buys, the rest sit out
+      if (r === 0) idx *= Math.exp(-AI_LOT / MARKET_DEPTH); else if (r === 1) idx *= Math.exp(AI_LOT / MARKET_DEPTH);
+    }
+    w.market[k] = Math.max(IDX_MIN, Math.min(IDX_MAX, idx));
+  }
 }
