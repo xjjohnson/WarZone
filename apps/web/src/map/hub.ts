@@ -158,7 +158,7 @@ export function newsText(n: { kind: number; a: number; b: number; x: number }, s
 // ---------- Money ----------
 export function moneyTab(c: HubCtx): string {
   const s = c.s, l = s.ledger, r = s.research, cur = r.cur >= 0 ? TECHS[r.cur] : undefined;
-  let h = `<div class="stats">${stat('Treasury', money(s.funds))}${stat('Net a day', money(l.net), l.net < 0 ? 'bad' : 'good')}${stat('Lasts', l.net < 0 && Number.isFinite(l.days) ? l.days.toFixed(1) + ' d' : 'Steady')}</div>`;
+  let h = `<div class="stats hero">${stat('Treasury', money(s.funds))}${stat('Net a day', money(l.net), l.net < 0 ? 'bad' : 'good')}${stat('Lasts', l.net < 0 && Number.isFinite(l.days) ? l.days.toFixed(1) + ' d' : 'Steady')}</div>`;
   if (s.broke > 0) h += `<div class="alert"><b>Bills unpaid for ${s.broke} h.</b> Alert and Combat are cancelled and morale falls toward ${BROKE_MORALE_FLOOR} % until the treasury can pay.</div>`;
   const out = l.units + l.modules, max = Math.max(l.tax, out, 1);
   h += `<h4>Each game day</h4><div class="bars"><div><span>Taxes</span>${meter(l.tax, max, 'Taxes ' + money(l.tax), 1)}<b>${money(l.tax)}</b></div><div><span>Upkeep</span>${meter(out, max, 'Upkeep ' + money(-out), 4)}<b>${money(-out)}</b></div></div>`;
