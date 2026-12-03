@@ -68,8 +68,8 @@ export function opinion(d: Diplo, t: readonly number[], me: number, other: numbe
 }
 
 /** Answer codes: why a proposal was accepted or refused. */
-export const R_OK = 0, R_WAR = 1, R_OPINION = 2, R_PLAN = 3, R_SOON = 4, R_NOCAUSE = 5, R_HAVE = 6, R_PROUD = 7, R_NOTWAR = 8, R_BROKE = 9, R_TRUST = 10, R_NOALLY = 11, R_ALREADY = 12, R_FAULT = 13, R_BUSY = 14, R_WEAK = 15, R_ASKED = 16, R_HELP = 17, R_FUNDS = 18;
-export const REASONS = ['Accepted', 'We are at war', 'They do not like you enough', 'They are planning against you', 'Too soon after the last deal', 'They see no common cause', 'You already have a deal', 'They think they are winning', 'You are not at war', 'You are a known treaty breaker', 'They do not trust you', 'You are not allied', 'They are already fighting them', 'They say this war is your fault', 'They are already stretched thin', 'They think the enemy is too strong', 'Too soon to ask them again', 'They need more reason than that', 'Not enough money'] as const;
+export const R_OK = 0, R_WAR = 1, R_OPINION = 2, R_PLAN = 3, R_SOON = 4, R_NOCAUSE = 5, R_HAVE = 6, R_PROUD = 7, R_NOTWAR = 8, R_BROKE = 9, R_TRUST = 10, R_NOALLY = 11, R_ALREADY = 12, R_FAULT = 13, R_BUSY = 14, R_WEAK = 15, R_ASKED = 16, R_HELP = 17, R_FUNDS = 18, R_TERMS = 19;
+export const REASONS = ['Accepted', 'We are at war', 'They do not like you enough', 'They are planning against you', 'Too soon after the last deal', 'They see no common cause', 'You already have a deal', 'They think they are winning', 'You are not at war', 'You are a known treaty breaker', 'They do not trust you', 'You are not allied', 'They are already fighting them', 'They say this war is your fault', 'They are already stretched thin', 'They think the enemy is too strong', 'Too soon to ask them again', 'They need more reason than that', 'Not enough money', 'Their terms are too heavy'] as const;
 /** An alliance needs a lighter pact at least this old (design 13.1: the anti-spam rule). */
 export const ALLIANCE_AFTER = 3 * DAY;
 /** The minimum of a war before a ceasefire is considered, and the war weariness that makes anyone accept. */
@@ -143,4 +143,27 @@ export function helpAnswer(d: Diplo, t: readonly number[], me: number, from: num
   const score = terms.reduce((a, x) => a + x[1], 0);
   if (score >= HELP_NEEDED) return [true, R_OK, score, terms];
   return [false, ask.fault > 0 && score + 30 >= HELP_NEEDED ? R_FAULT : wars >= 2 && score + 24 >= HELP_NEEDED ? R_BUSY : r < 0.7 && score + 15 >= HELP_NEEDED ? R_WEAK : R_HELP, score, terms];
+}
+
+// ---------- ceasefire with terms (design 13.6) ----------
+/** What one side asks of the other in a ceasefire: money (positive: the proposer pays; negative: the proposer demands), places each side hands over, and a treaty to sign after. */
+export interface PeaceTerms { pay: number; give: number[]; take: number[]; treaty: number }
+export const noTerms = (): PeaceTerms => ({ pay: 0, give: [], take: [], treaty: 0 });
+export const PAY_STEPS = [-50, -25, -10, 0, 10, 25, 50], MAX_TOWNS = 3;
+/** One unit of place worth (design 12: core city 30, city 10, town 2) is this many millions in a peace deal. */
+export const TOWN_M = 2;
+/**
+ * Would `me` end the war with `from` on these terms? `gain` and `cost` are what `me` receives and gives up, in millions. A nation that is
+ * losing or worn out has slack and accepts to stop the war even if it pays; a proud one that is not losing wants to be paid.
+ */
+export function peaceAnswer(d: Diplo, t: readonly number[], me: number, from: number, gain: number, cost: number, treaty: number): [boolean, number] {
+  const base = evalProposal(d, t, me, from, PEACE);
+  if (!base[0] && (base[1] === R_NOTWAR || base[1] === R_SOON)) return base;
+  let c = cost;
+  if (treaty) { if (trustIn(d, from) < TRUST_REFUSE) return [false, R_TRUST]; c += 5; }
+  const age = d.tick - (d.wars.find((w) => (w[0] === me && w[1] === from) || (w[0] === from && w[1] === me))?.[2] ?? d.tick);
+  const r = d.ratio.get(from) ?? 1;
+  const slack = base[0] ? 5 + 80 * Math.max(0, 1 - r) + (age >= WEARY_AFTER ? 20 : 0) : -20;
+  if (gain - c + slack >= 0) return [true, R_OK];
+  return [false, c > 0 ? R_TERMS : base[1]];
 }

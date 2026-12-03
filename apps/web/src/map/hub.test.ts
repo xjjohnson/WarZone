@@ -80,6 +80,18 @@ describe('story tab (6.3)', () => {
     expect(sheet).toContain('data-deal="h:1:2-1-25"');
     expect(hubHtml({ ...ctx, ui: { ...hubUi0(), deal: { nation: 1, pick: '' } } }, 'nations', 1)).not.toContain('Persuade it to fight');
   });
+  it('the ceasefire sheet offers terms and an incoming offer lists them', () => {
+    const sn = { ...snap, wars: [1], places: new Int32Array([7, 0, 100, 0, 50, 50, 8, 1, 100, 0, 50, 50, 9, 1, 100, 1, 50, 50]), proposals: [[1, 4, 7200, 25, 1, 0, 1, 8]] } as unknown as Snapshot;
+    const c2: HubCtx = { ...ctx, s: sn, tier: (n) => (n === 9 ? 0 : 2), ui: { ...hubUi0(), deal: { nation: 1, pick: 'p:4', terms: { pay: 10, treaty: 1, give: [7], take: [8] } } } };
+    const sheet = hubHtml(c2, 'nations', 1);
+    expect(sheet).toContain('Terms (optional)');
+    expect(sheet).toContain('data-h="dealterm:pay:-25"');
+    expect(sheet).toContain('data-deal="t:1:10:1:7:8"');
+    expect(sheet).not.toContain('dealterm:take:9'); // occupied places are not offered
+    const offer = hubHtml({ ...c2, ui: { ...hubUi0() } }, 'nations', 1);
+    expect(offer).toContain('they pay you $25M');
+    expect(offer).toContain('they ask for Place 8');
+  });
   it('names nations after their starting states, and a Tuned game shows no milestones', () => {
     const h = hubHtml({ ...ctx, s: { ...snap, scn: { ...scn, tuned: true, mode: 4 } } as unknown as Snapshot, states: ['Colorado', 'Texas', 'Oklahoma'] }, 'story');
     expect(h).toContain('Tuned game'); expect(h).not.toContain('First deterrence');

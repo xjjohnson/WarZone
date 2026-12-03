@@ -287,7 +287,7 @@ export function applyCommands(w: World): void {
     if (c.type === 'formBattalion') { formBattalion(w, c.owner, c.node); continue; }
     if (c.type === 'tidy') { const why = tidy(w, c.owner, c.node); if (why) refuse(w, c.owner, why); continue; }
     if (c.type === 'peace') { w.peaceUntil = Math.max(0, Math.round(c.hours * 600)); continue; }
-    if (c.type === 'propose') { proposeTo(w, c.owner, c.to, c.kind); continue; }
+    if (c.type === 'propose') { proposeTo(w, c.owner, c.to, c.kind, c.terms); continue; }
     if (c.type === 'reply') { replyTo(w, c.owner, c.from, c.kind, c.accept); continue; }
     if (c.type === 'breakTreaty') { breakTreaty(w, c.owner, c.with); continue; }
     if (c.type === 'parade') { paradeAt(w, c.owner, c.node); continue; }

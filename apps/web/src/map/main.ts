@@ -2394,7 +2394,7 @@ $('hub').addEventListener('click', (e) => {
   const t = e.target as HTMLElement, send = (command: Command): void => post({ kind: 'command', command }), again = (): void => { setTimeout(() => renderHub(true), 450); };
   const tab = t.closest<HTMLElement>('[data-tab]'); if (tab) { hubTab = tab.dataset['tab'] as HubTab; lastTab[hubScreenOf(hubTab)] = hubTab; hubNation = -1; hubPlace = -1; hubUi.spyTarget = -1; hubUi.spyNode = -1; hubUi.rosterKind = -1; hubUi.trade = null; renderHub(true); return; }
   const dl = t.closest<HTMLElement>('[data-deal]');
-  if (dl) { hubUi.deal = null; const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 'h' ? { type: 'askAlly', owner: 0, ally: n, target: Number((f[2] as string).split('-')[0]), mode: Number((f[2] as string).split('-')[1]), amount: Number((f[2] as string).split('-')[2]) } : f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
+  if (dl) { hubUi.deal = null; const f = (dl.dataset['deal'] as string).split(':'), n = Number(f[1]), k = Number(f[2]); send(f[0] === 't' ? { type: 'propose', owner: 0, to: n, kind: 4, terms: { pay: Number(f[2]), treaty: Number(f[3]), give: (f[4] ?? '').split(',').filter(Boolean).map(Number), take: (f[5] ?? '').split(',').filter(Boolean).map(Number) } } : f[0] === 'h' ? { type: 'askAlly', owner: 0, ally: n, target: Number((f[2] as string).split('-')[0]), mode: Number((f[2] as string).split('-')[1]), amount: Number((f[2] as string).split('-')[2]) } : f[0] === 'a' ? { type: 'aid', owner: 0, to: n, amount: k } : f[0] === 'u' ? { type: 'unite', owner: 0, nation: n, state: k } : f[0] === 'p' ? { type: 'propose', owner: 0, to: n, kind: k } : f[0] === 'r' ? { type: 'reply', owner: 0, from: n, kind: k, accept: f[3] === '1' } : { type: 'breakTreaty', owner: 0, with: n }); again(); return; }
   const ul = t.closest<HTMLElement>('[data-ult]'); if (ul) { const [from, pay] = (ul.dataset['ult'] as string).split(':').map(Number) as [number, number]; send({ type: 'answer', owner: 0, from, pay: !!pay }); again(); return; }
   const po = t.closest<HTMLElement>('[data-posture]'); if (po) { send({ type: 'alert', owner: 0, level: Number((po.dataset['posture'] as string).split(':')[1]) }); again(); return; }
   const h = t.closest<HTMLElement>('[data-h]'); if (!h) return;
@@ -2423,6 +2423,12 @@ $('hub').addEventListener('click', (e) => {
   else if (kind === 'nation') { hubNation = Number(a); hubUi.deal = null; renderHub(true); }
   else if (kind === 'dealopen') { hubUi.deal = { nation: Number(a), pick: '' }; renderHub(true); }
   else if (kind === 'dealclose') { hubUi.deal = null; renderHub(true); }
+  else if (kind === 'dealterm' && hubUi.deal) {
+    const tm = hubUi.deal.terms ?? (hubUi.deal.terms = { pay: 0, treaty: 0, give: [], take: [] }), v = Number(b);
+    if (a === 'pay') tm.pay = v; else if (a === 'treaty') tm.treaty = v;
+    else if (a === 'give' || a === 'take') { const l = tm[a]; const i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else if (l.length < 3) l.push(v); }
+    renderHub(true);
+  }
   else if (kind === 'dealpick' && hubUi.deal) { hubUi.deal.pick = b === undefined ? (a as string) : a + ':' + b; renderHub(true); }
   else if (kind === 'back') { hubUi.deal = null; hubNation = -1; hubPlace = -1; renderHub(true); }
   else if (kind === 'tax') { const r = TAX_RATES[Number(a)]; if (r !== undefined) { send({ type: 'taxRate', owner: 0, rate: r }); again(); } }
