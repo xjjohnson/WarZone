@@ -1,7 +1,7 @@
 import '../style.css';
 import '../map/map.css';
 import './battle.css';
-import { KINDS, CATS, SYSTEM_NAMES, ENGAGE_M, BROKEN, canManeuver, type Snapshot, type Contact, type FromWorker, type ToWorker, type BattleEvent } from '@frontline/sim';
+import { KINDS, CATS, SYSTEM_NAMES, ENGAGE_M, BROKEN, ROUND_TICKS, canManeuver, type Snapshot, type Contact, type FromWorker, type ToWorker, type BattleEvent } from '@frontline/sim';
 import { loadPlace, CONTACT_AT } from './place.js';
 import { bandOf, ECHELON, FIGURES, formation, figureCount, type Band } from './units.js';
 
@@ -229,17 +229,25 @@ function banner(s: Snapshot): void {
   $('objtx').innerHTML = `${objText}<span class="p">Enemy units broken: ${foes} · yours lost: ${own} · ${left} fighting · ${s.contacts.length} contacts</span>`;
 }
 const REASON: Record<BattleEvent['reason'], string> = { destroyed: 'destroyed', 'shot down': 'shot down', morale: 'morale broke', flanked: 'flanked and broke', 'out of supply': 'out of supply', disabled: 'hit', captured: 'taken prisoner' };
+const clock = (tick: number): string => `${Math.floor((tick * 6) / 3600)}:${String(Math.floor(((tick * 6) % 3600) / 60)).padStart(2, '0')}`;
+/** The battle report as a timeline: strengths and the next round on top, then one block per 15-minute round with who was hit. */
 function report(): void {
   const el = $('report');
   if (!el.hidden) { el.hidden = true; return; }
-  const rs = snap?.reports ?? [];
-  const tot = (o: boolean, k: 'killed' | 'wounded' | 'prisoners'): number => rs.filter((r) => (r.owner === ME) === o).reduce((a, r) => a + r[k], 0);
-  el.innerHTML = `<button class="x" aria-label="Close">×</button><h3>Battle report</h3>
-  <p class="k">Losses in strength points: yours ${tot(true, 'killed')} killed, ${tot(true, 'wounded')} wounded, ${tot(true, 'prisoners')} taken prisoner. Enemy (as far as you can tell) ${tot(false, 'killed')} killed, ${tot(false, 'wounded')} wounded, ${tot(false, 'prisoners')} prisoners.</p>
-  ${rs.length ? `<table>${[...rs].reverse().map((r) => `<tr><td class="${r.owner === ME ? 'own' : 'foe'}">${r.owner === ME ? nameOf(r.unit) : 'Enemy ' + (KINDS[r.kind]?.name ?? '').toLowerCase()}</td><td>${r.reason === 'disabled' ? `${SYSTEM_NAMES[r.system ?? 0] ?? 'A system'} knocked out` : REASON[r.reason]} at ${Math.floor(r.tick * 6 / 3600)}:${String(Math.floor((r.tick * 6 % 3600) / 60)).padStart(2, '0')}<br><span class="k">dug in x${r.mods.entrench}, frontage x${r.mods.frontage}${r.mods.supply < 1 ? ', out of supply' : ''}</span></td></tr>`).join('')}</table>` : '<p>No unit has broken yet. Units break when morale falls below ' + BROKEN + '%.</p>'}
-  <p><button id="again">Restart the battle</button></p>`;
+  const rs = snap?.reports ?? [], bs = snap?.battles ?? [];
+  const sum = (o: boolean, k: 'killed' | 'wounded' | 'prisoners'): number => rs.filter((r) => (r.owner === ME) === o).reduce((a, r) => a + r[k], 0);
+  const mine = bs.reduce((a, b) => a + b.mine[1], 0), foe = bs.reduce((a, b) => a + b.foe[1], 0), top = Math.max(mine, foe, 1), next = bs.length ? Math.min(...bs.map((b) => b.next)) : -1;
+  const odds = !bs.length ? 'No fight' : mine > foe * 1.25 ? 'You lead' : foe > mine * 1.25 ? 'They lead' : 'Even';
+  const rounds = new Map<number, BattleEvent[]>(); for (const r of rs) { const k = Math.floor(r.tick / ROUND_TICKS); (rounds.get(k) ?? rounds.set(k, []).get(k) as BattleEvent[]).push(r); }
+  const body = [...rounds.entries()].sort((x, y) => y[0] - x[0]).map(([k, list]) => `<div class="rnd"><div class="rh"><b>Round ${k + 1}</b><span>${clock(k * ROUND_TICKS)}</span></div>${list.map((r) => `<div class="re ${r.owner === ME ? 'own' : 'foe'}"><i></i><span>${r.owner === ME ? nameOf(r.unit) : 'Enemy ' + (KINDS[r.kind]?.name ?? '').toLowerCase()} ${r.reason === 'disabled' ? `${SYSTEM_NAMES[r.system ?? 0] ?? 'A system'} knocked out` : REASON[r.reason]}<small>${clock(r.tick)} · dug in x${r.mods.entrench}, frontage x${r.mods.frontage}${r.mods.supply < 1 ? ', out of supply' : ''}</small></span><b>${r.killed + r.wounded + r.prisoners ? '−' + (r.killed + r.wounded + r.prisoners) : ''}</b></div>`).join('')}</div>`).join('');
+  el.innerHTML = `<div class="grab"></div><button class="x" aria-label="Close">×</button><h3>Battle report</h3><p class="k">${bs.length ? `${bs.length} fight${bs.length > 1 ? 's' : ''} going on${next >= 0 ? `, next hits in ${Math.max(1, Math.ceil(next / 60))} min` : ''}. One round lands every 15 game minutes.` : 'No fight right now.'}</p>
+  <div class="tiles"><div><span>You</span><b>${mine}</b><i class="bar"><u style="width:${Math.round((mine / top) * 100)}%"></u></i></div><div><span>Enemy</span><b>${foe}</b><i class="bar f"><u style="width:${Math.round((foe / top) * 100)}%"></u></i></div><div><span>Odds</span><b>${odds}</b></div></div>
+  <p class="k">Lost so far, in strength points: you ${sum(true, 'killed')} killed, ${sum(true, 'wounded')} wounded, ${sum(true, 'prisoners')} prisoners. Enemy, as far as you can tell: ${sum(false, 'killed')} killed, ${sum(false, 'wounded')} wounded, ${sum(false, 'prisoners')} prisoners.</p>
+  <h4>Rounds</h4>${body || '<p class="k">No unit has broken yet.</p>'}
+  <div class="pin"><button id="again">Restart the battle</button><button id="rclose">Close</button></div>`;
   el.hidden = false;
   el.querySelector('.x')?.addEventListener('click', () => { el.hidden = true; });
+  el.querySelector('#rclose')?.addEventListener('click', () => { el.hidden = true; });
   el.querySelector('#again')?.addEventListener('click', () => { el.hidden = true; start(); refresh(); });
 }
 
