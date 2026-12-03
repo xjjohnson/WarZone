@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Inbox, MAX_NOTES, autoSlowTo, clockText } from './inbox';
+import { Inbox, MAX_NOTES, autoSlowTo, clockText, inboxRows, dayLabel } from './inbox';
 
 describe('inbox', () => {
   it('keeps newest first, counts unread and caps its length', () => {
@@ -13,5 +13,12 @@ describe('inbox', () => {
     expect(autoSlowTo(60, 'battle')).toBe(4); expect(autoSlowTo(4, 'battle')).toBeNull();
     expect(autoSlowTo(15, 'assault')).toBe(1); expect(autoSlowTo(0, 'capital')).toBeNull(); expect(autoSlowTo(240, 'info')).toBeNull();
   });
+  it('counts only unread notes that can need you, and lists by tab and kind', () => {
+    const b = new Inbox(); const a = b.add(1, 'info', 'a'); const c = b.add(2, 'assault', 'c'); b.add(3, 'contact', 'd');
+    expect(b.needs().length).toBe(2); b.markOne(c.id); expect(b.needs().length).toBe(1); expect(a.read).toBe(false);
+    expect(inboxRows(b.notes, 'needs').map((n) => n.text)).toEqual(['d']);
+    expect(inboxRows(b.notes, 'all', 1).map((n) => n.text)).toEqual(['c']); expect(inboxRows(b.notes, 'all', 0).length).toBe(3);
+  });
+  it('names days', () => { expect(dayLabel(100, 200)).toBe('Today'); expect(dayLabel(100, 86400 + 5)).toBe('Yesterday'); expect(dayLabel(100, 3 * 86400)).toBe('Day 1'); });
   it('formats game time', () => { expect(clockText(3600 * 2 + 36 * 60)).toBe('02:36'); });
 });
