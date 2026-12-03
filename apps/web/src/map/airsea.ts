@@ -1,7 +1,7 @@
 // The map screen's part of the air and naval build: what the unit card shows for a based aircraft or a ship, the buttons that give
 // sorties and naval orders, the base and harbour lines on a place card, and the sortie reports for the Inbox. Pure functions on the
 // snapshot so they can be tested without the map.
-import { KINDS, SORTIE_STATES, MISSION_NAMES, BAND_NAMES, BAND_TIPS, NAVAL_NAMES, NAVAL_TIPS, HARBOUR_NEED, PASSES, SHIP_RANGES, AIM_NAMES, AIM_TIPS, LOADOUTS, isAir, isShip, type Snapshot } from '@frontline/sim';
+import { KINDS, SORTIE_STATES, MISSION_NAMES, BAND_NAMES, BAND_TIPS, NAVAL_NAMES, NAVAL_TIPS, HARBOUR_NEED, PASSES, SHIP_RANGES, AIM_NAMES, AIM_TIPS, LOADOUTS, TRANSPORT_HELI, TRANSPORT_AIR, isAir, isShip, type Snapshot } from '@frontline/sim';
 
 const row = (k: string, v: string): string => `<tr><td class="k">${k}</td><td>${v}</td></tr>`;
 export const PARKED_ST = 0, NOT_BASED = 255;
@@ -23,6 +23,10 @@ export const PICK_HINT: Record<AirPick, string> = {
 /** Rows for a based aircraft or a ship on its unit card. */
 export function airSeaRows(s: Snapshot, i: number, placeName: (n: number) => string): string {
   const k = s.kind[i] as number, a = s.air;
+  if (k === TRANSPORT_HELI || k === TRANSPORT_AIR) {
+    const fuel = s.fuel[i] as number, reach = Math.floor((fuel / 100) * (KINDS[k]?.rangeKm ?? 0));
+    return row('Fuel', `${Math.round(fuel)} %, reaches about ${reach} km`) + row('Refuels at', k === TRANSPORT_HELI ? 'any place you hold (land within 3 km of it)' : 'an airfield, military base or Air base of yours (land within 3 km of it)');
+  }
   if (isAir(k)) {
     const st = a.st[i] as number;
     if (st === NOT_BASED) return row('Base', 'None yet. Fly it to an airfield, military base or Air base of yours and it is based there.');
@@ -53,6 +57,7 @@ export function roles(s: Snapshot, i: number): { air: boolean; ground: boolean; 
 /** Order buttons for a based aircraft or a ship (the map pick, Return, altitude bands). `pick` is the pick in progress for this unit, `aim` the Aim at chosen for a strike on a place. */
 export function airSeaActs(s: Snapshot, i: number, pick: AirPick | null, aim = 0): string {
   const k = s.kind[i] as number, a = s.air, b = (key: string, label: string, title = '', on = false): string => `<button class="blow${on ? ' on' : ''}" data-air="${key}"${title ? ` title="${title}"` : ''}>${label}</button> `;
+  if (k === TRANSPORT_HELI || k === TRANSPORT_AIR) return `<div class="airacts">${b('rtb', 'Return to base', 'Fly to the nearest base of yours to refuel')}</div>`;
   if (isAir(k) && a.st[i] !== NOT_BASED) {
     const band = a.band[i] as number, r = roles(s, i), tap = (m: AirPick, label: string, title: string, wait: string): string => b(m, pick === m ? wait : label, title, pick === m);
     const air = r.air ? tap('patrol', 'Patrol', 'Circle a spot and fight enemy aircraft there', 'Tap a spot') + tap('intercept', 'Intercept', 'Go after one enemy aircraft you can see: one pass, then home', 'Tap an aircraft') + tap('escort', 'Escort', 'Fly beside an aircraft of yours and fight what comes at it', 'Tap your aircraft') : '';
