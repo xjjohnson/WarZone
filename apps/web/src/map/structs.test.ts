@@ -21,3 +21,13 @@ describe('structures at a glance', () => {
   it('summarises in words', () => { expect(summary(ind({ 0: 1 }, { building: [1, 2] }))).toBe('Barracks 1; building Motor pool'); });
   it('gives every structure a glyph', () => { expect(chipsOf(ind(Object.fromEntries(STRUCTURES.map((_, k) => [k, 1])))).length).toBe(STRUCTURES.length - 1); });
 });
+
+import { seenLine } from './structs';
+describe('scouted places', () => {
+  it('says what is known and how fresh', () => {
+    const lv = new Array(STRUCTURES.length).fill(0); lv[0] = 2;
+    expect(seenLine({ level: 3, levels: lv, total: 2, seen: 100 }, 100, true)).toBe('Barracks 2 (in view now).');
+    expect(seenLine({ level: 3, levels: lv, total: 2, seen: 0 }, 7200, false)).toBe('Barracks 2 (seen 2 h ago).');
+    expect(seenLine({ level: 2, levels: [], total: 5, seen: 0 }, 60, true)).toMatch(/about 5 levels/);
+  });
+});

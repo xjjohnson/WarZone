@@ -86,3 +86,5 @@ export { DOMAINS, FIELD_NAMES, POLICY_DEFAULT, F_READY, F_EMIT, F_FALL, F_ROE, F
 export { unitSheet } from './sheet.js';
 export type { SheetRow } from './sheet.js';
 export { HOLD_FIRE, RETURN_FIRE, FIRE_AT_WILL, ROE_NAMES, ROE_TIPS, roeOf, mayFire, mayBombard, supplyPrioOf, PRIO_NAMES, PRIO_TIPS } from './roe.js';
+
+export { scoutView, type Scouted } from './scout.js';

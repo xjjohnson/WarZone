@@ -150,6 +150,7 @@ import type { Ledger } from './economy.js';
 /** One of the viewer's places with structures or queues: levels, the build in progress as [structure, hours left], and queues as [structure, [kind, hours left][]]. */
 export interface Industry { node: number; /** 4B.4: garrison points, their full strength and the place's Integrity, for the living scene. */ gar: number; garMax: number; integrity: number; /** Compound kind (0 none, 1 city, 2 military base) and 1 when it is your national capital (4B.0). */ cmp: number; cap: number; levels: number[]; /** Compound grid side (0 without one) and placed items [structure, x, y, health, store]. */ size: number; lay: [number, number, number, number, number][]; /** Tile being built on, or null. */ site: [number, number, number] | null; building: [number, number] | null; /** Builds waiting behind it: [structure, x or -1, y or -1]. */ waiting: [number, number, number][]; queues: [number, [number, number][]][] }
 
+import type { Scouted } from './scout.js';
 import type { AssaultView } from './assault.js';
 import type { SpyView } from './spies.js';
 export interface Snapshot {
@@ -212,6 +213,8 @@ export interface Snapshot {
   wars: number[];
   missions: { kind: number; have: number; need: number; reward: number }[];
   industry: Industry[];
+  /** Enemy places your units, places or agents make out right now (2 classified: how much is built; 3 identified: the structure levels). */
+  scouted: Scouted[];
   /** Held-place sight: flat groups of [x, y, eyes in metres, radar in metres, node, fading 1/0, share of range kept in percent] for your places, and radar posts of others that your EW teams or AWACS hear as [node, owner, reach in metres]. */
   eyes: number[]; heard: number[];
   /** Counties (design 16.7): flat groups of [county id, top holder, its share in percent, your share in percent, mood toward you or -1]. */
