@@ -191,7 +191,7 @@ export function assaultStep(w: World, node: number, p: Place, host: readonly num
 /** The base falls: structures lose a level, the queues are lost, and a capital falling is a shock but not the end. */
 function capture(w: World, node: number, p: Place, by: number): void {
   const old = p.owner, wasCapital = p.cap === old + 1;
-  p.owner = by; p.integrity *= 0.85; p.occ = 0; p.empty = 0; p.gar = 4; delete p.as; delete p.post; delete p.sq; delete p.bq; delete p.q;
+  p.owner = by; p.integrity *= 0.85; p.occ = 0; p.empty = 0; p.gar = 4; delete p.as; delete p.post; delete p.sq; delete p.bq; delete p.bqn; delete p.q;
   for (const i of p.lay ?? []) i.hp -= 40;
   const lay = p.lay ?? [], b = (p.b ??= []);
   for (const i of lay.filter((x) => x.hp <= 0)) { b[i.s] = Math.max(0, (b[i.s] ?? 0) - 1); lay.splice(lay.indexOf(i), 1); }

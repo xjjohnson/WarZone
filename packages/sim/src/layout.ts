@@ -36,9 +36,11 @@ export function fitsAt(p: Place, s: number, x: number, y: number, skip = -1): bo
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x + f[0] > n || y + f[1] > n - 1) return false;
   const lay = p.lay ?? [];
   for (let i = 0; i < lay.length; i++) { const o = lay[i] as Item, g = FOOT[o.s] as [number, number]; if (i !== skip && overlap(x, y, f[0], f[1], o.x, o.y, g[0], g[1])) return false; }
-  if (p.bq && p.bq.x !== undefined && p.bq.y !== undefined) { const g = FOOT[p.bq.s] as [number, number]; if (overlap(x, y, f[0], f[1], p.bq.x, p.bq.y, g[0], g[1])) return false; }
+  for (const j of [p.bq, ...(p.bqn ?? [])]) if (j && j.x !== undefined && j.y !== undefined) { const g = FOOT[j.s] as [number, number]; if (overlap(x, y, f[0], f[1], j.x, j.y, g[0], g[1])) return false; }
   return true;
 }
+/** Levels (or instances) of a structure including the ones queued to be built. */
+export const plannedOf = (p: Place, s: number): number => (p.b?.[s] ?? 0) + (p.bq?.s === s ? 1 : 0) + (p.bqn ?? []).filter((j) => j.s === s).length;
 /** The free spot nearest the middle of the compound (ties: top row first, then left), or null when it is full. */
 export function autoSpot(p: Place, s: number): [number, number] | null {
   const n = sizeOf(p), f = FOOT[s]; if (!n || !f) return null;
@@ -52,7 +54,7 @@ export function autoSpot(p: Place, s: number): [number, number] | null {
 /** Why a structure cannot go in the compound at x,y (or anywhere, when x and y are missing), or null. Upgrades of an instance already placed need no room. */
 export function roomWhy(p: Place, s: number, x?: number, y?: number): string | null {
   if (!p.cmp) return null;
-  if (!MULTI.has(s) && (p.b?.[s] ?? 0) > 0) return null; // a level on a structure already standing needs no new room
+  if (!MULTI.has(s) && plannedOf(p, s) > 0) return null; // a level on a structure already standing needs no new room
   if (x !== undefined && y !== undefined) return fitsAt(p, s, x, y) ? null : 'It does not fit there: keep it inside the walls and clear of other structures.';
   return autoSpot(p, s) ? null : 'There is no room in the compound: a bigger command post widens the walls.';
 }

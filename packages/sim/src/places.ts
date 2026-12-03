@@ -12,7 +12,7 @@ import { type Item, syncLayout, layoutHour, adjacent, YARD_I as LAY_YARD, COMMAN
 export interface Place {
   owner: number; first: number; integrity: number; occ: number; empty: number; rep?: Record<number, number>;
   /** Structures (production.ts): level of each kind, the one being built, and a queue of units per producing structure. */
-  b?: number[]; bq?: { s: number; left: number; x?: number; y?: number }; q?: Record<number, { kind: number; left: number }[]>;
+  b?: number[]; bq?: { s: number; left: number; x?: number; y?: number }; /** Builds waiting behind the active one (already paid; level follows the order). */ bqn?: { s: number; x?: number; y?: number }[]; q?: Record<number, { kind: number; left: number }[]>;
   /** 4B.0: the place has a walled compound (design 16.7), and `cap` is the owner + 1 when it is that nation's national capital. */
   cmp?: 1 | 2; cap?: number;
   /** 4B.1: placed structure instances in the compound (only places with a compound). */
@@ -97,8 +97,8 @@ export function buy(w: World, buyer: number, node: number): void {
 export const START_COMPOUNDS = 5, START_BASES = 3;
 /** Promotion fee in millions by tier: a held city or base becomes a compound. */
 export const PROMOTE_COST: Record<number, number> = { 0: 60, 1: 40, 5: 50 };
-/** What a starting compound comes with (structure index and level): command post and a guard tower; a base adds barracks and a motor pool. */
-const START_BUILT: [number, number][] = [[8, 1], [9, 1]], START_BASE_BUILT: [number, number][] = [[0, 1], [1, 1]];
+/** What a starting compound comes with (structure index and level). Since 2026-12-03 (Justin): nothing. Compounds and bases start empty; level 1 structures are cheap and quick. Kept as data so a scenario could hand out a head start. */
+const START_BUILT: [number, number][] = [], START_BASE_BUILT: [number, number][] = [];
 function partlyBuilt(p: Place, base: boolean): void {
   const b = (p.b ??= []);
   for (const [s, l] of [...START_BUILT, ...(base ? START_BASE_BUILT : [])]) { while (b.length <= s) b.push(0); if ((b[s] ?? 0) < l) b[s] = l; }
@@ -177,7 +177,7 @@ export function cede(w: World, owner: number, node: number, to: number): boolean
 /** A nation that holds a state owns every place in it nobody holds yet (cities, towns, airfields, ports, bases). */
 export function claimState(w: World, owner: number, state: number): void {
   const nav = w.nav; if (!nav?.nodeState) return;
-  for (let n = 0; n < nav.nodeX.length; n++) if (nav.nodeState[n] === state && placeTier(nav, n) >= 0 && !w.places.has(n)) { const p: Place = { owner, first: owner, integrity: 100, occ: 0, empty: 0 }; if (placeTier(nav, n) === CORE) p.b = [1, 1, 0, 0, 0, 1, 1]; /* a basic set: barracks, motor pool, factory, finance centre */ w.places.set(n, p); }
+  for (let n = 0; n < nav.nodeX.length; n++) if (nav.nodeState[n] === state && placeTier(nav, n) >= 0 && !w.places.has(n)) { const p: Place = { owner, first: owner, integrity: 100, occ: 0, empty: 0 }; /* places start empty: the compound is bare and you build level 1 structures (cheap and quick) */ w.places.set(n, p); }
 }
 /** Places with their own local reputation, as [x, y, place] for the awareness sweep. */
 export function localPlaces(w: World): [number, number, Place][] {

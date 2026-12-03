@@ -124,6 +124,8 @@ export type Command =
   /** Queue a unit at a place you hold; needs the right structure and level, pays now. */
   | { type: 'train'; owner: number; node: number; kind: number }
   /** Drop a queued unit and get half its price back. */
+  /** Drop a job of the build queue (0 is the one under way) and get half its price back; only the last job of a structure can go. */
+  | { type: 'cancelBuild'; owner: number; node: number; index: number }
   | { type: 'cancelTrain'; owner: number; node: number; structure: number; index: number }
   /** Drop one of your missions (by its place in the list); the next comes after a pause. */
   | { type: 'skipMission'; owner: number; index: number }
@@ -146,7 +148,7 @@ import type { BattleEvent } from './combat.js';
 import type { Ledger } from './economy.js';
 
 /** One of the viewer's places with structures or queues: levels, the build in progress as [structure, hours left], and queues as [structure, [kind, hours left][]]. */
-export interface Industry { node: number; /** 4B.4: garrison points, their full strength and the place's Integrity, for the living scene. */ gar: number; garMax: number; integrity: number; /** Compound kind (0 none, 1 city, 2 military base) and 1 when it is your national capital (4B.0). */ cmp: number; cap: number; levels: number[]; /** Compound grid side (0 without one) and placed items [structure, x, y, health, store]. */ size: number; lay: [number, number, number, number, number][]; /** Tile being built on, or null. */ site: [number, number, number] | null; building: [number, number] | null; queues: [number, [number, number][]][] }
+export interface Industry { node: number; /** 4B.4: garrison points, their full strength and the place's Integrity, for the living scene. */ gar: number; garMax: number; integrity: number; /** Compound kind (0 none, 1 city, 2 military base) and 1 when it is your national capital (4B.0). */ cmp: number; cap: number; levels: number[]; /** Compound grid side (0 without one) and placed items [structure, x, y, health, store]. */ size: number; lay: [number, number, number, number, number][]; /** Tile being built on, or null. */ site: [number, number, number] | null; building: [number, number] | null; /** Builds waiting behind it: [structure, x or -1, y or -1]. */ waiting: [number, number, number][]; queues: [number, [number, number][]][] }
 
 import type { AssaultView } from './assault.js';
 import type { SpyView } from './spies.js';

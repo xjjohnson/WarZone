@@ -10,7 +10,7 @@ import { upkeepKind } from './economy.js';
 import { isShip } from './nav.js';
 import { unlockedFor, fxOf, PHASED_ARRAY } from './research.js';
 import type { World } from './world.js';
-import { roomWhy, placeBuilt, adjacent, autoSpot, MULTI, BARRACKS_I, RECRUIT_I, PAIR_TRAIN } from './layout.js';
+import { roomWhy, placeBuilt, adjacent, autoSpot, plannedOf, MULTI, BARRACKS_I, RECRUIT_I, PAIR_TRAIN } from './layout.js';
 import { enqueue } from './world.js';
 
 const HOUR = 600;
@@ -23,7 +23,7 @@ export const COMMAND = 8, TOWER = 9, BUNKER = 10, AASITE = 11, RADARPOST = 12, D
  * `national`: only the national capital can host it. `soon`: the structure is built and counted but its main effect arrives in a later chunk.
  */
 export interface Structure { name: string; cost: number; hours: number; why: string; produces: boolean; multi?: boolean; national?: boolean; soon?: boolean }
-/** Base cost in millions and hours for level 1. Level n costs n times as much and takes 1 + 0.6 (n - 1) times as long (as in V1). */
+/** Base cost in millions and hours at the full price. A first level is cheap and quick (see `buildCost`); level n then costs n - 0.6 times the base and takes 1 + 0.6 (n - 1) times as long. */
 export const STRUCTURES: Structure[] = [
   { name: 'Barracks', cost: 30, hours: 6, produces: true, why: 'Trains infantry, engineers and, at higher levels, special forces and headquarters.' },
   { name: 'Motor pool', cost: 40, hours: 8, produces: true, why: 'Builds trucks, armour, recon, decoys and, at higher levels, electronic warfare teams.' },
@@ -74,8 +74,13 @@ const CAPS: Record<number, Record<number, number>> = {
 export const maxLevel = (tier: number, s: number): number => CAPS[tier]?.[s] ?? MAX_LEVEL[tier] ?? 1;
 export const hosts = (tier: number): number[] => HOSTS[tier] ?? [];
 export const levelOf = (p: Place | undefined, s: number): number => p?.b?.[s] ?? 0;
-export const buildCost = (s: number, level: number): number => (STRUCTURES[s] as Structure).cost * ((STRUCTURES[s] as Structure).multi ? 1 : level);
-export const buildHours = (s: number, level: number): number => (STRUCTURES[s] as Structure).hours * ((STRUCTURES[s] as Structure).multi ? 1 : 1 + 0.6 * (level - 1));
+/** Level 1 of a single structure costs 40 % of the base price and takes a quarter of the base time (a barracks: $12M, 1.5 h); upgrades cost more and take longer. */
+export const FIRST_COST = 0.4, FIRST_TIME = 0.25;
+export const buildCost = (s: number, level: number): number => { const d = STRUCTURES[s] as Structure; return Math.round(d.cost * (d.multi ? 1 : level === 1 ? FIRST_COST : level - 0.6) * 10) / 10; };
+export const buildHours = (s: number, level: number): number => { const d = STRUCTURES[s] as Structure; return d.hours * (d.multi ? 1 : level === 1 ? FIRST_TIME : 1 + 0.6 * (level - 1)); };
+/** Jobs a place holds at once: the active build plus those waiting (each paid when queued). */
+export const BUILD_QUEUE_MAX = 5;
+export const buildJobs = (p: Place): number => (p.bq ? 1 : 0) + (p.bqn?.length ?? 0);
 
 /** What builds each unit kind: [structure, level]. Same order as KINDS. */
 export const NEEDS: [number, number][] = [
@@ -107,8 +112,8 @@ export function buildWhy(w: World, owner: number, node: number, s: number, x?: n
   const tier = placeTier(nav, node);
   if (!hosts(tier).includes(s)) return `A ${STRUCTURES[s]?.name.toLowerCase() ?? 'structure'} cannot go here.`;
   if ((STRUCTURES[s] as Structure).national && p.cap !== owner + 1) return 'Only your national capital can host it.';
-  if (p.bq) return 'Already building something here: one at a time.';
-  const next = levelOf(p, s) + 1;
+  if (buildJobs(p) >= BUILD_QUEUE_MAX) return `The build queue is full (${BUILD_QUEUE_MAX}).`;
+  const next = plannedOf(p, s) + 1;
   if (next > maxLevel(tier, s)) return (STRUCTURES[s] as Structure).multi ? `This place already holds as many as it can (${maxLevel(tier, s)}).` : 'Already as high as this kind of place goes.';
   if (p.occ > 0) return 'Troops are taking the place: no building.';
   if (s === RADARPOST && next >= 3 && !(w.research.get(owner)?.done.includes(PHASED_ARRAY) ?? false)) return 'A level 3 radar needs the Phased-array radar technology first.';
@@ -127,10 +132,31 @@ export function trainWhy(w: World, owner: number, node: number, kind: number): s
   return null;
 }
 export function startBuild(w: World, node: number, s: number, x?: number, y?: number): void {
-  const p = w.places.get(node) as Place, next = levelOf(p, s) + 1;
+  const p = w.places.get(node) as Place, next = plannedOf(p, s) + 1;
   w.funds.set(p.owner, (w.funds.get(p.owner) ?? 0) - buildCost(s, next));
-  p.bq = { s, left: Math.round(buildHours(s, next) * HOUR) };
-  if (p.cmp && (MULTI.has(s) || next === 1)) { const at = x !== undefined && y !== undefined ? [x, y] : autoSpot(p, s); if (at) { p.bq.x = at[0]; p.bq.y = at[1]; } }
+  const job: { s: number; left?: number; x?: number; y?: number } = { s };
+  if (p.cmp && (MULTI.has(s) || next === 1)) { const at = x !== undefined && y !== undefined ? [x, y] : autoSpot(p, s); if (at) { job.x = at[0]; job.y = at[1]; } }
+  if (p.bq) { (p.bqn ??= []).push(job); return; }
+  p.bq = { s, left: Math.round(buildHours(s, levelOf(p, s) + 1) * HOUR), ...(job.x !== undefined ? { x: job.x, y: job.y as number } : {}) };
+}
+/** Level this queue entry will reach: the standing level plus the jobs for the same structure before it (index 0 is the active build). */
+export function jobLevel(p: Place, index: number): number {
+  const jobs = [p.bq, ...(p.bqn ?? [])]; const s = (jobs[index] as { s: number }).s;
+  return (p.b?.[s] ?? 0) + jobs.slice(0, index + 1).filter((j) => j?.s === s).length;
+}
+/** Drop the last job of the build queue (the active one when it stands alone) and refund half its price. Earlier jobs of the same structure stay, so levels stay in order. */
+export function cancelBuild(w: World, owner: number, node: number, index: number): void {
+  const p = w.places.get(node); if (!p || p.owner !== owner || !p.bq) return;
+  const n = buildJobs(p), jobs = [p.bq, ...(p.bqn ?? [])]; if (index < 0 || index >= n) return;
+  const s = (jobs[index] as { s: number }).s; if (jobs.slice(index + 1).some((j) => j?.s === s)) return;
+  const lvl = jobLevel(p, index);
+  w.funds.set(owner, (w.funds.get(owner) ?? 0) + buildCost(s, lvl) / 2);
+  if (index === 0) { const nx = p.bqn?.shift(); if (nx) startNext(p, nx); else delete p.bq; }
+  else (p.bqn as unknown[]).splice(index - 1, 1);
+  if (p.bqn && !p.bqn.length) delete p.bqn;
+}
+function startNext(p: Place, j: { s: number; x?: number; y?: number }): void {
+  p.bq = { s: j.s, left: Math.round(buildHours(j.s, levelOf(p, j.s) + 1) * HOUR), ...(j.x !== undefined ? { x: j.x, y: j.y as number } : {}) };
 }
 export function queueUnit(w: World, node: number, kind: number): void {
   const p = w.places.get(node) as Place, s = (NEEDS[kind] as [number, number])[0];
@@ -161,6 +187,7 @@ export function productionTick(w: World): void {
         const done = p.bq; delete p.bq;
         b[done.s] = (b[done.s] ?? 0) + 1; placeBuilt(p, done.s, done.x, done.y);
         if (done.s === DEPOT) enqueue(w, { type: 'depot', owner: p.owner, node });
+        const nx = p.bqn?.shift(); if (nx) startNext(p, nx); if (p.bqn && !p.bqn.length) delete p.bqn;
       }
     }
     // 6.7: the people of a place that is still Unsettled do not train for their new holder (queues keep their place in line)
