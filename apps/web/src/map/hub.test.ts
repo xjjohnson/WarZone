@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hubHtml, HUB_TABS, meter, contactLabel, STEP_COLOURS, type HubCtx } from './hub';
+import { hubHtml, hubUi0, HUB_TABS, meter, contactLabel, STEP_COLOURS, type HubCtx } from './hub';
 import type { Snapshot } from '@frontline/sim';
 
 const snap = {
@@ -31,7 +31,9 @@ describe('hub', () => {
     expect(h.indexOf('Unknown blip')).toBeLessThan(h.indexOf('last seen')); expect(h).toContain('backed down'); expect(contactLabel(snap.contacts[0] as never)).toBe('Unknown blip');
   });
   it('market buttons need a depot', () => {
-    expect(hubHtml(ctx, 'market')).toContain('data-h="trade:0:100"');
+    expect(hubHtml(ctx, 'market')).toContain('data-h="tradeopen:0:0"');
+    const sheet = hubHtml({ ...ctx, ui: { ...hubUi0(), trade: { res: 0, qty: 100, sell: false } } }, 'market');
+    expect(sheet).toContain('data-h="trade:0:100"'); expect(sheet).toContain('class="kpin"'); expect(sheet).toContain('data-h="tradeside:1"');
     expect(hubHtml({ ...ctx, s: { ...snap, depots: [] } as Snapshot }, 'market')).toContain('need a depot');
   });
   it('meter clamps and the step colours are six distinct hues', () => {
