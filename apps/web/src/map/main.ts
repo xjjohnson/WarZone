@@ -9,6 +9,7 @@ import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, A
 import { Saves } from '../saves';
 import { MODES, AGENT_COVER, type Mode, chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM, drawBattle, drawFallen, FALLEN_TICKS, hpColor, hpWord } from './present';
+import { drawStructs, modeAt } from './structs';
 import { BUILD_QUEUE_MAX, unitSheet, ROE_NAMES, PRIO_NAMES, corpsKey, domainOf, KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, ATTACK, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
 import { paintRelief } from './terrain.js';
@@ -127,6 +128,7 @@ let gather: { ids: number[]; ech: number; node: number } | null = null;
 let addMode = false, boxFrom: [number, number] | null = null, boxTo: [number, number] | null = null, boxTimer = 0;
 let supplyKey = '', supplyEdges: number[] = [];
 /** Intel mode, and who holds each place (design 6.0c), drawn as rings in Intel mode. */
+let showStructs = true;
 let intelMode = false, placeOwner = new Map<number, number>();
 const PLACE_CARD = 1 << 20, START_FUNDS = 2000;
 let routeMode = false, routeFrom = -1, route: Route | null = null;
@@ -229,6 +231,7 @@ function draw(): void {
   // nodes
   ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif';
   const placed: [number, number, number, number][] = [];
+  const structMode = modeAt(z);
   drawnPlaces = [];
   // collapse crowded places into the biggest one: a smaller place within a few pixels of a bigger one is skipped
   const dots = new Map<number, [number, number][]>();
@@ -262,6 +265,7 @@ function draw(): void {
       const w = ctx.measureText(nm).width + 48; if (free(x, y - 16, w)) { const pw = drawPlate(ctx, x, y - 17, nm, placeLevel(mine), mine.cap === 1, OWNER_COL[0] as string, css().dark); placed.push([x - pw / 2, y - 27, x + pw / 2, y - 7]); ctx.font = '600 12px "Barlow Semi Condensed", system-ui, sans-serif'; ctx.textAlign = 'center'; }
     }
     else if (showLabel) { const w = ctx.measureText(nm).width + 6; if (free(x, y - 12, w)) { label(nm, x, y - 12, 1); placed.push([x - w / 2, y - 20, x + w / 2, y - 4]); } }
+    if (showStructs && snap && kind !== NODE_KIND.pass && placeOwner.get(i) === 0) drawStructs(ctx, x, y, indOf(snap).get(i), structMode, dark); // what you have built here, at a glance
     if (intelMode && kind !== NODE_KIND.pass) { const o = placeOwner.get(i); if (o !== undefined) { ctx.strokeStyle = o === 0 ? '#1e90ff' : '#d33'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, kind === NODE_KIND.city ? 11 : 8, 0, 7); ctx.stroke(); } }
     if (selNode === i) { ctx.strokeStyle = '#1e90ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke(); }
     if (snap && snap.assaults.some((a) => a.node === i)) { // a compound under assault: a red ring that breathes, and the word
@@ -2008,6 +2012,7 @@ document.getElementById('map')?.addEventListener('pointerdown', () => closePops(
 moreBtn.addEventListener('click', () => { const open = speedMenu.hidden; closePops('speed'); speedMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); });
 layersBtn.addEventListener('click', () => { const open = layersEl.hidden; closePops('layers'); layersEl.hidden = !open; layersBtn.setAttribute('aria-expanded', String(open)); layersBtn.classList.toggle('on', open); });
 $('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Anti-tank', 'Mortar', 'Howitzer', 'MANPADS', 'AA gun', 'Mobile radar', 'Drone', 'Surveil', 'Attack heli', 'Multirole', 'CAS jet', 'Light tank', 'Heavy tank', 'SP howitzer', 'Rockets', 'Corvette', 'Frigate', 'Cruiser', 'Anti-missile', 'Coastal', 'Depot'][kindSel] as string; });
+$('structs').addEventListener('click', () => { showStructs = !showStructs; $('structs').classList.toggle('on', showStructs); dirty = true; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard(budgetHtml() + missionsHtml() + neighboursHtml() + '<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>', -1, taxBtn() + missionActs()); else $('card').hidden = true; });
 $('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
