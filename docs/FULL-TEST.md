@@ -14,7 +14,7 @@ Before you start: use the light theme first, then flip to dark at step 40. Keep 
 ## Part 2: Map and units (10 min)
 6. Zoom to central Texas and drag around. Panning should stay smooth. Pinch zoom: the picture is a little soft, then sharp again within a fifth of a second.
 7. Switch the Land, Sat and Dash views. Roads thin out when zoomed out and come back closer in.
-8. Units mode: place an Armoured unit on a road, tap it, tap a far road. It drives with a dotted line and an arrival time. A SAM or radar refuses a move order.
+8. Test tool (⋯ menu): place an Armoured column on a road, tap it, tap a far road. It drives with a dotted line and an arrival time. A SAM or radar refuses a move order.
 9. Drag a box round several units (hold half a second until the phone buzzes). **Select all**, then tap a far town: everyone goes and a toast gives the slowest arrival.
 10. Group three foot units into a company (Merge apart), then **Form battalion** where offered. Rename one.
 11. Order **Hold here**, then **Defend sector** (10, 25, 50 km), then **Patrol** with 3 junctions. Place an enemy in the sector: your unit goes out and returns.

@@ -23,7 +23,7 @@
 </div>
 <div id="menu" hidden>
   <button id="howto" title="Short answers and the step-by-step hints">How to play</button><button id="away" title="Away mode: what the world does while the app is closed, and phone alerts">Away mode</button><button id="newgame" title="Pick a state, a chapter and a mode and start over">New game</button><a id="backlink" href="./">Back to start page</a>
-  <small>Test tools</small><button id="units" title="Developer tool: tap the map to place test units">Place units</button>
+  <small>Test tools (hide before release)</small><button id="units" title="Test tool: place units, run scenarios, reveal the fog, add money, skip time">Test tool</button>
 </div>
 <div id="rail">
   <button id="layersbtn" aria-haspopup="true" aria-expanded="false" title="Map style, lenses and tools"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></svg><span>Layers</span></button>
@@ -48,7 +48,7 @@
   <button data-screen="intel" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M7.500 7.500a6.400 6.400 0 0 0 0 9M16.500 7.500a6.400 6.400 0 0 1 0 9M4.500 4.500a10.500 10.500 0 0 0 0 15M19.500 4.500a10.500 10.500 0 0 1 0 15"/></svg><span>Intel</span></button>
 </div>
 <div id="credit"></div>
-<div id="sim"><button id="kind" class="dev" hidden>Armoured</button><button id="side" class="dev" hidden title="Which side the next placed unit belongs to">You</button><button id="god" class="dev" hidden title="Debug: show every unit, ignoring fog">All</button></div>
+<div id="sim"><button id="ttchip" class="dev" hidden title="Open the test tool">TEST</button></div>
 <div id="legend" hidden><b>Key</b><div><i class="d city"></i> City (yellow: state capital)</div><div><i class="d town"></i> Town</div><div><i class="d pass"></i> Mountain pass</div><div><i class="d port"></i> Port</div><div><i class="d air"></i> Airfield &nbsp;<i class="d base"></i> Military base</div><div><i class="d blip"></i> Enemy blip (detected) &nbsp;<i class="d cls"></i> category &nbsp;<i class="d idt"></i> identified</div><div>Dashed with an age = last known position</div><div><i class="d cut"></i> Cannot report (cut off, jammed or silent) &nbsp;<i class="d dmg"></i> System knocked out</div><div><i class="d dep"></i> Depot &nbsp;<i class="l sn"></i> Closed by snow &nbsp;<i class="l sp"></i> In supply</div><div><i class="l tn"></i> Tunnel &nbsp;<i class="l br"></i> Long bridge</div><div>Counties (⋯, Counties): <b style="color:#1e90ff">blue</b> = you hold a quarter or more of its places, <b style="color:#0b5cad">darker blue</b> = more than half, faint blue = a county in a state you hold where you own less than a quarter of its places (land alone never counts)</div><div><i class="l ih"></i> Interstate &nbsp;<i class="l hw"></i> Highway &nbsp;<i class="l st"></i> State road</div></div>
 <div id="start" hidden role="dialog" aria-label="New game"></div>
 <div id="hint" hidden></div>
