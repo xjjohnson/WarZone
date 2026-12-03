@@ -285,3 +285,6 @@
 #hub .ktick .cb { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--muted); display: grid; place-items: center; font-size: .8rem; color: var(--accent-ink); } #hub .ktick.on { background: rgba(217, 176, 74, .12); } #hub .ktick.on .cb { background: var(--accent); border-color: var(--accent); }
 #hub .kpin { bottom: 0; background: var(--bg, var(--card)); } #hub .kpin button { min-height: 52px; border-radius: 12px; font: inherit; border: 1px solid var(--line); background: var(--raised); color: inherit; padding: 0 16px; flex: 1; }
 #hub .knote .blow { align-self: center; margin: 0; white-space: nowrap; }
+#hub .pset { border-bottom: 1px solid var(--line); padding: 10px 0; } #hub .pset .ph { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } #hub .pset .ph b { font-size: 1rem; } #hub .pset .ph span { font-size: .78rem; color: var(--muted); } #hub .pset small { display: block; color: var(--muted); font-size: .8rem; margin-top: 2px; }
+#hub .kseg { flex-wrap: wrap; } #hub .kseg button.inh { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--fg); } #hub .kreset { min-height: 44px; margin-top: 4px; border-radius: 10px; border: 1px solid var(--line); background: none; color: inherit; font: inherit; padding: 0 14px; }
+#hub .kseg button { white-space: nowrap; padding: 0 6px; }

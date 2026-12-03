@@ -455,8 +455,9 @@ export function policyTab(c: HubCtx): string {
   const domains = new Set<number>(); for (let i = 0; i < s.count; i++) if (s.owner[i] === 0) domains.add(domainOf(s.kind[i] as number));
   const row = (scope: number, id: number, f: number, own: number, from: string, inheritedV: number): string => {
     const opts = f === 0 || f === 4 ? [0, 1, 2, 3] : f === 1 || f === 3 ? [0, 1, 2] : FALL_STEPS, shown = own >= 0 ? own : inheritedV;
-    const btns = opts.map((v) => `<button class="blow${own === v ? ' on' : ''}" data-h="pol:${scope}.${id}.${f}:${v}">${esc(fieldLabel(f, v))}</button>`).join(' ');
-    return `<div class="orgf"><b>${esc(FIELD_NAMES[f] as string)}: ${esc(fieldLabel(f, shown))}</b> <span class="k">${own >= 0 ? 'set here' : `from ${esc(from)}`}</span>${f === 3 ? `<br><span class="k">${esc(ROE_TIPS[shown] ?? '')}</span>` : f === 4 ? `<br><span class="k">${esc(PRIO_TIPS[shown] ?? '')}</span>` : ''}<div>${btns}${own >= 0 && scope === 1 ? ` <button class="blow" data-h="pol:${scope}.${id}.${f}:-1">Inherit from corps</button>` : ''}${own >= 0 && scope === 0 ? ` <button class="blow" data-h="pol:${scope}.${id}.${f}:-1">Clear</button>` : ''}</div></div>`;
+    const btns = opts.map((v) => `<button class="${own === v ? 'on' : own < 0 && shown === v ? 'inh' : ''}" data-h="pol:${scope}.${id}.${f}:${v}">${esc(fieldLabel(f, v))}</button>`).join('');
+    const reset = own >= 0 ? `<button class="kreset" data-h="pol:${scope}.${id}.${f}:-1">${scope === 1 ? 'Inherit from corps' : 'Clear'}</button>` : '';
+    return `<div class="pset"><div class="ph"><b>${esc(FIELD_NAMES[f] as string)}</b><span>${own >= 0 ? 'Set here' : `From ${esc(from)}`}</span></div><div class="kseg${opts.length === 3 ? ' n3' : ''}">${btns}</div>${f === 3 ? `<small>${esc(ROE_TIPS[shown] ?? '')}</small>` : f === 4 ? `<small>${esc(PRIO_TIPS[shown] ?? '')}</small>` : ''}${reset}</div>`;
   };
   let h = '<p class="k">You are the Governor. A corps holds the settings for every unit in its domain; a division can override its corps. A unit you set by hand keeps that value until you reset it. Readiness sets upkeep (Reserve units cannot move).</p>';
   for (const d of [0, 1, 2, 3]) {
