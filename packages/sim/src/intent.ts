@@ -29,7 +29,7 @@ export interface Mark { k: number; node: number; t: number; /** Attack on a cont
 export const LEAVE_ALL = 0, LEAVE_HALF = 1, LEAVE_REQUIRED = 2, LEAVE_NONE = 3;
 export const LEAVE_NAMES = ['All', 'Half', 'Required only', 'None'] as const;
 
-export interface IntentCmd { type: 'intent'; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number; /** Attack a contact you can see (its unit id), even in the open or on your own land. */ hunt?: number }
+export interface IntentCmd { type: 'intent'; /** Set on an order sent out of a unit's step queue; a plain order clears the queue behind it. */ step?: boolean; owner: number; units: number[]; intent: number; node: number; radius?: number; points?: number[]; share?: number; /** Attack a contact you can see (its unit id), even in the open or on your own land. */ hunt?: number }
 
 /** Who owns the ground at a node: the place there if it has an owner, else the holder of its state, else -1. */
 export function ownerAt(w: World, node: number): number {
@@ -85,6 +85,7 @@ export function intentExpand<T extends { type: string }>(w: World, queue: T[], r
   for (const q of queue) {
     if (q.type !== 'intent') { out.push(q); continue; }
     const c = q as unknown as IntentCmd, why = intentWhy(w, c);
+    if (!c.step) for (const u of c.units) { w.steps.delete(u); w.escort.delete(u); }
     if (why) { refuse(c.owner, why); continue; }
     let units = [...c.units].sort((a, b) => a - b);
     if (c.intent === GARRISON && c.share === 1) units = units.slice(0, Math.max(1, Math.floor(units.length / 2)));

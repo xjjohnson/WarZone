@@ -1,6 +1,11 @@
 /** The Hub (Phase 6.2): one full-screen sheet with Nations, Intel, Money, Build and Market. Pure HTML builders over a snapshot, so they can be tested without a browser.
  * Every meter has a "why" card (a details block under it), colour is never the only signal (each meter also prints its step and number), and the palette is colour-blind safe. */
+<<<<<<< HEAD
 import { BUILD_QUEUE_MAX, isGround, tidyPlan, ECH_NAMES, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, ROE_NAMES, ROE_TIPS, PRIO_NAMES, PRIO_TIPS, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, quote, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
+=======
+import { infoHtml } from './info';
+import { BUILD_QUEUE_MAX, isGround, tidyPlan, ECH_NAMES, POSTURES, DOMAINS, FIELD_NAMES, POLICY_DEFAULT, ROE_NAMES, ROE_TIPS, PRIO_NAMES, PRIO_TIPS, corpsKey, domainOf, RECRUIT_COST_M, KINDS, CATS, IDENTIFIED, CLASSIFIED, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, READINESS, READY_UPKEEP, TAX_RATES, BROKE_MORALE_FLOOR, MISSION_KINDS, BRANCHES, TECHS, STRUCTURES, hosts, maxLevel, buildCost, buildHours, FEE, MARKET_DEPTH, TIER_NAMES, MODES, RISK, AGENT_COVER, catchChance, NEEDS, BUILD_HOURS, unitCost, upkeepKind, CHAPTERS, GAME_MODES, chronicleLine, type Snapshot } from '@frontline/sim';
+>>>>>>> origin/main
 
 export type HubTab = 'nations' | 'intel' | 'spies' | 'forces' | 'money' | 'build' | 'market' | 'story' | 'org' | 'policy';
 export const HUB_TABS: [HubTab, string][] = [['nations', 'Neighbours'], ['story', 'Story'], ['forces', 'Roster'], ['org', 'Organise'], ['policy', 'Policy'], ['money', 'Money'], ['build', 'Build'], ['market', 'Market'], ['intel', 'Contacts'], ['spies', 'Spies']];
@@ -294,7 +299,7 @@ export function unitDetail(c: HubCtx, k: number): string {
   const kd = KINDS[k], need = NEEDS[k]; if (!kd || !need) return '';
   const st = STRUCTURES[need[0]], sites = c.s.industry.filter((p) => (p.levels[need[0]] ?? 0) >= need[1]);
   const row = (a: string, b: string): string => `<div class="term"><span>${a}</span><b>${b}</b></div>`;
-  return `<button class="back" data-h="rback">‹ Roster</button><h3>${esc(kd.name)}</h3><p class="muted">${esc(kindWhy(k))}</p><div class="terms">`
+  return `<button class="back" data-h="rback">‹ Roster</button><h3>${esc(kd.name)}</h3><p class="muted">${esc(kindWhy(k))}</p>${infoHtml(k)}<h4>Numbers</h4><div class="terms">`
     + row('Speed (road)', kd.kmh ? kd.kmh + ' km/h' : 'Does not move') + row('Sight', Math.round(kd.sight / 1000) + ' km') + row('Range', Number.isFinite(kd.rangeKm) ? (kd.rangeKm >= 1000 ? Math.round(kd.rangeKm / 100) / 10 + ' thousand km' : kd.rangeKm + ' km') : 'Unlimited')
     + row('Upkeep at Ready', money(upkeepKind(k)) + ' a day') + row('Price', money(unitCost(k))) + row('Build time', BUILD_HOURS[k] + ' h at level ' + need[1]) + '</div>'
     + `<h4>Training</h4><p class="big">Needs <b>${esc(st?.name ?? 'a structure')} level ${need[1]}</b></p>`

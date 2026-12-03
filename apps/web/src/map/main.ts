@@ -482,9 +482,15 @@ $('card').addEventListener('click', (e) => {
     if (t.closest('[data-addmode]') && sheetNode >= 0) { addMode = !addMode; sheetCard(sheetNode); dirty = true; return; }
     const lv = t.closest<HTMLElement>('[data-leave]'); if (lv && sheetNode >= 0) { leaveShare = Number(lv.dataset['leave']); sheetCard(sheetNode); return; }
     const ow = t.closest<HTMLElement>('[data-owar]'); if (ow) { hubTab = 'nations'; hubNation = Number(ow.dataset['owar']); openHub(); return; }
-    if (t.closest('[data-oconfirm]') && snap && sheetNode >= 0) {
-      const ids = orderUnits(); post({ kind: 'command', command: { type: 'intent', owner: 0, units: ids, intent: orderIntent, node: sheetNode, ...(orderIntent === OCCUPY ? { share: leaveShare } : {}) } });
-      toast(`${INTENT_NAMES[orderIntent]}: ${ids.length} unit${ids.length === 1 ? '' : 's'} to ${placeName(sheetNode) || 'that junction'}.`); orderDone(); return;
+    const te = t.closest<HTMLElement>('[data-thenup],[data-thendrop]');
+    if (te && snap) { const up = te.dataset['thenup'] !== undefined, [uid, ix] = (te.dataset[up ? 'thenup' : 'thendrop'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'thenEdit', owner: 0, unit: uid as number, index: ix as number, op: up ? 1 : 0 } }); return; }
+    const thn = t.closest('[data-othen]');
+    if ((t.closest('[data-oconfirm]') || thn) && snap && sheetNode >= 0) {
+      const ids = orderUnits(), share = orderIntent === OCCUPY ? { share: leaveShare } : {};
+      post({ kind: 'command', command: { type: thenMode ? 'then' : 'intent', owner: 0, units: ids, intent: orderIntent, node: sheetNode, ...share } });
+      toast(`${thenMode ? 'Then ' : ''}${INTENT_NAMES[orderIntent]}: ${ids.length} unit${ids.length === 1 ? '' : 's'} to ${placeName(sheetNode) || 'that junction'}.`);
+      if (thn) { thenMode = true; orderPicker(); return; }
+      orderDone(); return;
     } }
   if ((e.target as HTMLElement).closest('[data-withdraw]') && snap && selUnit >= 0) { post({ kind: 'command', command: { type: 'withdraw', owner: 0, unit: selUnit } }); toast('It breaks off the fight and falls back to the nearest depot or place of yours. The enemy may hit it once more as it goes.'); return; }
   { const bw = (e.target as HTMLElement).closest<HTMLElement>('[data-bwithdraw]'); if (bw && snap) { const b = snap.battles.find((q) => q.id === Number(bw.dataset['bwithdraw'])); if (b) { for (const u of b.units) post({ kind: 'command', command: { type: 'withdraw', owner: 0, unit: u } }); toast(`${b.units.length} unit${b.units.length === 1 ? '' : 's'} break off and fall back.`); } return; } }
@@ -537,6 +543,8 @@ $('card').addEventListener('click', (e) => {
   if (en) { void openCity(Number(en.dataset['enter'])); return; }
   const sb = (e.target as HTMLElement).closest<HTMLElement>('[data-struct]');
   if (sb) { const [n, k] = (sb.dataset['struct'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'build', owner: 0, node: n as number, structure: k as number } }); setTimeout(() => placeCard(n as number), 400); return; }
+  { const ui = (e.target as HTMLElement).closest<HTMLElement>('[data-uinfo]'); if (ui) { const [n, k] = (ui.dataset['uinfo'] as string).split(':').map(Number) as [number, number]; showCard(`<h3>${KINDS[k]?.name ?? 'Unit'}</h3><div class="role">${unitInfo(k)?.role ?? ''}</div>${infoHtml(k)}`, -1, `<button class="blow" data-uback="${n}">Back</button>`); applyStop('half'); return; } }
+  { const ub = (e.target as HTMLElement).closest<HTMLElement>('[data-uback]'); if (ub) { placeCard(Number(ub.dataset['uback'])); return; } }
   const tr = (e.target as HTMLElement).closest<HTMLElement>('[data-train]');
   if (tr) { const [n, k] = (tr.dataset['train'] as string).split(':').map(Number); post({ kind: 'command', command: { type: 'train', owner: 0, node: n as number, kind: k as number } }); setTimeout(() => placeCard(n as number), 400); return; }
   const cx = (e.target as HTMLElement).closest<HTMLElement>('[data-untrain]');
@@ -1263,7 +1271,7 @@ function industryHtml(n: number, tier: number): { rows: string; acts: string; no
     const [st, need] = NEEDS[kind] as [number, number];
     if ((levels[st] ?? 0) < need || !kindUnlocked(s.research.done, kind)) continue;
     const full = (ind?.queues.find((q) => q[0] === st)?.[1].length ?? 0) >= QUEUE_MAX;
-    acts += `<button class="blow" data-train="${n}:${kind}"${full || s.funds < unitCost(kind) ? ' disabled' : ''}>Train ${KINDS[kind]?.name}: $${unitCost(kind)}M</button> `;
+    acts += `<button class="blow" data-train="${n}:${kind}"${full || s.funds < unitCost(kind) ? ' disabled' : ''}>Train ${KINDS[kind]?.name}: $${unitCost(kind)}M</button> <button class="blow i" data-uinfo="${n}:${kind}" aria-label="About ${KINDS[kind]?.name}" title="What is it for?">i</button> `;
   }
   for (const [st, jobs] of ind?.queues ?? []) jobs.forEach(([kind, hrs], i) => { rows += row(`${(STRUCTURES[st] as { name: string }).name} queue`, `${KINDS[kind]?.name}, ${hrs.toFixed(1)} h`) ; acts += `<button class="blow" data-untrain="${n}:${st}:${i}">Cancel ${KINDS[kind]?.name} (half back)</button> `; });
   note = `Structures are built one at a time and units wait in a queue for each producing structure. Money is paid now. Work pauses while troops are taking the place or while your bills are unpaid. Level ${cap} is the most a ${TIER_NAMES[tier]?.toLowerCase()} takes.`;
@@ -1893,7 +1901,7 @@ function gatherTick(s: Snapshot): void {
 }
 
 // ---------- The Order sheet (design 6.6): pick an intention, tap the target, see the trip, confirm ----------
-let orderIntent = 0, sheetNode = -1, refusedSeen = -1, leaveShare = 2;
+let thenMode = false, orderIntent = 0, sheetNode = -1, refusedSeen = -1, leaveShare = 2;
 /** The ground units of the selection that can take a ground order. */
 function orderUnits(): number[] {
   const s = snap as Snapshot;
@@ -1910,9 +1918,9 @@ function targetOf(node: number): Tgt & { owner: number } {
 }
 /** The Order button: the intentions to choose from, then a tap on the map picks the target. */
 function orderPicker(): void {
-  orderIntent = 0; sheetNode = -1;
+  orderIntent = 0; sheetNode = -1; addMode = false;
   const names = [1, 2, 3, 4, 5, 7, 8].map((n) => `<button class="kchip" data-intent="${n}" title="${INTENT_TIPS[n]}">${INTENT_NAMES[n]}</button>`).join('');
-  showCard(`<h3>Order</h3><div class="k kwhy">Pick what they should do, then tap the place or junction on the map. Or skip this and tap a place: the sheet then offers what fits it.</div><div class="kchips">${names}</div>`, -1, `<div class="kpin"><button class="kghost" data-orderx="1">Cancel</button></div>`);
+  showCard(`<h3>${thenMode ? 'Then…' : 'Order'}</h3><div class="k kwhy">${thenMode ? 'This goes out when the last step is over. ' : ''}Pick what they should do, then tap the place or junction on the map. Or skip this and tap a place: the sheet then offers what fits it.</div><div class="kchips">${names}</div>`, -1, `<div class="kpin"><button class="kghost" data-orderx="1">Cancel</button></div>`);
 }
 function sheetCard(node: number): void {
   const s = snap as Snapshot, ids = orderUnits(); if (!ids.length) { toast('Pick one of your ground units first.'); return; }
@@ -1935,9 +1943,9 @@ function sheetCard(node: number): void {
   const war = t.kind === 'enemy' && !t.war ? `<div class="knote w"><div><b>You are not at war with them</b>Attack and Occupy need a war.</div><button class="blow" data-owar="${t.owner}">Declare war…</button></div>` : '';
   const going = `<div class="krow"><div class="t"><b>${ids.length} unit${ids.length === 1 ? ' goes' : 's go'}</b><span>${addMode ? 'Tap your banners on the map to add or remove them' : 'Tap Add, then tap more of your banners'}</span></div><button data-addmode="1">${addMode ? 'Done' : 'Add'}</button></div>`;
   showCard(`<h3>${placeName(node) || 'That junction'}${who ? ` <span class="k">${who}</span>` : ''}</h3><div class="klab">What should they do</div><div class="kchips">${chips}</div><div class="k kwhy">${why}</div>${war}${tiles}${leave}${going}`, -1,
-    `<div class="kpin"><button class="kghost" data-orderx="1">Cancel</button><button class="kprim" data-oconfirm="1"${sel?.ok ? '' : ' disabled'}>${sel?.ok ? `${INTENT_NAMES[orderIntent]}${orderIntent === MOVE ? ' to' : ''} ${placeName(node) || 'there'}` : 'Cannot do that here'}</button></div>`);
+    `<div class="kpin"><button class="kghost" data-orderx="1">Cancel</button>${[MOVE, 2, OCCUPY, 5, 7, 8].includes(orderIntent) ? `<button class="kghost" data-othen="1"${sel?.ok ? '' : ' disabled'}>Then…</button>` : ''}<button class="kprim" data-oconfirm="1"${sel?.ok ? '' : ' disabled'}>${sel?.ok ? `${thenMode ? 'Then ' : ''}${INTENT_NAMES[orderIntent]}${orderIntent === MOVE ? ' to' : ''} ${placeName(node) || 'there'}` : 'Cannot do that here'}</button></div>`);
 }
-function orderDone(): void { orderIntent = 0; sheetNode = -1; const s = snap as Snapshot, i = s.id.indexOf(selUnit); if (selSet.size) multiCard(); else if (i >= 0) unitCard(i); else $('card').hidden = true; dirty = true; }
+function orderDone(): void { thenMode = false; orderIntent = 0; sheetNode = -1; const s = snap as Snapshot, i = s.id.indexOf(selUnit); if (selSet.size) multiCard(); else if (i >= 0) unitCard(i); else $('card').hidden = true; dirty = true; }
 /** Toast what the sim says about orders it did not carry out. */
 /** 6.7: an Unsettled place of yours shows Unrest, the garrison it needs and the tax you get meanwhile. */
 function unrestRows(s: Snapshot, n: number): string {
@@ -2009,6 +2017,8 @@ function ordersBlock(s: Snapshot, i: number): string {
   if (f && f.left > 0) steps.push(step(steps.length + 1, 'Regroup', `Leaves in ${hm((f.left * TICK_SECONDS) / 3600)}${f.pend ? `; ${f.pend} order${f.pend === 1 ? '' : 's'} start then` : ''}`));
   else if (moving) steps.push(step(steps.length + 1, `Moving to ${placeName(dest) || 'a junction'}`, 'Tap Stop to halt it'));
   if (f && f.left > 0 && f.pend) steps.push(step(steps.length + 1, `${f.pend} queued order${f.pend === 1 ? '' : 's'}`, 'Cancelled by Stop'));
+  const queued = s.steps.find((q) => q.unit === id)?.list ?? [];
+  queued.forEach(([ik, nd], q) => steps.push(`<div class="kstep"><span class="n">${steps.length + 1}</span><div class="t"><b>Then ${INTENT_NAMES[ik]?.toLowerCase() ?? 'go'} ${placeName(nd) || 'a junction'}</b><span>Goes out when the step before is over</span></div><div class="kst"><button data-thenup="${id}:${q}" aria-label="Move earlier"${q ? '' : ' disabled'}>\u2191</button><button data-thendrop="${id}:${q}" aria-label="Cancel this step">\u2715</button></div></div>`));
   const sn = standNow([id]);
   return `<div class="klab">Orders</div>${steps.join('') || `<div class="kstep"><span class="n">\u2013</span><div class="t"><b>Waiting for orders</b><span>Tap Order, then a place on the map</span></div></div>`}<div class="kstep"><span class="n">\u21bb</span><div class="t"><b>Standing: ${sn}</b><span>Runs while you are away</span></div></div>`;
 }
