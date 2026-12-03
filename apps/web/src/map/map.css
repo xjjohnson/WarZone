@@ -320,3 +320,22 @@
 #card .acts details.moreacts[open] { flex: 1 1 100%; }
 #card .acts details.moreacts[open] > :not(summary) { margin-left: 0; }
 #card .k > b, #card div.k { display: block; }
+
+/* chain of command row (group visibility): ranks are tap targets, the sentence says where the unit stands */
+#card .chain { margin: 4px 0 6px; }
+#card .chain .k { font-size: .85rem; line-height: 1.25; }
+#card .chain .ch { display: block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+#card .rungs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#card .rungs i { font-style: normal; color: var(--muted); }
+#card .rung { display: inline-flex; flex-direction: column; align-items: flex-start; min-height: 36px; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: .8rem; line-height: 1.15; }
+#card button.rung { border-color: var(--gc, var(--accent)); border-left-width: 5px; }
+#card .rung small { color: var(--muted); font-size: .7rem; max-width: 7.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#card .rung.on { background: var(--accent); color: var(--accent-ink); } #card .rung.on small { color: var(--accent-ink); }
+#card .rung.me { justify-content: center; }
+/* peek: name, strength bar, chain and the three main buttons all fit; the long table waits for half or full */
+#card[data-stop="peek"] { max-height: 214px; }
+#card[data-stop="peek"] .body { max-height: 134px; }
+#card[data-stop="peek"] .body:has(.chain) > table, #card[data-stop="peek"] .body:has(.chain) > .k:not(.chain .k) { display: none; }
+#card[data-stop="peek"] .chain .rung small, #card[data-stop="peek"] .chain .ch { display: none; }
+#card[data-stop="peek"] .chain .rung { min-height: 30px; }
+#card[data-stop="peek"] .acts .blow, #card[data-stop="peek"] .acts .msel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
