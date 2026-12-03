@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { makeGraph, buildAdjacency, findRoute } from '@frontline/data';
 import { createWorld, enqueue, step, attachNav, snapshot, hashWorld, toSave, fromSave, encodeSave, decodeSave, atWar, declareWar, REASONS, treatyOf, NAP, ALLIANCE, PEACE, evalProposal, opinion, influenceOf, UNION_AT, knowledgeOf, perceive, thinkTick, THINK_TICKS, PARADE_TICKS } from './index.js';
+import { setNation, trustOf, dropTrust, diploView } from './nations.js';
+import { TRUST_REFUSE } from './ai/diplomacy.js';
+import { warKey } from './pairs.js';
 import { makePersonality } from './ai/personality.js';
 import type { Diplo } from './ai/diplomacy.js';
 import type { World } from './world.js';
@@ -95,7 +98,7 @@ describe('diplomacy', () => {
   });
   it('a runaway power draws allies: nations with a common cause in the hegemon accept alliances', () => {
     const t = makePersonality(1, 1, 3), d = empty(10 * 14400);
-    d.treaties.push([0, 1, NAP, d.tick - 4 * 14400]); d.pull = new Map([[0, 80]]);
+    d.treaties.push([0, 1, NAP, d.tick - 4 * 14400]); d.pull = new Map([[0, 80]]); d.trust = new Map([[0, 70]]);
     const without = evalProposal(d, t, 1, 0, ALLIANCE)[0];
     d.hegemon = 2;
     const withHeg = evalProposal(d, t, 1, 0, ALLIANCE)[0];
@@ -155,5 +158,44 @@ describe('diplomacy', () => {
     expect(back.parades.length).toBe(1);
     const old = JSON.parse(JSON.stringify(toSave(w))); old.v = 24; delete old.parades; delete old.alert; delete old.hollow;
     expect(() => fromSave(decodeSave(encodeSave(old)), w.nav)).not.toThrow();
+  });
+  it('breaking a treaty drops trust with every nation, the victim most, a close friend of the breaker least', () => {
+    const w = duel(7, 3); setNation(w, 2, 0); setNation(w, 3, 3);
+    w.treaties.set(warKey(0, 1), { kind: NAP, since: 0 }); w.treaties.set(warKey(0, 3), { kind: ALLIANCE, since: 0 });
+    expect([1, 2, 3].map((n) => trustOf(w, n, 0))).toEqual([50, 50, 50]);
+    enqueue(w, { type: 'breakTreaty', owner: 0, with: 1 }); step(w);
+    const [v, stranger, friend] = [trustOf(w, 1, 0), trustOf(w, 2, 0), trustOf(w, 3, 0)];
+    expect(v).toBeLessThan(stranger);
+    expect(stranger).toBeLessThan(50);
+    expect(friend).toBeLessThan(50);
+    expect(friend).toBeGreaterThan(stranger);
+    expect(50 - friend).toBeLessThan((50 - stranger) / 2);
+  });
+  it('a nation with low trust refuses new treaties, and an alliance needs high trust', () => {
+    const t = makePersonality(1, 1, 3), d = empty(10 * 14400);
+    d.trust = new Map([[0, TRUST_REFUSE - 1]]);
+    expect(evalProposal(d, t, 1, 0, NAP)).toEqual([false, 10]);
+    d.trust = new Map([[0, 55]]); d.treaties.push([0, 1, NAP, d.tick - 4 * 14400]); d.hegemon = 2; d.pull = new Map([[0, 80]]);
+    expect(evalProposal(d, t, 1, 0, ALLIANCE)[0]).toBe(false);
+    d.trust = new Map([[0, 70]]);
+    expect(evalProposal(d, t, 1, 0, ALLIANCE)[0]).toBe(true);
+    expect(opinion(d, t, 1, 0).terms.map((x) => x[0])).toContain(12);
+  });
+  it('trust grows while a treaty is kept and drifts back toward 50 without one', () => {
+    const w = duel(8, 3); w.treaties.set(warKey(0, 1), { kind: NAP, since: 0 });
+    for (let k = 1; k <= 10; k++) { w.tick = k * THINK_TICKS; thinkTick(w); }
+    expect(trustOf(w, 1, 0)).toBeGreaterThan(51);
+    const w2 = duel(8, 3); w2.trust.set(1 * 65536 + 0, 20);
+    for (let k = 1; k <= 10; k++) { w2.tick = k * THINK_TICKS; thinkTick(w2); }
+    expect(trustOf(w2, 1, 0)).toBeGreaterThan(20); expect(trustOf(w2, 1, 0)).toBeLessThan(25);
+  });
+  it('alliances are public: the player sees an alliance between two other nations, and trust survives a save', () => {
+    const w = duel(9, 3); setNation(w, 2, 3);
+    w.treaties.set(warKey(1, 2), { kind: ALLIANCE, since: 7 });
+    expect(diploView(w, 0).alliances).toEqual([[1, 2, 7]]);
+    dropTrust(w, 0, 1, NAP); const before = trustOf(w, 2, 0);
+    const back = fromSave(decodeSave(encodeSave(toSave(w))), w.nav);
+    expect(trustOf(back, 2, 0)).toBe(before);
+    expect(hashWorld(back)).toBe(hashWorld(w));
   });
 });

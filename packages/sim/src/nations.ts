@@ -1,7 +1,7 @@
 // AI nations (design 12, Phase 5). 5.1: each AI nation has a personality and a strategic think every 30 game minutes in
 // which it reads every other nation from its own knowledge. 5.2: that think weighs an attack on each of them (utility),
 // climbs and falls back along the escalation ladder, issues ultimatums, records near-misses and declares war.
-import { makePersonality, drifted, neededRatio, ARCHETYPES, PRIDE } from './ai/personality.js';
+import { makePersonality, drifted, neededRatio, ARCHETYPES, PRIDE, HONOR } from './ai/personality.js';
 import { plan, OP_TICKS, type Posture } from './ai/operations.js';
 import { buildWhy, trainWhy } from './production.js';
 import { knowledgeOf } from './ai/knowledge.js';
@@ -9,7 +9,7 @@ import { perceiveAs, ratio, type Perceived } from './ai/perception.js';
 import { evaluate } from './ai/utility.js';
 import { advance, newPair, intentOf, STEP_METER, COLD, MOBILIZATION, ULTIMATUM, INCIDENT, WAR, U_NONE, U_WAIT, U_PAID, U_REFUSED, ULTIMATUM_TICKS, CALM_AFTER_TRIBUTE, type Pair, type LadderEvent } from './ai/ladder.js';
 import { setReadiness as setUnitReadiness, readinessWhy } from './economy.js';
-import { opinion, evalProposal, treatyOf, atWarWith, alliesOf, PEACE, NAP, TRADE, ALLIANCE, DAY, CEASEFIRE_AFTER, WEARY_AFTER } from './ai/diplomacy.js';
+import { opinion, evalProposal, treatyOf, atWarWith, alliesOf, PEACE, NAP, TRADE, ALLIANCE, DAY, CEASEFIRE_AFTER, WEARY_AFTER, TRUST_START } from './ai/diplomacy.js';
 import { pairKey, warKey } from './pairs.js';
 import { PARADE_TICKS, PARADE_COST } from './parade.js';
 import { placeTier, CORE, MID } from './places.js';
@@ -68,12 +68,47 @@ export function assess(w: World, nation: number): Map<number, Assessment> {
 const post = (w: World, kind: number, a: number, b: number, x = 0): void => { w.news.push({ tick: w.tick, kind, a, b, x }); if (w.news.length > NEWS_MAX) w.news.shift(); };
 export const pairOf = (w: World, a: number, b: number): Pair => { const k = pairKey(a, b); let p = w.ladder.get(k); if (!p) { p = newPair(); w.ladder.set(k, p); } return p; };
 
+// ---------- trust (design 13: a nation's trust in another, 0 to 100) ----------
+export const trustOf = (w: World, a: number, b: number): number => w.trust.get(pairKey(a, b)) ?? TRUST_START;
+const setTrust = (w: World, a: number, b: number, v: number): void => { w.trust.set(pairKey(a, b), Math.max(0, Math.min(100, v))); };
+/** What breaking a treaty of each kind costs in trust before scaling (non-aggression, trade, alliance). */
+export const TRUST_DROP: Record<number, number> = { 1: 12, 2: 10, 3: 25 };
+/** Trust gained per strategic think (30 game minutes) while a treaty is kept, and the slow drift back toward 50 without one. */
+export const TRUST_GAIN: Record<number, number> = { 1: 0.25, 2: 0.25, 3: 0.4 };
+export const TRUST_DRIFT = 0.05;
+/**
+ * A treaty of `kind` between `breaker` and `victim` was broken by `breaker`. Every other computer nation trusts the breaker less, the
+ * victim most of all. A nation that is a really good friend of the breaker (an ally, or opinion 40 or more) barely cares, a friend
+ * (opinion 20) cares half, and nations that keep their word (high honor) take it harder.
+ */
+export function dropTrust(w: World, breaker: number, victim: number, kind: number): void {
+  const base = TRUST_DROP[kind] ?? 10;
+  for (const y of [...w.nations.keys()].sort((a, b) => a - b)) {
+    if (y === breaker) continue;
+    const n = w.nations.get(y) as AiNation;
+    let f = 1.5;
+    if (y !== victim) {
+      const d = knowledgeOf(w, y).diplo, op = opinion(d, n.t, y, breaker).total;
+      f = (treatyOf(d, y, breaker) === ALLIANCE || op >= 40 ? 0.2 : op >= 20 ? 0.5 : 1) * (0.6 + 0.8 * (n.t[HONOR] as number));
+    }
+    setTrust(w, y, breaker, trustOf(w, y, breaker) - base * f);
+  }
+}
+/** Trust moves a little every strategic think: up while a treaty is kept, back toward 50 otherwise. */
+function trustThink(w: World, a: number, t: number): void {
+  const tr = w.treaties.get(warKey(a, t))?.kind ?? 0, v = trustOf(w, a, t);
+  if (atWar(w, a, t)) return;
+  if (tr) setTrust(w, a, t, v + (TRUST_GAIN[tr] ?? 0.25));
+  else if (v !== TRUST_START) setTrust(w, a, t, v > TRUST_START ? Math.max(TRUST_START, v - TRUST_DRIFT) : Math.min(TRUST_START, v + TRUST_DRIFT));
+}
+
 /** Declare war: both sides go to the War step, remember the injury, and everyone in the news hears of it. */
 export function declareWar(w: World, a: number, b: number, defensive = false): void {
   if (atWar(w, a, b)) return;
   // attacking a treaty partner breaks the treaty, and the world remembers
-  if (treatyOf(plainDiplo(w), a, b)) { w.treaties.delete(warKey(a, b)); if (!defensive) w.breakers.set(a, w.tick); }
-  w.wars.set(warKey(a, b), w.tick);
+  const had = treatyOf(plainDiplo(w), a, b);
+  if (had) { w.treaties.delete(warKey(a, b)); if (!defensive) { w.breakers.set(a, w.tick); dropTrust(w, a, b, had); } }
+  w.wars.set(warKey(a, b), w.tick); if (!defensive) w.warBy.set(warKey(a, b), a);
   for (const [x, y] of [[a, b], [b, a]] as const) { const p = pairOf(w, x, y); p.step = WAR; p.since = w.tick; p.grudge = Math.min(2, p.grudge + 0.5); p.ult = U_NONE; }
   post(w, N_WAR, a, b);
   // the target's allies come to its side (design 13.5): computer nations that keep their word and are not already stretched
@@ -175,12 +210,15 @@ function setTreaty(w: World, a: number, b: number, kind: number): void {
 /** A ceasefire: the war ends where it stands, and both sides stay calm for five game days. */
 export function makePeace(w: World, a: number, b: number): void {
   if (!w.wars.delete(warKey(a, b))) return;
+  w.warBy.delete(warKey(a, b));
   w.deals.set(warKey(a, b), w.tick);
   for (const [x, y] of [[a, b], [b, a]] as const) { const p = pairOf(w, x, y); p.step = COLD; p.since = w.tick; p.above = 0; p.ult = U_NONE; p.calm = w.tick + 5 * DAY; p.grudge = Math.max(0, p.grudge - 0.3); }
   post(w, N_PEACE, a, b);
 }
 export function breakTreaty(w: World, owner: number, other: number): void {
+  const kind = w.treaties.get(warKey(owner, other))?.kind ?? 0;
   if (!w.treaties.delete(warKey(owner, other))) return;
+  dropTrust(w, owner, other, kind);
   w.breakers.set(owner, w.tick); w.deals.set(warKey(owner, other), w.tick);
   const q = pairOf(w, other, owner); q.grudge = Math.min(2, q.grudge + 0.2);
   post(w, N_BREAK, owner, other);
@@ -258,6 +296,7 @@ function diplomacy(w: World, a: number): void {
   const k = knowledgeOf(w, a), d = k.diplo;
   for (const t of k.nations) {
     if (t === a) continue;
+    trustThink(w, a, t);
     if (atWar(w, a, t)) {
       const age = w.tick - (w.wars.get(warKey(a, t)) ?? w.tick), pr = pairOf(w, a, t), r = d.ratio.get(t) ?? 1;
       const wantsOut = age >= CEASEFIRE_AFTER && (r < 0.9 || age >= WEARY_AFTER || (pr.u < pr.th && r < 1.3));
@@ -328,7 +367,7 @@ export function intentView(w: World, viewer: number, seenOf: (n: number) => numb
 export const ULT_CODES = { none: U_NONE, wait: U_WAIT, paid: U_PAID, refused: U_REFUSED } as const;
 
 /** What the viewer may see of diplomacy: its treaties, proposals waiting for it, answers to its proposals, and what nations it has intelligence on think of it. */
-export function diploView(w: World, me: number): { treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][]; influence: number[][]; parade: number[]; alert: number } {
+export function diploView(w: World, me: number): { treaties: number[][]; proposals: number[][]; answers: number[][]; opinions: number[][]; influence: number[][]; parade: number[]; alert: number; trust: number[][]; alliances: number[][] } {
   const treaties = [...w.treaties].filter(([k]) => Math.floor(k / 65536) === me || k % 65536 === me).sort((x, y) => x[0] - y[0]).map(([k, v]) => [Math.floor(k / 65536) === me ? k % 65536 : Math.floor(k / 65536), v.kind, v.since]);
   const proposals = w.proposals.filter((p) => p.to === me).map((p) => [p.from, p.kind, Math.max(0, PROPOSAL_TICKS - (w.tick - p.tick))]);
   const answers = w.answers.filter((x) => x.by === me).slice(-10).map((x) => [x.tick, x.with, x.kind, x.ok ? 1 : 0, x.reason]);
@@ -341,5 +380,8 @@ export function diploView(w: World, me: number): { treaties: number[][]; proposa
   }
   const influence = [...w.nations.keys()].sort((x, y) => x - y).filter((n) => n !== me).map((n) => { const i = influenceOf(w, me, n); return [n, i.total, ...i.terms.flat()]; });
   const mine = w.parades.find((p) => p.owner === me && p.until > w.tick);
-  return { treaties, proposals, answers, opinions, influence, parade: mine ? [mine.node, mine.until - w.tick] : [], alert: w.alert.get(me) ?? 0 };
+  // trust each computer nation has in you (a feeling, so no intelligence needed), and every alliance in the world (public)
+  const trust = [...w.nations.keys()].sort((x, y) => x - y).filter((n) => n !== me).map((n) => [n, Math.round(trustOf(w, n, me))]);
+  const alliances = [...w.treaties].filter(([, v]) => v.kind === ALLIANCE).sort((x, y) => x[0] - y[0]).map(([k, v]) => [Math.floor(k / 65536), k % 65536, v.since]);
+  return { treaties, proposals, answers, opinions, influence, parade: mine ? [mine.node, mine.until - w.tick] : [], alert: w.alert.get(me) ?? 0, trust, alliances };
 }
