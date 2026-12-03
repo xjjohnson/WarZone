@@ -9,6 +9,7 @@ import { loadAway, saveAway, alertText, dueTimes, PageScheduler, briefingHtml, A
 import { Saves } from '../saves';
 import { MODES, AGENT_COVER, type Mode, chronicleText, CHAPTERS, GAME_MODES, STAND_NAMES, PATROL_MIN, PATROL_MAX, HOLD, PATROL, immobile, AWAY_CAPS_H, awayTicks, decodeSave, saveWhy } from '@frontline/sim';
 import { marchPoints, etaText, placeLevel, placeCardBody, drawPlate, drawBanner, drawEchelon, drawChip, drawFigures, FIGURE_ZOOM, drawBattle, drawFallen, FALLEN_TICKS, hpColor, hpWord } from './present';
+import { ARMS, COUNTS, PRESETS, SKIP, DEPOT_KIND, armOf, skipChunks, placeSummary, undoable, unitName, unitsFor, expand, type Placed, type Preset, type Spec } from './testtool';
 import { drawStructs, drawSeen, seenLine, modeAt, type Seen } from './structs';
 import { BUILD_QUEUE_MAX, unitSheet, ROE_NAMES, PRIO_NAMES, corpsKey, domainOf, KINDS, BROKEN, ENV_NAMES, XC_VEHICLE, XC_FOOT, OFFROAD_K, canManeuver, isAir, isShip, CARRIERS, BOARD_M, AIRFIELD_M, TRANSPORT_AIR, REP_HOME, REP_ABROAD, REP_IDENTIFY, REP_CLASSIFY, REP_LOCAL_INTEL, REP_CLEAR, REP_HAZY, hideThreshold, edgeSpeedMs, HQ, RELAY, EW, AWACS, MODULES, LOADOUTS, REARM_HOURS, FIT_M, REMOVE_HOURS, REMOVE_REFUND, slotsOf, fits, MID, BASE, PORT, SYSTEM_NAMES, CITY_REPAIR, NEAR_PLACE_M, BLIND_M, LINK_DOWN, SILENT, ACTIVE, POSTURES, LINK_NAMES, LINK_RELAY, LINK_CUT, LINK_JAMMED, LINK_SILENT, HQ_LINK_M, RELAY_LINK_M, AWACS_LINK_M, PLACE_LINK_M, JAM_M, RELAY_DELAY, RADAR, PROMOTE_COST, SURFACE_SHARE, WORK_KINDS, DISPATCH_FEE, EYE_M, ACTIVE_RANGE, TICK_SECONDS, MISSION_KINDS, quote, FEE, BRANCHES, TECHS, kindUnlocked, STRUCTURES, NEEDS, MAX_LEVEL, maxLevel, hosts, buildCost, buildHours, unitCost, QUEUE_MAX, READINESS, READY_UPKEEP, READY_WHY, WAKE_HOURS, upkeepKind, TAX_RATES, BROKE_MORALE_FLOOR, needs, NO_AMMO_ATTACK, PARTS_LOW, WORN_SPEED, CARGO_MAX, POINTS_PER_M, DEPOT_MAX, RATIONS_PER_H, tierOf, priceOf, saleWhy, TIER_NAMES, TREATY_NAMES, OPINION_NAMES, REASONS, INFLUENCE_NAMES, UNION_AT, ALERT_NAMES, PARADE_COST, CORE, BUY_REP, HOLDER_REP, LOCAL_M, type Nav, type Snapshot, type Industry, PHASES, RELOCATE_COST, type FromWorker, type ToWorker, type Command, ordinal, ECH_NAMES, CAPS, isGround, MOVE, ATTACK, OCCUPY, INTENT_NAMES, INTENT_TIPS, LEAVE_NAMES } from '@frontline/sim';
 import { hasSaved, loadPack, pruneOldPacks } from '../packs.js';
@@ -704,7 +705,7 @@ function startSim(saved?: Uint8Array, catchTicks = 0, seed = 1): void {
     if (ev.data.kind === 'caughtUp') { onCaughtUp(ev.data); return; }
     if (ev.data.kind === 'alerts') { onAlerts(ev.data); return; }
     if (ev.data.kind !== 'snapshot') return;
-    snap = ev.data.snapshot; dirty = true; if (selContact >= 0) renderContactCard(); cityView?.update(); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
+    snap = ev.data.snapshot; dirty = true; if (selContact >= 0) renderContactCard(); cityView?.update(); ttTick(snap); if (hubOpen) renderHub(); { const need = snap.proposals.length + snap.intent.filter((i) => i.ultimatum === 1).length, b = $('hubbadge'); b.hidden = !need; b.textContent = String(need); }
     $('selall').hidden = myUnitIdx().length < 2 || selUnit >= 0 || selSet.size > 0; gatherTick(snap); joinTick(snap); refusalTick(snap); hintTick(); battleNotes(snap); if (selBattle >= 0 && !$('card').hidden && $('card').dataset['battle'] === String(selBattle)) battleCard(selBattle);
     { let fresh = 0, fx = 0, fy = 0; for (const c of snap.contacts) if (!seenContacts.has(c.unit)) { seenContacts.add(c.unit); fresh++; fx = c.x; fy = c.y; } if (contactsPrimed && fresh) alertNote('contact', `${fresh === 1 ? 'Enemy contact' : `${fresh} new enemy contacts`} spotted.`, fx, fy); contactsPrimed = true; }
     nowSeen = new Set(); for (const sc of snap.scouted) { nowSeen.add(sc.node); const old = seenPlaces.get(sc.node); if (!old || sc.level >= old.level || old.seen < snap.seconds) seenPlaces.set(sc.node, sc.level >= 3 || !old || old.level < 3 ? { level: sc.level, levels: sc.levels, total: sc.total, seen: snap.seconds } : { ...old, seen: snap.seconds }); }
@@ -2003,6 +2004,150 @@ function playTap(sx: number, sy: number, node: number): boolean {
   if (near) { selUnit = -1; selNode = node; selEdge = -1; placeCard(node); dirty = true; return true; }
   return false;
 }
+// ---------- the test tool (⋯ menu, Test tool): scenarios, placing, switches ----------
+let ttTab = 'place', ttSide: 0 | 1 = 0, ttArm = 'arm', ttQuery = '', ttCount = 1, ttGroup = false, ttEnemy = false;
+const ttLedger: Placed[] = [];
+interface TtPending { owner: 0 | 1; kind: number; n: number; order?: Spec['order']; group?: boolean; a: number; ax: number; ay: number; bx: number; by: number; known: Set<number>; tries: number }
+const ttPending: TtPending[] = [];
+const ttPointKind = (k: number): boolean => isAir(k) || isShip(k);
+const ttWorld = (sx: number, sy: number): [number, number] => [(sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale];
+function setGod(on: boolean): void { god = on; post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; }
+/** Each side holds the state of the first place it puts a unit in and the player gets starting money. */
+function claimHome(node: number, owner: number): void {
+  const st = g.nodeState[node] as number;
+  if (st === NO_STATE || homeSet.has(owner)) return;
+  homeSet.add(owner); post({ kind: 'command', command: { type: 'hold', owner, state: st, held: true } }); post({ kind: 'command', command: { type: 'funds', owner, value: START_FUNDS } });
+  if (owner) { post({ kind: 'command', command: { type: 'nation', nation: 1, archetype: 1 } }); post({ kind: 'command', command: { type: 'peace', hours: 2 } }); ttEnemy = true; }
+  toast(`${owner ? 'The enemy holds' : 'You hold'} ${g.header.states[st]} and its towns, with $${START_FUNDS.toLocaleString()}M to spend: ${owner ? 'it sees' : 'you see'} every unit there. Tap Intel to check, or to buy towns.`);
+}
+/** An enemy nation for scenarios, without giving it a state (so a scenario never takes land from you). */
+function ensureEnemy(): void { if (ttEnemy || homeSet.has(1)) return; ttEnemy = true; post({ kind: 'command', command: { type: 'nation', nation: 1, archetype: 1 } }); post({ kind: 'command', command: { type: 'peace', hours: 2 } }); }
+function ttSpawn(owner: 0 | 1, kind: number, n: number, node: number, x: number, y: number, point: boolean): void {
+  if (kind === DEPOT_KIND) { if (node >= 0) post({ kind: 'command', command: { type: 'depot', owner, node } }); ttLedger.push({ owner, kind, n: 1, depot: true }); return; }
+  for (let i = 0; i < n; i++) {
+    if (point) post({ kind: 'command', command: { type: 'spawn', owner, x: x + (i % 5) * 500, y: y + Math.floor(i / 5) * 500, kind } });
+    else post({ kind: 'command', command: { type: 'spawnAt', owner, node, kind } });
+  }
+  ttLedger.push({ owner, kind, n });
+}
+function placeAt(node: number): void {
+  const kind = kindSel, n = kind === DEPOT_KIND ? 1 : ttCount;
+  if (kind === DEPOT_KIND && snap && snap.depots.includes(node)) { depotCard(node); return; }
+  if (ttSide === 0 || kind !== DEPOT_KIND) claimHome(node, ttSide);
+  ttSpawn(ttSide, kind, n, node, g.nodeX[node] as number, g.nodeY[node] as number, ttPointKind(kind));
+  if (ttGroup && ttSide === 0 && n >= 2 && isGround(kind) && !isAir(kind)) ttPending.push({ owner: 0, kind, n, group: true, a: node, ax: 0, ay: 0, bx: 0, by: 0, known: new Set(snap?.id ?? []), tries: 0 });
+  toast(`${placeSummary(ttSide, kind, n)} placed. ${ttSide && !god ? 'Enemy units are hidden by fog: turn on Reveal all in the test tool to see them. ' : ''}Tap a unit, then a destination.`);
+  ttRefresh(); dirty = true;
+}
+/** Air and ships go anywhere you tap; ground units need a place or junction. */
+function placePoint(sx: number, sy: number): boolean {
+  if (!unitMode || !ttPointKind(kindSel)) return false;
+  const [x, y] = ttWorld(sx, sy);
+  ttSpawn(ttSide, kindSel, ttCount, -1, x, y, true);
+  toast(`${placeSummary(ttSide, kindSel, ttCount)} placed at that point. Ships appear on the nearest water.`);
+  ttRefresh(); dirty = true; return true;
+}
+function ttUndo(all: boolean): void {
+  const list = undoable(ttLedger);
+  if (!list.length) { toast('Nothing placed with the tool yet.'); return; }
+  for (let k = list.length - 1; k >= 0; k--) { const p = list[k] as Placed; post({ kind: 'command', command: { type: 'removeTest', owner: p.owner, kind: p.kind, n: p.n } }); ttLedger.splice(ttLedger.indexOf(p), 1); if (!all) break; }
+  toast(all ? 'Removed everything the tool placed.' : 'Removed the last batch.'); ttRefresh(); dirty = true;
+}
+/** The place (or port) nearest the middle of the screen, and a junction 1.5 to 3.5 km from it for a second army. */
+function ttAnchor(kinds: number[]): number {
+  let best = -1, bd = Infinity;
+  for (let i = 0; i < g.header.nodes; i++) { if (!kinds.includes(g.nodeKind[i] as number)) continue; const d = Math.hypot((g.nodeX[i] as number) - cam.cx, (g.nodeY[i] as number) - cam.cy); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+function ttNear(a: number, lo: number, hi: number, want: number): number {
+  let best = a, bd = Infinity; const ax = g.nodeX[a] as number, ay = g.nodeY[a] as number;
+  for (let i = 0; i < g.header.nodes; i++) { const d = Math.hypot((g.nodeX[i] as number) - ax, (g.nodeY[i] as number) - ay); if (d < lo || d > hi) continue; if (Math.abs(d - want) < bd) { bd = Math.abs(d - want); best = i; } }
+  return best;
+}
+function ttNearest(x: number, y: number): number {
+  let best = -1, bd = Infinity;
+  for (let i = 0; i < g.header.nodes; i++) { const d = Math.hypot((g.nodeX[i] as number) - x, (g.nodeY[i] as number) - y); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+function runPreset(p: Preset): void {
+  if (!snap) { toast('The simulation is still starting. Try again in a second.'); return; }
+  const a = ttAnchor(p.anchor === 'port' ? [NODE_KIND.port] : [NODE_KIND.city, NODE_KIND.town]);
+  if (a < 0) { toast(p.anchor === 'port' ? 'No port found. Pan the map to a coast first.' : 'No town found. Pan the map first.'); return; }
+  const b = p.anchor === 'port' ? a : ((n1) => (n1 === a ? ttNear(a, 300, 12000, 2500) : n1))(ttNear(a, 1500, 3500, 2500)), at = (n: number): { node: number; x: number; y: number } => ({ node: n, x: g.nodeX[n] as number, y: g.nodeY[n] as number });
+  if (p.reveal) setGod(true);
+  const known = new Set(snap.id), steps = expand(p, at(a), at(b));
+  if (steps.some((s) => s.owner === 0 && !s.point)) claimHome(a, 0);
+  if (steps.some((s) => s.owner === 1)) ensureEnemy();
+  let span = 12000;
+  for (const s of steps) {
+    const node = s.out && !s.point ? ttNearest(s.x, s.y) : s.node;
+    ttSpawn(s.owner, s.kind, s.n, node, s.x, s.y, s.point);
+    span = Math.max(span, Math.hypot(s.x - (g.nodeX[a] as number), s.y - (g.nodeY[a] as number)) * 2.4);
+    if (s.order) ttPending.push({ owner: s.owner, kind: s.kind, n: s.n, order: s.order, a, ax: g.nodeX[a] as number, ay: g.nodeY[a] as number, bx: g.nodeX[b] as number, by: g.nodeY[b] as number, known, tries: 0 });
+  }
+  cam.cx = g.nodeX[a] as number; cam.cy = g.nodeY[a] as number; cam.scale = Math.max(coverScale, Math.min(W, H) / span); clampCam();
+  toast(`${p.name}: ${p.note}`); ttRefresh(); dirty = true;
+}
+/** Orders and groups that need the new units' ids, which come with the next snapshots. */
+function ttTick(s: Snapshot): void {
+  if (!ttPending.length) return;
+  for (let k = ttPending.length - 1; k >= 0; k--) {
+    const p = ttPending[k] as TtPending; p.tries++;
+    const ids: number[] = []; for (let i = 0; i < s.count; i++) if (s.owner[i] === p.owner && s.kind[i] === p.kind && !p.known.has(s.id[i] as number)) ids.push(s.id[i] as number);
+    if (ids.length < p.n && p.tries < 40) continue;
+    ttPending.splice(k, 1);
+    for (const id of ids) {
+      p.known.add(id);
+      if (p.order === 'raid') post({ kind: 'command', command: { type: 'fly', unit: id, x: p.ax, y: p.ay, alt: 8000 } });
+      else if (p.order === 'toA') post({ kind: 'command', command: { type: 'moveTo', unit: id, node: p.a } });
+      else if (p.order === 'scout') post({ kind: 'command', command: { type: 'maneuver', unit: id, x: p.bx, y: p.by } });
+    }
+    if (p.group && ids.length >= 2) for (const units of companyChunks(ids)) post({ kind: 'command', command: { type: 'group', owner: 0, units, ech: 1 } });
+  }
+}
+const ttGrid = (): string => unitsFor(ttArm, ttQuery).map((k) => `<button class="kchip${k === kindSel ? ' on' : ''}" data-tt="kind:${k}">${unitName(k)}</button>`).join('') || '<span class="k">No unit matches.</span>';
+function ttRefresh(): void { if ($('card').querySelector('.ttbadge')) testCard(); }
+function testCard(): void {
+  const c = $('card'), top = c.scrollTop, chip = (on: boolean, d: string, label: string): string => `<button class="kchip${on ? ' on' : ''}" data-tt="${d}">${label}</button>`;
+  const n = kindSel === DEPOT_KIND ? 1 : ttCount, placed = undoable(ttLedger).length;
+  const sum = `<div class="k ttsum">Tap the map to place <b>${placeSummary(ttSide, kindSel, n)}</b>.${ttSide && !god ? ' Enemy units stay hidden until you turn on Reveal all.' : ''}</div>`;
+  const tabs = `<div class="kchips ttabs">${[['place', 'Place'], ['scen', 'Scenarios'], ['sw', 'Switches']].map(([id, l]) => chip(ttTab === id, `tab:${id}`, l as string)).join('')}</div>`;
+  const place = `<div class="ttsec">Side</div><div class="kchips">${chip(ttSide === 0, 'side:0', 'You')}${chip(ttSide === 1, 'side:1', 'Enemy')}</div>
+<div class="ttsec">Unit</div><input id="ttq" type="search" inputmode="search" autocomplete="off" placeholder="Search units" value="${ttQuery.replace(/"/g, '')}" aria-label="Search units">
+<div class="kchips" id="ttarms">${ARMS.map((a) => chip(!ttQuery && a.id === ttArm, `arm:${a.id}`, a.name)).join('')}</div><div class="kchips" id="ttgrid">${ttGrid()}</div>
+<div class="ttsec">How many</div><div class="kchips">${COUNTS.map((k) => chip(ttCount === k, `n:${k}`, `${k}`)).join('')}${chip(ttGroup, 'group', 'Group into companies')}</div>`;
+  const scen = `<div class="k">One tap sets up units near the middle of the screen and moves the map there. Reveal all turns on for scenarios with an enemy, so you can watch both sides.</div><div class="kchips">${PRESETS.map((p) => chip(false, `preset:${p.id}`, p.name)).join('')}</div>`;
+  const sw = `<div class="ttsec">Fog and money</div><div class="kchips">${chip(god, 'god', god ? 'Reveal all: on' : 'Reveal all: off')}<button class="kchip" data-tt="money">+ $2,000M</button></div>
+<div class="ttsec">Speed</div><div class="kchips">${[['1', '1:1'], ['4', '4:1'], ['15', '15:1'], ['60', '60:1'], ['240', '240:1'], ['0', 'Pause']].map(([r, l]) => chip(simRatio === Number(r), `speed:${r}`, l as string)).join('')}</div>
+<div class="ttsec">Skip ahead</div><div class="kchips">${SKIP.map((s) => `<button class="kchip" data-tt="skip:${s.ticks}">${s.label}</button>`).join('')}</div>`;
+  const body = `<h3><span class="ttbadge">TEST</span> Test tool</h3>${sum}${tabs}${ttTab === 'scen' ? scen : ttTab === 'sw' ? sw : place}
+<div class="k">Test builds only: turn the test tool off in the ⋯ menu. It changes no game rules.</div>`;
+  const acts = `<button class="blow" data-tt="undo"${placed ? '' : ' disabled'}>Undo last</button><button class="blow wd" data-tt="clear"${placed ? '' : ' disabled'}>Clear all${placed ? ` (${placed})` : ''}</button><button class="blow" data-tt="off">Turn off</button>`;
+  showCard(body, -1, acts); c.scrollTop = top;
+}
+{
+  const card = $('card');
+  card.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.id !== 'ttq') return; ttQuery = t.value; const gr = card.querySelector('#ttgrid'); if (gr) gr.innerHTML = ttGrid(); card.querySelectorAll('#ttarms .kchip').forEach((b) => b.classList.toggle('on', !ttQuery && (b as HTMLElement).dataset['tt'] === `arm:${ttArm}`)); });
+  card.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tt]'); if (!b || !unitMode) return;
+    const [k, v = ''] = (b.dataset['tt'] as string).split(':');
+    if (k === 'tab') ttTab = v;
+    else if (k === 'side') { ttSide = v === '1' ? 1 : 0; sideSel = ttSide; }
+    else if (k === 'arm') { ttArm = v; ttQuery = ''; kindSel = (ARMS.find((a) => a.id === v)?.kinds[0]) ?? kindSel; }
+    else if (k === 'kind') { kindSel = Number(v); ttArm = armOf(kindSel).id; }
+    else if (k === 'n') ttCount = Number(v);
+    else if (k === 'group') ttGroup = !ttGroup;
+    else if (k === 'preset') { const p = PRESETS.find((x) => x.id === v); if (p) runPreset(p); }
+    else if (k === 'god') setGod(!god);
+    else if (k === 'money') { post({ kind: 'command', command: { type: 'funds', owner: 0, value: Math.round(snap?.funds ?? 0) + 2000 } }); toast('Added $2,000M to your treasury.'); }
+    else if (k === 'speed') { const sb = speedMenu.querySelector<HTMLElement>(`button[data-r="${v}"]`); if (sb) setSpeed(sb); }
+    else if (k === 'skip') { for (const t of skipChunks(Number(v))) post({ kind: 'advance', ticks: t }); toast(`Skipped ahead ${SKIP.find((s) => s.ticks === Number(v))?.label.slice(1) ?? ''} of game time.`); }
+    else if (k === 'undo') { ttUndo(false); return; }
+    else if (k === 'clear') { ttUndo(true); return; }
+    else if (k === 'off') { $('units').click(); return; }
+    testCard();
+  });
+}
 function unitTap(sx: number, sy: number, node: number): void {
   if (unitMode && intelMode && node >= 0 && placeTierOf(node) >= 0) { selNode = node; placeCard(node); dirty = true; return; }
   if (unitMode && intelMode && sg) { intelCard(sg.at((sx - W / 2) / cam.scale + cam.cx, cam.cy - (sy - H / 2) / cam.scale)); return; }
@@ -2021,7 +2166,7 @@ function unitTap(sx: number, sy: number, node: number): void {
   }
   // a unit is selected and the tap missed every town: take the nearest road junction within reach, so an order never needs a pixel-perfect tap
   if (node < 0 && snap && snap.id.indexOf(selUnit) >= 0) { let bd = 44; for (let i = 0; i < g.header.nodes; i++) { const dx = X(g.nodeX[i] as number) - sx; if (dx > bd || dx < -bd) continue; const d = Math.hypot(dx, Y(g.nodeY[i] as number) - sy); if (d < bd) { bd = d; node = i; } } }
-  if (node < 0) { showCard('<h3>Place units (test tool)</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); return; }
+  if (node < 0) { if (!snap || snap.id.indexOf(selUnit) < 0) { if (!placePoint(sx, sy)) toast('Zoom in to place a ground unit on a junction, or tap a town.'); } else toast('Zoom in, or tap a town or junction.'); return; }
   if (selSet.size && snap && node >= 0 && snap.id.indexOf(selUnit) >= 0) { multiOrder(node); return; }
   const si = snap ? snap.id.indexOf(selUnit) : -1;
   if (selUnit >= 0 && snap && si >= 0) {
@@ -2053,19 +2198,16 @@ function unitTap(sx: number, sy: number, node: number): void {
     dirty = true; return;
   }
   if (!unitMode) return;
-  if (kindSel === KINDS.length) { if (snap && snap.depots.includes(node)) { depotCard(node); return; } post({ kind: 'command', command: { type: 'depot', owner: sideSel, node } }); showCard('<h3>Depot placed</h3><span class="k">It holds 1,500 points each of fuel, ammo, parts and rations (a point refills one percent of one unit) and refills your units within 250 km by open road, nearest depot first. Truck columns load here and carry supplies to units beyond reach. Tap it again to see its stock.</span>'); return; }
-  if (isAir(kindSel) || isShip(kindSel)) post({ kind: 'command', command: { type: 'spawn', owner: sideSel, x: g.nodeX[node] as number, y: g.nodeY[node] as number, kind: kindSel } });
-  else post({ kind: 'command', command: { type: 'spawnAt', owner: sideSel, node, kind: kindSel } });
-  // demo: each side holds the state of the first place it puts a unit in
-  { const st = g.nodeState[node] as number; if (st !== NO_STATE && !homeSet.has(sideSel)) { homeSet.add(sideSel); post({ kind: 'command', command: { type: 'hold', owner: sideSel, state: st, held: true } }); post({ kind: 'command', command: { type: 'funds', owner: sideSel, value: START_FUNDS } }); if (sideSel) { post({ kind: 'command', command: { type: 'nation', nation: 1, archetype: 1 } }); post({ kind: 'command', command: { type: 'peace', hours: 2 } }); } toast(`${sideSel ? 'The enemy holds' : 'You hold'} ${g.header.states[st]} and its towns, with $${START_FUNDS.toLocaleString()}M to spend: ${sideSel ? 'it sees' : 'you see'} every unit there. Tap Intel to check, or to buy towns.`); } }
-  showCard(`<h3>${KINDS[kindSel]?.name} placed${sideSel ? ' (enemy)' : ''}</h3><span class="k">${sideSel && !god ? 'Enemy units are hidden by fog: turn on All to see and order them, or find them with your own units. ' : ''}Tap a unit, then tap a destination.</span>`);
+  placeAt(node);
 }
 $('units').addEventListener('click', () => {
-  unitMode = !unitMode; $('units').classList.toggle('on', unitMode); document.querySelectorAll<HTMLElement>('#sim .dev').forEach((b) => { b.hidden = !unitMode; });
-  if (unitMode) { routeMode = false; $('route').classList.remove('on'); startSim(); showCard('<h3>Place units (test tool)</h3><span class="k">Tap a city or town to place a unit. Dark areas are fog: you only see what your units see. A Recon vehicle sees farthest. Zoom in to place on any junction.</span>'); }
+  unitMode = !unitMode; $('units').classList.toggle('on', unitMode); $('ttchip').hidden = !unitMode;
+  $('menu').hidden = true; $('menubtn').setAttribute('aria-expanded', 'false');
+  if (unitMode) { routeMode = false; $('route').classList.remove('on'); startSim(); testCard(); }
   else { $('card').hidden = true; selUnit = -1; }
   dirty = true;
 });
+$('ttchip').addEventListener('click', () => testCard());
 void resumeSession();
 const speedMenu = $('speedmenu'), moreBtn = $('more');
 const setSpeed = (b: HTMLElement): void => {
@@ -2085,12 +2227,9 @@ function closePops(except = ''): void {
 document.getElementById('map')?.addEventListener('pointerdown', () => closePops());
 moreBtn.addEventListener('click', () => { const open = speedMenu.hidden; closePops('speed'); speedMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); });
 layersBtn.addEventListener('click', () => { const open = layersEl.hidden; closePops('layers'); layersEl.hidden = !open; layersBtn.setAttribute('aria-expanded', String(open)); layersBtn.classList.toggle('on', open); });
-$('kind').addEventListener('click', () => { kindSel = (kindSel + 1) % (KINDS.length + 1); $('kind').textContent = ['Truck', 'Armoured', 'Foot', 'Recon', 'Decoy', 'Engineer', 'Heli', 'Jet', 'Bomber', 'SAM', 'Patrol', 'Destroyer', 'Sub', 'Missile', 'Radar', 'AWACS', 'Airlift', 'Spec ops', 'Sensor', 'HQ', 'Relay', 'EW', 'Anti-tank', 'Mortar', 'Howitzer', 'MANPADS', 'AA gun', 'Mobile radar', 'Drone', 'Surveil', 'Attack heli', 'Multirole', 'CAS jet', 'Light tank', 'Heavy tank', 'SP howitzer', 'Rockets', 'Corvette', 'Frigate', 'Cruiser', 'Anti-missile', 'Coastal', 'Depot'][kindSel] as string; });
 $('structs').addEventListener('click', () => { showStructs = !showStructs; $('structs').classList.toggle('on', showStructs); dirty = true; });
 $('supply').addEventListener('click', () => { showSupply = !showSupply; $('supply').classList.toggle('on', showSupply); dirty = true; });
 $('intel').addEventListener('click', () => { intelMode = !intelMode; $('intel').classList.toggle('on', intelMode); if (intelMode) showCard(budgetHtml() + missionsHtml() + neighboursHtml() + '<h3>Intel</h3><span class="k">In states you hold you see every enemy unit, as clearly as the locals\u2019 reputation of you allows: clear, hazy (rough) or grey (rumours). Rings show who holds each place (blue you, red the enemy). Tap a town to see its locals, price and Buy, or an area to see why and what would improve it. Tap Intel again to go back to orders.</span>', -1, taxBtn() + missionActs()); else $('card').hidden = true; });
-$('side').addEventListener('click', () => { sideSel = sideSel ? 0 : 1; $('side').textContent = sideSel ? 'Enemy' : 'You'; $('side').classList.toggle('on', !!sideSel); });
-$('god').addEventListener('click', () => { god = !god; $('god').classList.toggle('on', god); post({ kind: 'viewer', nation: god ? -1 : 0 }); dirty = true; });
 
 // ---------- toolbar ----------
 document.querySelectorAll<HTMLButtonElement>('#views button[data-v]').forEach((b) => b.addEventListener('click', () => { if (b.disabled) return; view = b.dataset['v'] as 'terrain' | 'sat' | 'dash'; document.querySelectorAll('#views button').forEach((x) => x.classList.toggle('on', x === b)); dirty = true; }));
@@ -2341,7 +2480,7 @@ startEl.addEventListener('click', (e) => {
   else if (k === 'away') choice = { ...choice, away: v === '1', adjust: true };
   else if (k === 'begin') { if (choice.state >= 0) beginGame(choice); return; }
   else if (k === 'continue') { startEl.hidden = true; return; }
-  else if (k === 'skip') { startEl.hidden = true; startEl.innerHTML = ''; startSim(); safeSet(FIRST_KEY, '1'); toast('Sandbox: tap HQ to pick a home state, or use Place units in the ⋯ menu.'); return; }
+  else if (k === 'skip') { startEl.hidden = true; startEl.innerHTML = ''; startSim(); safeSet(FIRST_KEY, '1'); toast('Sandbox: tap HQ to pick a home state, or use Test tool in the ⋯ menu.'); return; }
   renderStart(saved);
 });
 $('newgame').addEventListener('click', () => { openStart(true); });

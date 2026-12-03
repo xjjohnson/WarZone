@@ -305,3 +305,10 @@
 #hub .mrow .row .btn { min-height: 48px; }
 #hub .step .btn { min-width: 56px; min-height: 48px; font-size: 1.3rem; }
 #hub .mrow .dear { color: var(--warn, #ffa43a); } #hub .mrow .cheap { color: var(--good); }
+
+/* test tool sheet (⋯, Test tool) */
+#card .ttbadge { display: inline-block; font-size: .65rem; letter-spacing: .08em; font-weight: 700; padding: 2px 6px; margin-right: 6px; border-radius: 5px; border: 1px solid var(--accent); color: var(--accent); vertical-align: 2px; }
+#card .ttsec { margin: 10px 0 2px; font-size: .75rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+#card .ttsum { margin-bottom: 4px; } #card .ttabs { margin: 6px 0 0; }
+#card #ttq { width: 100%; box-sizing: border-box; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: inherit; font: inherit; padding: 0 12px; margin: 2px 0 6px; }
+#ttchip { border-color: var(--accent) !important; color: var(--accent) !important; font-weight: 700; letter-spacing: .08em; }

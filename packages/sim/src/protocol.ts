@@ -139,7 +139,9 @@ export type Command =
   | { type: 'funds'; owner: number; value: number }
   /** Set the locals' own view (0 to 100) of a nation at one place; it overrides their state's and sets what they tell within 15 km. */
   | { type: 'placeRep'; nation: number; node: number; value: number }
-  | { type: 'fly'; unit: number; x: number; y: number; alt: number };
+  | { type: 'fly'; unit: number; x: number; y: number; alt: number }
+  /** Test tool only: remove the last `n` live units of one owner and kind (the newest first), as if they had never been placed. */
+  | { type: 'removeTest'; owner: number; kind: number; n: number };
 
 import type { Contact } from './sense.js';
 import type { ScenarioCfg, ScnView } from './scenario.js';

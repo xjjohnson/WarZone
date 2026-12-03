@@ -328,6 +328,7 @@ export function applyCommands(w: World): void {
     if (c.type === 'reputation') { const m = w.rep.get(c.nation) ?? new Map<number, number>(); m.set(c.state, Math.max(0, Math.min(100, c.value))); w.rep.set(c.nation, m); continue; }
     if (c.type === 'board') { if (!boardWhy(w, c.unit, c.carrier)) board(w, c.unit, c.carrier); continue; }
     if (c.type === 'unload') { if (c.unit >= 0 && c.unit < w.count && !carrierWhy(w, c.unit) && w.carrier.subarray(0, w.count).includes(c.unit)) startUnload(w, c.unit); continue; }
+    if (c.type === 'removeTest') { let n = Math.min(c.n, 200); for (let i = w.count - 1; i >= 0 && n > 0; i--) if (w.owner[i] === c.owner && w.kind[i] === c.kind && alive(w, i)) { w.str[i] = 0; n--; } continue; }
     if (c.type === 'spawn' && w.count < CAP) {
       // ships appear on water: a port on land launches into the nearest water, and nothing is created if there is none
       let sx = c.x, sy = c.y;
